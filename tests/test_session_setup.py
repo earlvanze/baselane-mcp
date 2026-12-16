@@ -112,6 +112,17 @@ class SessionSetupTests(unittest.TestCase):
         self.assertNotIn('private-id', out.getvalue() + err.getvalue())
         self.assertIn('verified', out.getvalue())
 
+    def test_verify_rejects_partial_response_with_graphql_errors(self):
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory), '--verify']), patch('sys.stdin.isatty', return_value=True), patch('baselane_mcp.session_setup.getpass.getpass', side_effect=['secret-value', '', '', '']), patch('baselane_mcp.session_setup.Connector') as connector, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            connector.return_value._request.return_value = {'data': {'bankAccounts': []}, 'errors': [{'message': 'sensitive-detail'}]}
+            with self.assertRaises(SystemExit) as result:
+                main()
+        self.assertEqual(result.exception.code, 1)
+        self.assertIn('unverified', err.getvalue())
+        self.assertNotIn('sensitive-detail', err.getvalue())
+
     def test_insecure_file_is_removed_before_any_secret_is_written(self):
         with patch('baselane_mcp.session_setup._private_file', side_effect=ValueError('bad acl')):
             with self.assertRaises(ValueError):

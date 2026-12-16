@@ -72,5 +72,7 @@ global.fetch = async () => ({ok: true, json: async () => {
         with patch('baselane_mcp.browser_session.Connector.from_environment') as factory:
             factory.return_value._request.return_value = {'data': {'bankAccounts': [{'accountName': 'private'}]}}
             self.assertEqual(verify_connector_authentication(), {'status': 'verified', 'method': 'connector_read_only_query'})
+            factory.return_value._request.return_value = {'data': {'bankAccounts': []}, 'errors': [{'message': 'private'}]}
+            self.assertEqual(verify_connector_authentication(), {'status': 'unverified', 'reason': 'connector_request_failed'})
             factory.return_value._request.side_effect = ValueError('private error')
             self.assertEqual(verify_connector_authentication(), {'status': 'unverified', 'reason': 'connector_request_failed'})

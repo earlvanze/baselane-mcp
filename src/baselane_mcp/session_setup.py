@@ -8,7 +8,7 @@ import sys
 import tempfile
 import warnings
 
-from baselane_mcp.browser_session import _account_query
+from baselane_mcp.browser_session import _account_query, _account_query_succeeded
 from baselane_mcp.connector import Connector, _private_file, _state_directory
 
 _HEADER_NAMES = ('cookie', 'authorization', 'x-firebase-appcheck', 'x-firebase-gmpid')
@@ -104,7 +104,7 @@ def main() -> None:
     if args.verify:
         try:
             result = Connector(path, state)._request(_account_query())
-            if not isinstance((result.get('data') or {}).get('bankAccounts'), list):
+            if not _account_query_succeeded(result):
                 raise ValueError()
         except Exception:
             print('Authentication unverified. Check the session and required headers; no account records were displayed.', file=sys.stderr)

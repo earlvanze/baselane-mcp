@@ -15,11 +15,16 @@ def _account_query():
             'query': 'query BankAccountsActive($isConnectedAccount: Boolean, $accountStatus: BankAccountStatus) { bankAccounts(input: {isConnectedAccount: $isConnectedAccount, accountStatus: $accountStatus}) { id } }'}
 
 
+def _account_query_succeeded(result):
+    return (isinstance(result, dict) and not result.get('errors') and
+            isinstance(result.get('data'), dict) and isinstance(result['data'].get('bankAccounts'), list))
+
+
 def verify_connector_authentication():
     """Check the configured session through a fixed read-only GraphQL query."""
     try:
         result = Connector.from_environment()._request(_account_query())
-        if not isinstance((result.get('data') or {}).get('bankAccounts'), list):
+        if not _account_query_succeeded(result):
             raise ValueError('incomplete response')
     except Exception:
         return {'status': 'unverified', 'reason': 'connector_request_failed'}
