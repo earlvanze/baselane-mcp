@@ -263,6 +263,7 @@ class LiveReadTests(unittest.TestCase):
         result = find_live_transfer_candidates(request, '2026-01-01', '2026-01-31', limit=1, offset=1)
         self.assertEqual(result['candidates'], [{'row_id': 'a', 'counterpart_id': 'c', 'lag_days': 0}])
         self.assertEqual((result['matched'], result['rows_reviewed'], result['rows_without_account']), (2, 3, 1))
+        self.assertIn('cannot guarantee a complete point-in-time snapshot', result['snapshot_note'])
         self.assertEqual(find_live_transfer_candidates(request, '2026-01-01', '2026-01-31', include_pending=True)['matched'], 3)
 
     def test_live_transfer_review_rejects_bad_inputs_and_data(self):
