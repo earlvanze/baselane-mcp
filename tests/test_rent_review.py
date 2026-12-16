@@ -3,11 +3,58 @@ from unittest.mock import patch
 
 from baselane_mcp.rent_review import review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations
+from baselane_mcp.rent_review import review_payment_dates
 from baselane_mcp.server import review_live_lease_expirations
 from baselane_mcp.server import review_live_rent_invoice_aging
+from baselane_mcp.server import review_live_rent_payment_dates
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_payment_date_review_groups_all_matches_independent_of_page(self):
+        rows = [
+            {'id': 'b', 'amount': '10.10', 'propertyUnit': {'propertyId': 7},
+             'invoiceCharge': {'paymentDate': '2026-02-01T23:00:00-05:00'}},
+            {'id': 'a', 'amount': '-1.25', 'propertyUnit': None,
+             'invoiceCharge': {'paymentDate': '2026-01-30'}},
+            {'id': 'c', 'amount': '0.20', 'propertyUnit': {'propertyId': '7'},
+             'invoiceCharge': {'paymentDate': '2026-02-02'}},
+        ]
+        result = review_payment_dates(rows, '2026-01-01', '2026-02-28', limit=1, include_amounts=True)
+        self.assertEqual(result['gross_invoice_amount'], '9.05')
+        self.assertEqual(result['months'], [
+            {'month': '2026-01', 'invoice_count': 1, 'gross_invoice_amount': '-1.25'},
+            {'month': '2026-02', 'invoice_count': 2, 'gross_invoice_amount': '10.30'}])
+        self.assertEqual(result['properties'], [
+            {'property_id': '7', 'invoice_count': 2, 'gross_invoice_amount': '10.30'},
+            {'property_id': None, 'invoice_count': 1, 'gross_invoice_amount': '-1.25'}])
+        self.assertTrue(result['truncated'])
+        self.assertEqual(result['invoices'][0]['id'], 'a')
+        selected = review_payment_dates(rows, '2026-01-01', '2026-02-28', property_id='7', offset=1)
+        self.assertEqual((selected['source_rows'], selected['matched'], selected['invoices'][0]['id']), (3, 2, 'c'))
+
+    def test_payment_date_review_rejects_bad_source_data(self):
+        valid = {'id': 'a', 'amount': '1.00', 'invoiceCharge': {'paymentDate': '2026-02-01'}}
+        for rows in ([valid, valid], [{'id': 'b', 'invoiceCharge': None}],
+                     [{'id': 'b', 'invoiceCharge': {'paymentDate': '2026-03-01'}}]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                review_payment_dates(rows, '2026-02-01', '2026-02-28')
+        with self.assertRaises(ValueError):
+            review_payment_dates([{**valid, 'amount': '1.001'}], '2026-02-01', '2026-02-28', include_amounts=True)
+
+    def test_live_payment_date_review_uses_collector_and_validates_before_connecting(self):
+        row = {'id': 'a', 'invoiceCharge': {'paymentDate': '2026-02-01'}}
+        with patch('baselane_mcp.server.Connector.from_environment') as factory, \
+             patch('baselane_mcp.server._invoices_by_payment_date') as collector:
+            collector.return_value = {'invoices': [row], 'count': 1, 'windows_read': 2, 'note': 'source caveat'}
+            result = review_live_rent_payment_dates('2026-02-01', '2026-02-28', lease_id='7', state='PAID')
+            collector.assert_called_once_with(factory.return_value._request, '2026-02-01', '2026-02-28', '7', 'PAID')
+            self.assertEqual((result['matched'], result['windows_read'], result['baselane_filter_state']), (1, 2, 'PAID'))
+            self.assertIn('source caveat', result['note'])
+            factory.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_rent_payment_dates('2026-02-01', '2026-02-28', lease_id=' ')
+            factory.assert_not_called()
+
     def test_optional_gross_aging_amounts_cover_all_matches(self):
         rows = [
             {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-03-01', 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},
