@@ -207,6 +207,8 @@ For stable pagination within an MCP conversation, call `save_live_transaction_sn
 
 For offline reviews of named snapshots, use `review_saved_transaction_tags`, `suggest_saved_transaction_tags`, `review_saved_duplicate_transactions`, or `find_saved_transfer_candidates`. Each returns paginated review candidates without changing Baselane. Use `compare_saved_transaction_snapshots` to review additions, removals and changed fields between two named snapshots; a removal alone does not establish that a transaction was deleted. Review candidates and tag suggestions independently before acting.
 
+Named snapshot tools that read, review, compare, or delete existing files require only `BASELANE_STATE_DIR` to be set to the absolute private state-directory path; they do not require session headers. Creating a live snapshot still requires an authenticated connector.
+
 Convert a saved JSON snapshot for spreadsheet review with `baselane-workflows snapshot-to-csv --ledger ledger.json --output /absolute/private/path/ledger.csv`. It writes a new private file without connecting or overwriting an existing file. Columns are the union of transaction fields; nested values are encoded as JSON, and missing and null values become empty cells. Formula-like text is prefixed with an apostrophe to reduce spreadsheet formula execution risk, while amounts remain numeric. Keep the original JSON for lossless use, and handle both files as private financial data. Split-parent metadata outside the transactions array is not exported.
 
 When a filter is requested, its fields must be present and valid throughout the snapshot; incomplete data produces an error instead of silently omitting rows. Date filters use `YYYY-MM-DD`, and account, property and category IDs must be nonempty strings.
