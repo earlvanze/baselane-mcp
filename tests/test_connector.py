@@ -36,7 +36,7 @@ class ConnectorTests(unittest.TestCase):
             self.addCleanup(mock.stop)
 
     def test_transaction_lookup_batches_preserves_order_and_checks_completeness(self):
-        c = Connector(Path('/unused'), Path('/unused'))
+        c = Connector(Path(tempfile.gettempdir()) / 'unused-headers', Path(tempfile.gettempdir()) / 'unused-state')
         identifiers = ['a', 'b', 'c', 'd', 'e', 'f']
         row = {'id': '', 'date': '2026-01-01', 'amount': '1', 'bankAccountId': '1',
                'propertyId': None, 'tagId': None, 'pending': False, 'isDeleted': False,
