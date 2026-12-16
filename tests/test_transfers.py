@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,26 @@ def accounts():
 
 
 class TransferTests(unittest.TestCase):
+    def test_unrecognized_receipt_state_blocks_submission(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); path = Path(root) / 'state.json'; calls = []
+            path.write_text(json.dumps({'transfers': {p['confirmation_token']: {'status': 'unexpected'}}}))
+            with self.assertRaises(TransferStateError):
+                execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=calls.append, state_path=path)
+            self.assertEqual(calls, [])
+
+    def test_graphql_errors_block_retry_even_with_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); calls = []
+            def run(payload):
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                calls.append(payload)
+                return {'errors': [{'message': 'partial failure'}], 'data': {'createTransfer': {'id': 'example'}}}
+            kw = dict(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=run, state_path=Path(root) / 'state.json')
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            self.assertEqual(len(calls), 1)
+
     def test_submit_once_and_replay_returns_receipt(self):
         with tempfile.TemporaryDirectory() as root:
             p = plan(); calls = []
