@@ -100,7 +100,8 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
         try:
             response = request(payload)
             if (not isinstance(response, dict) or response.get('errors')
-                    or not isinstance(response.get('data'), dict)):
+                    or not isinstance(response.get('data'), dict) or not response['data']
+                    or any(value is None for value in response['data'].values())):
                 raise ValueError('incomplete response')
             db.execute('UPDATE receipts SET status = ? WHERE digest = ?', ('submitted', sha256))
             db.commit()

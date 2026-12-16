@@ -64,6 +64,20 @@ class GraphqlMutationTests(unittest.TestCase):
             self.submit(lambda _: {'data': {'change': None}, 'errors': [{'message': 'failed'}]})
         self.assertEqual(receipts(self.state)['receipts'][0]['status'], 'applying')
 
+    def test_empty_or_null_mutation_data_remains_uncertain_and_blocks_retry(self):
+        for data in ({}, {'change': None}, {'first': True, 'second': None}):
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                with self.assertRaisesRegex(RuntimeError, 'outcome is uncertain'):
+                    submit(lambda _: {'data': data}, state, self.preview['proposal'], self.preview['sha256'], True)
+                self.assertEqual(get_receipt(state, self.preview['sha256'])['receipt']['status'], 'applying')
+                with self.assertRaisesRegex(ValueError, 'receipt already exists'):
+                    submit(lambda _: self.fail('unexpected retry'), state,
+                           self.preview['proposal'], self.preview['sha256'], True)
+
+    def test_false_scalar_response_is_not_treated_as_missing(self):
+        self.assertEqual(self.submit(lambda _: {'data': {'change': False}})['status'], 'submitted')
+
     def test_partial_multi_field_mutation_can_be_recorded_without_replaying(self):
         preview = prepare('mutation { first: change(id: "1") { id } second: change(id: "2") { id } }')
         calls = []
