@@ -126,6 +126,10 @@ class BaselaneViewsTests(unittest.TestCase):
                                      '2026-01-01', '2026-01-01')
         with self.assertRaises(ValueError):
             invoices_by_due_date(lambda _: self.fail('unexpected request'), '2026-01-02', '2026-01-01')
+        wrong_lease = {'id': 'a', 'dueDate': '2026-01-01', 'leaseId': 'other'}
+        with self.assertRaisesRegex(RetagError, 'outside the requested lease'):
+            invoices_by_due_date(lambda _: {'data': {'invoiceList': {'invoices': [wrong_lease], 'count': 1}}},
+                                 '2026-01-01', '2026-01-01', lease_id='expected')
 
     def test_tax_mapping_reads_and_rejects_missing_accounts(self):
         def request(payload):
