@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.cli import main
-from baselane_mcp.server import prepare_live_tag_review
+from baselane_mcp.server import prepare_live_tag_review, prepare_tag_review
 from baselane_mcp.service import InconsistentSnapshot
 from baselane_mcp.tag_review import review_tags
 
@@ -53,6 +53,14 @@ class TagReviewTests(unittest.TestCase):
                         dict(row('a'), date='2026-01-15Tbad')):
             with self.subTest(invalid=invalid), self.assertRaises((ValueError, InconsistentSnapshot)):
                 review_tags([invalid], '2026-01-01', '2026-01-31')
+
+    def test_offline_mcp_tool_uses_supplied_rows_without_connecting(self):
+        rows = [row('a', None, 'tag'), row('b', 'property', None)]
+        with patch('baselane_mcp.server.Connector.from_environment', side_effect=AssertionError('network')):
+            result = prepare_tag_review(rows, '2026-01-01', '2026-01-31', limit=1, offset=1)
+        self.assertEqual(result['counts'], {'missing_property': 1, 'missing_category': 1, 'missing_both': 0})
+        self.assertEqual(result['candidates'][0]['transaction']['id'], 'b')
+        self.assertIn('freshness are not verified', result['source'])
 
     def test_live_tool_reads_snapshot_and_validates_before_network(self):
         rows = [row('a', None, 'tag'), row('b', 'property', None)]

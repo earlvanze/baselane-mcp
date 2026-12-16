@@ -164,6 +164,15 @@ def list_live_transactions(start_date: str | None = None, end_date: str | None =
 
 
 @mcp.tool()
+def prepare_tag_review(rows: list[dict[str, Any]], start_date: str, end_date: str,
+                       include_pending: bool = False, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review caller-supplied transactions for missing tags without a live connection."""
+    result = _review_tags(rows, start_date, end_date, include_pending, limit, offset)
+    result['source'] = 'caller-supplied rows; completeness and freshness are not verified'
+    return result
+
+
+@mcp.tool()
 def prepare_live_tag_review(start_date: str, end_date: str, include_pending: bool = False,
                             limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """Review missing property or category tags in one visible transaction snapshot; no writes."""

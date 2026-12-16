@@ -137,7 +137,9 @@ When a filter is requested, its fields must be present and valid throughout the 
 
 Set `missing_property=true` or `missing_category=true` to find rows with an empty or null tag. Set both to find rows missing both tags; use separate calls to find rows missing either one. A missing-tag filter cannot be combined with the corresponding specific ID. Untagged rows are review candidates, not necessarily errors; split parents and children may both appear.
 
-`prepare_live_tag_review` combines both missing-tag checks over one snapshot for an inclusive date range, making it useful for weekly or monthly review. It reports counts for missing property, missing category, and both, and returns a paginated union of candidates. Pending transactions are excluded unless `include_pending=true`; split parents are excluded so their children can be reviewed individually. Each page fetches a fresh snapshot and may differ if the ledger changes. The report makes no changes, and missing tags may be appropriate. Its live API behavior has synthetic tests but has not been validated against an account.
+`prepare_live_tag_review` combines both missing-tag checks over one snapshot for an inclusive date range, making it useful for weekly or monthly review. It reports counts for missing property, missing category, and both, and returns a paginated union of candidates. Pending transactions are excluded unless `include_pending=true`; split parents are excluded so their children can be reviewed individually. Each page fetches a fresh snapshot and may differ if the ledger changes. The report makes no changes, and missing tags may be appropriate. A read-only live review has been exercised against an account; Baselane’s API may change.
+
+`prepare_tag_review` performs the same review on caller-supplied GraphQL transaction rows without a live connection. It cannot verify the completeness or freshness of those rows. For large ledgers, the local command below avoids sending the snapshot through an MCP conversation.
 
 To save the full visible snapshot without paging through MCP responses, configure the same live session and run:
 

@@ -9,7 +9,7 @@ Run `baselane-mcp` as an MCP stdio server. `review_ledger` checks supplied rows 
 
 Use `list_live_transactions` for a pagination-checked live snapshot and `reconcile_cash_transfer` to find possible posted ledger legs for a local transfer. Candidate matches are not proof of settlement and do not clear uncertain submissions.
 
-Use `prepare_live_tag_review` for a date-bounded review of transactions missing a property or category. Review each candidate before preparing a retag; pending transactions and split parents are excluded by default.
+Use `prepare_live_tag_review` for a date-bounded review of transactions missing a property or category, or `prepare_tag_review` for caller-supplied rows without connecting. Supplied rows may be incomplete or stale. Review each candidate before preparing a retag; pending transactions and split parents are excluded by default.
 
 For a complete visible ledger file, the local `baselane-workflows export-transactions` command saves a pagination-checked JSON snapshot to a new file in a private directory. The file contains private financial records.
 
