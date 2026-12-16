@@ -2,6 +2,8 @@
 from typing import Any, Callable
 
 from baselane_mcp.retag import RetagError
+from baselane_mcp.graphql_mutation import prepare as prepare_mutation
+from baselane_mcp.operations import _date
 
 CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
   cashFlow(input: $input) {
@@ -41,6 +43,9 @@ INVOICE_LIST = '''query InvoiceList($input: InvoiceListInput!) {
     lateFeeDetails { lateFeeAmount lateFeeCharged }
   } }
 }'''
+TAX_PACKAGE = '''mutation createTaxPackageV2($input: TaxPackageCreateInput!) {
+  createTaxPackageV2(input: $input) { taxPackageStatusCode taxPackageUrl }
+}'''
 
 
 def _read(request: Callable, operation: str, query: str, variables: dict, field: str, expected: type) -> Any:
@@ -75,6 +80,29 @@ def unmapped_tax_accounts(request: Callable) -> dict[str, Any]:
     if not isinstance(result.get('accounts'), list):
         raise RetagError('tax account mapping response is incomplete')
     return {'unmapped_accounts': result}
+
+
+def prepare_tax_receipts_package(transaction_ids: list[str], start_date: str, end_date: str,
+                                 entity_ids: list[str] | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    def checked_ids(value, name):
+        if (not isinstance(value, list) or not value or
+                any(not isinstance(item, str) or not item.strip() for item in value) or
+                len(set(value)) != len(value)):
+            raise ValueError(f'{name} must be a nonempty list of distinct IDs')
+        return value
+    checked_ids(transaction_ids, 'transaction_ids')
+    if entity_ids is not None:
+        checked_ids(entity_ids, 'entity_ids')
+    if _date(start_date) > _date(end_date):
+        raise ValueError('start_date must not be after end_date')
+    package_input = {'trxIds': transaction_ids, 'fromDate': start_date, 'toDate': end_date}
+    if entity_ids is not None:
+        package_input['entityIds'] = entity_ids
+    result = prepare_mutation(TAX_PACKAGE, {'input': package_input}, intent_id)
+    result['note'] = ('Preview only. Review the exact request and approve it before applying with '
+                      'apply_live_graphql_mutation. The returned package URL is private; '
+                      'its contents and successful download are not independently verified.')
+    return result
 
 
 def leases(request: Callable, states: list[str], page: int, page_size: int) -> dict[str, Any]:
