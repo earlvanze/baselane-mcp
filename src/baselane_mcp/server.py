@@ -253,6 +253,18 @@ def inspect_saved_transaction_snapshot(name: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def export_saved_transaction_snapshot_csv(name: str, output_path: str) -> dict[str, Any]:
+    """Export all rows of a saved snapshot to a new private spreadsheet CSV, offline."""
+    from baselane_mcp.export import snapshot_to_csv
+    if not isinstance(output_path, str) or not Path(output_path).is_absolute():
+        raise ValueError('output_path must be an absolute path')
+    rows, = _load_snapshots(_local_state(), name)
+    count = snapshot_to_csv(rows, Path(output_path))
+    return {'snapshot_name': name, 'transactions': count, 'path': output_path,
+            'source': 'saved local snapshot; freshness and completeness are not independently verified'}
+
+
+@mcp.tool()
 def delete_saved_transaction_snapshot(name: str, confirm: bool = False) -> dict[str, Any]:
     """Permanently delete a named local snapshot after explicit user approval."""
     return _delete_snapshot(_local_state(), name, confirm)

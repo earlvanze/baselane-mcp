@@ -1,5 +1,6 @@
 import os
 import copy
+import csv
 import json
 import tempfile
 import unittest
@@ -14,6 +15,30 @@ from baselane_mcp.retag import RetagError
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_export_saved_csv_is_offline_complete_and_no_overwrite(self):
+        rows = [{'id': str(i), 'amount': '-1.25', 'note': '=example'} for i in range(5101)]
+        def request(payload):
+            spec = payload['variables']['input']
+            start = (spec['page'] - 1) * spec['pageLimit']
+            return {'data': {'transactions': {'total': len(rows), 'data': rows[start:start + spec['pageLimit']]}}}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            save_snapshot(state, 'month', request)
+            output = Path(root) / 'ledger.csv'
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
+                    patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
+                result = server.export_saved_transaction_snapshot_csv('month', str(output))
+                self.assertEqual(result['transactions'], 5101)
+                with output.open(encoding='utf-8', newline='') as handle:
+                    exported = list(csv.DictReader(handle))
+                self.assertEqual(len(exported), 5101)
+                self.assertEqual(exported[0]['note'], "'=example")
+                self.assertEqual(exported[-1]['id'], '5100')
+                with self.assertRaises(FileExistsError):
+                    server.export_saved_transaction_snapshot_csv('month', str(output))
+                with self.assertRaises(ValueError):
+                    server.export_saved_transaction_snapshot_csv('month', 'relative.csv')
+
     def test_saved_tools_need_only_an_absolute_state_directory(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'
