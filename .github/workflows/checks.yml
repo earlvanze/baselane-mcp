@@ -20,5 +20,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install .
+      - run: python tools/smoke_install.py
       - run: python -W error::ResourceWarning -m unittest discover -s tests
       - run: python tools/scrub_gate.py
