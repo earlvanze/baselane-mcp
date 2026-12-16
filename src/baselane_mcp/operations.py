@@ -10,6 +10,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import json
 from datetime import date
+from decimal import Context, DecimalException, Inexact, MAX_EMAX, MAX_PREC, MIN_EMIN, Rounded, localcontext
 from typing import Any
 from baselane_mcp.workflows import _amount
 
@@ -36,7 +37,7 @@ def balance_rollforward(snapshot_date: str, snapshot_balance: str, cutoff: str,
     if not isinstance(movements, list):
         raise ValueError('movements must be a list')
     seen = set()
-    count = 0
+    applied = []
     for movement in movements:
         if not isinstance(movement, dict):
             raise ValueError('each movement must be an object')
@@ -51,9 +52,25 @@ def balance_rollforward(snapshot_date: str, snapshot_balance: str, cutoff: str,
         if movement['pending']:
             continue
         if min(start, end) < day <= max(start, end):
-            balance += amount if end > start else -amount
-            count += 1
-    return {'cutoff': end.isoformat(), 'balance': str(balance), 'movements_applied': count,
+            applied.append(amount if end > start else amount.copy_negate())
+    if applied:
+        amounts = [balance, *applied]
+        # Allow enough significant digits for every decimal place and any carry.
+        lowest_exponent = min(value.as_tuple().exponent for value in amounts)
+        highest_adjusted = max(value.adjusted() for value in amounts)
+        precision = max(28, highest_adjusted - lowest_exponent + len(str(len(amounts))) + 1)
+        if precision > MAX_PREC:
+            raise ValueError('amount precision exceeds supported decimal range')
+        try:
+            context = Context(prec=precision, Emax=MAX_EMAX, Emin=MIN_EMIN)
+            context.traps[Inexact] = True
+            context.traps[Rounded] = True
+            with localcontext(context):
+                for amount in applied:
+                    balance += amount
+        except DecimalException as exc:
+            raise ValueError('amount exceeds supported decimal range') from exc
+    return {'cutoff': end.isoformat(), 'balance': str(balance), 'movements_applied': len(applied),
             'basis': 'end-of-day snapshot; supplied posted movements; completeness asserted by caller'}
 
 
