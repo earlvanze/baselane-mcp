@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices
+from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
@@ -95,6 +95,37 @@ class BaselaneViewsTests(unittest.TestCase):
             invoices(request, invoice_id=' ')
         with self.assertRaises(RetagError):
             invoices(lambda _: {'data': {'invoiceList': {'invoices': []}}})
+
+    def test_invoice_date_windows_split_oversized_reads(self):
+        calls = []
+        def request(payload):
+            data = payload['variables']['input']
+            calls.append((data['fromDate'], data['toDate']))
+            if data['fromDate'] != data['toDate']:
+                raise ResponseTooLarge('too large')
+            rows = [{'id': data['fromDate'], 'dueDate': data['fromDate']}]
+            return {'data': {'invoiceList': {'invoices': rows, 'count': len(rows), 'amount': 0}}}
+        result = invoices_by_due_date(request, '2026-01-01', '2026-01-03', state='PAYMENT_OUTSTANDING')
+        self.assertEqual(result['windows_read'], 3)
+        self.assertEqual([row['id'] for row in result['invoices']], ['2026-01-01', '2026-01-02', '2026-01-03'])
+        self.assertEqual(calls, [('2026-01-01', '2026-01-03'), ('2026-01-01', '2026-01-02'),
+                                 ('2026-01-01', '2026-01-01'), ('2026-01-02', '2026-01-02'),
+                                 ('2026-01-03', '2026-01-03')])
+        with self.assertRaises(ResponseTooLarge):
+            invoices_by_due_date(lambda _: (_ for _ in ()).throw(ResponseTooLarge('too large')),
+                                 '2026-01-01', '2026-01-01')
+
+    def test_invoice_date_windows_reject_inconsistent_results(self):
+        for rows, count in (([{'id': 'a', 'dueDate': '2026-01-01'}], 2),
+                            ([{'id': 'a', 'dueDate': '2026-01-02'}], 1),
+                            ([{'id': 'a', 'dueDate': None}], 1),
+                            ([{'id': 'a', 'dueDate': '2026-01-01'},
+                              {'id': 'a', 'dueDate': '2026-01-01'}], 2)):
+            with self.subTest(rows=rows), self.assertRaises(RetagError):
+                invoices_by_due_date(lambda _: {'data': {'invoiceList': {'invoices': rows, 'count': count}}},
+                                     '2026-01-01', '2026-01-01')
+        with self.assertRaises(ValueError):
+            invoices_by_due_date(lambda _: self.fail('unexpected request'), '2026-01-02', '2026-01-01')
 
     def test_tax_mapping_reads_and_rejects_missing_accounts(self):
         def request(payload):

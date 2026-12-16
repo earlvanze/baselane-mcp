@@ -1,9 +1,11 @@
 """Read Baselane's native reports, tax form inventory, and rent collection views."""
+from datetime import timedelta
 from typing import Any, Callable
 
 from baselane_mcp.retag import RetagError, ResponseTooLarge
 from baselane_mcp.graphql_mutation import prepare as prepare_mutation
 from baselane_mcp.operations import _date
+from baselane_mcp.service import transaction_date
 
 CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
   cashFlow(input: $input) {
@@ -212,3 +214,49 @@ def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | N
     if not isinstance(result.get('invoices'), list) or type(result.get('count')) is not int:
         raise RetagError('invoice response is incomplete')
     return {'invoices': result['invoices'], 'count': result['count'], 'amount': result.get('amount')}
+
+
+def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
+                         lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
+    """Split oversized invoice reads into nonoverlapping inclusive due-date ranges."""
+    start, end = _date(start_date), _date(end_date)
+    if start > end:
+        raise ValueError('start_date must not be after end_date')
+    pending = [(start, end)]
+    rows, seen = [], set()
+    windows = 0
+    while pending:
+        first, last = pending.pop()
+        try:
+            result = invoices(request, lease_id=lease_id, state=state,
+                              start_date=first.isoformat(), end_date=last.isoformat())
+        except ResponseTooLarge:
+            if first == last:
+                raise
+            middle = first + timedelta(days=(last - first).days // 2)
+            pending.append((middle + timedelta(days=1), last))
+            pending.append((first, middle))
+            continue
+        batch = result['invoices']
+        if result['count'] < 0 or result['count'] != len(batch):
+            raise RetagError('invoice window count does not match returned records')
+        for invoice in batch:
+            if not isinstance(invoice, dict):
+                raise RetagError('invoice window contains an invalid record')
+            ident = invoice.get('id')
+            if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
+                raise RetagError('invoice window contains a missing or duplicate ID')
+            try:
+                due = transaction_date(invoice.get('dueDate'))
+            except ValueError as exc:
+                raise RetagError('invoice window contains an invalid due date') from exc
+            if not first <= due <= last:
+                raise RetagError('invoice due date is outside the requested window')
+            seen.add(str(ident))
+        rows.extend(batch)
+        windows += 1
+    rows.sort(key=lambda row: (transaction_date(row['dueDate']), str(row['id'])))
+    return {'invoices': rows, 'count': len(rows), 'windows_read': windows,
+            'start_date': start_date, 'end_date': end_date,
+            'note': ('Counts, IDs and due dates are checked for each window, but concurrent changes or '
+                     'Baselane filtering behavior can still cause omissions. Invoices without due dates are excluded.')}

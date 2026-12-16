@@ -27,6 +27,7 @@ from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
 from baselane_mcp.baselane_views import all_leases as _all_leases
+from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
@@ -293,6 +294,13 @@ def list_live_rent_invoices(lease_id: str | None = None, invoice_id: str | None 
     """List invoices filtered by lease, ID, state, and due-date or payment-date range."""
     return _invoices(Connector.from_environment()._request, lease_id, invoice_id, state,
                      start_date, end_date, date_type)
+
+
+@mcp.tool()
+def list_live_rent_invoices_by_due_date(start_date: str, end_date: str,
+                                        lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
+    """Read an inclusive due-date range, splitting oversized responses into smaller windows."""
+    return _invoices_by_due_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
 
 
 @mcp.tool()
