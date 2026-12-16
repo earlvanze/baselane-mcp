@@ -491,6 +491,37 @@ def _local_state() -> Path:
     return Path(state)
 
 
+@mcp.tool()
+def save_live_rent_invoice_snapshot(name: str, date_type: str, start_date: str, end_date: str,
+                                    lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
+    """Capture a private date-bounded invoice snapshot for stable offline reviews."""
+    from baselane_mcp.saved_rent import save
+    connector = Connector.from_environment()
+    return save(connector.state_dir, name, connector._request, date_type, start_date, end_date, lease_id, state)
+
+
+@mcp.tool()
+def review_saved_rent_invoice_snapshot(name: str, limit: int = 100, offset: int = 0,
+                                       property_id: str | None = None, include_amounts: bool = False) -> dict[str, Any]:
+    """Review a named invoice capture offline with stable pages."""
+    from baselane_mcp.saved_rent import review
+    return review(_local_state(), name, limit, offset, property_id, include_amounts)
+
+
+@mcp.tool()
+def list_saved_rent_invoice_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """List names of locally saved invoice captures."""
+    from baselane_mcp.saved_rent import list_saved
+    return list_saved(_local_state(), limit, offset)
+
+
+@mcp.tool()
+def delete_saved_rent_invoice_snapshot(name: str, confirm: bool = False) -> dict[str, Any]:
+    """Permanently delete a named local invoice capture after explicit approval."""
+    from baselane_mcp.saved_rent import delete
+    return delete(_local_state(), name, confirm)
+
+
 def _offline_connector() -> Connector:
     return Connector(None, _local_state())
 
