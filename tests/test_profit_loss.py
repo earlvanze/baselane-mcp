@@ -63,6 +63,12 @@ class ProfitLossTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             profit_loss([], {'rent': 'maybe'}, '2026-01-01', '2026-01-31', 'USD')
 
+    def test_reports_more_than_five_thousand_transactions(self):
+        rows = [row(str(i), '1', 'rent') for i in range(5101)]
+        result = report(rows)
+        self.assertEqual(result['classified_net'], '5101.00')
+        self.assertEqual(len(result['lines'][0]['transaction_ids']), 5101)
+
     def test_live_tool_uses_visible_snapshot(self):
         rows = [row('1', '12', 'rent')]
         response = {'data': {'transactions': {'total': 1, 'data': rows}}}

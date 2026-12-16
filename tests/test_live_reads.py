@@ -18,7 +18,18 @@ class LiveReadTests(unittest.TestCase):
     def test_rejects_excessive_or_incomplete_snapshot(self):
         for data in ({'total': 5001, 'data': []}, {'total': 3, 'data': [{'id': 'a'}]}):
             with self.assertRaises(InconsistentSnapshot):
-                read_transactions(lambda _: {'data': {'transactions': data}})
+                read_transactions(lambda _: {'data': {'transactions': data}}, max_rows=5000)
+
+    def test_large_snapshot_reads_every_page_without_fixed_ceiling(self):
+        rows = [{'id': str(i)} for i in range(5101)]
+        pages = []
+        def request(payload):
+            spec = payload['variables']['input']
+            pages.append(spec['page'])
+            start = (spec['page'] - 1) * spec['pageLimit']
+            return {'data': {'transactions': {'total': len(rows), 'data': rows[start:start + spec['pageLimit']]}}}
+        self.assertEqual(read_transactions(request), rows)
+        self.assertEqual(pages, list(range(1, 12)))
 
     def test_reconciliation_is_review_only_and_excludes_pending(self):
         plan = build_transfer_plan(from_transfer_account_id=101, to_transfer_account_id=102, amount='10', bookkeeping_note='Example', property_id=103, tag_id=104)
