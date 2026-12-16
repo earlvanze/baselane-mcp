@@ -95,11 +95,14 @@ def _read_batches(identifiers, request_batch):
 
 
 class Connector:
-    def __init__(self, credential_file: Path | None, state_dir: Path):
+    def __init__(self, credential_file: Path | None, state_dir: Path, expected_workspace_id: str | None = None):
         if (credential_file is not None and not credential_file.is_absolute()) or not state_dir.is_absolute():
             raise RetagError('credential file and state directory must be absolute paths')
         self.credential_file = credential_file
         self.state_dir = state_dir
+        if expected_workspace_id is not None and (not isinstance(expected_workspace_id, str) or not expected_workspace_id or expected_workspace_id.strip() != expected_workspace_id):
+            raise RetagError('BASELANE_EXPECTED_WORKSPACE_ID must be a nonempty workspace ID without surrounding whitespace')
+        self.expected_workspace_id = expected_workspace_id
 
     @classmethod
     def from_environment(cls) -> Connector:
@@ -107,7 +110,7 @@ class Connector:
         state = os.environ.get('BASELANE_STATE_DIR')
         if not credentials or not state:
             raise RetagError('set BASELANE_HEADERS_FILE and BASELANE_STATE_DIR to private absolute paths')
-        return cls(Path(credentials), Path(state))
+        return cls(Path(credentials), Path(state), os.environ.get('BASELANE_EXPECTED_WORKSPACE_ID'))
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.credential_file is None:
@@ -126,13 +129,30 @@ class Connector:
             headers.update(configured)
             payload = dict(payload)
             request_headers = payload.pop('requestHeaders', {})
+            request_key = None
             if request_headers:
                 if not isinstance(request_headers, dict) or set(request_headers) != {'x-idempotency-key'}:
                     raise ValueError('invalid request headers')
-                key = str(uuid.UUID(request_headers['x-idempotency-key']))
-                headers['x-idempotency-key'] = key
-            req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(), headers=headers, method='POST')
+                request_key = str(uuid.UUID(request_headers['x-idempotency-key']))
             opener = urllib.request.build_opener(_NoRedirect())
+            if self.expected_workspace_id is not None:
+                probe = {'operationName': 'currentWorkspace', 'query': 'query currentWorkspace { currentWorkspace { id } }', 'variables': {}}
+                req = urllib.request.Request(ENDPOINT, data=json.dumps(probe).encode(), headers=headers, method='POST')
+                with opener.open(req, timeout=30) as response:
+                    raw = response.read(2_000_001)
+                if len(raw) > 2_000_000:
+                    raise RetagError('could not verify the configured Baselane workspace')
+                result = json.loads(raw)
+                data = result.get('data') if isinstance(result, dict) and not result.get('errors') else None
+                workspace = data.get('currentWorkspace') if isinstance(data, dict) else None
+                ident = workspace.get('id') if isinstance(workspace, dict) else None
+                if type(ident) not in (str, int):
+                    raise RetagError('could not verify the configured Baselane workspace')
+                if str(ident) != self.expected_workspace_id:
+                    raise RetagError('configured Baselane workspace does not match the live session')
+            if request_key is not None:
+                headers['x-idempotency-key'] = request_key
+            req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(), headers=headers, method='POST')
             with opener.open(req, timeout=30) as response:
                 raw = response.read(2_000_001)
             if len(raw) > 2_000_000:
