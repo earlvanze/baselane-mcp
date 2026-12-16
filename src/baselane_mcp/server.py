@@ -26,6 +26,7 @@ from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
+from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
@@ -220,6 +221,12 @@ def prepare_tax_receipts_package(transaction_ids: list[str], start_date: str, en
 def list_live_leases(states: list[str], page: int = 1, page_size: int = 10) -> dict[str, Any]:
     """List a page of leases for the supplied Baselane lease states."""
     return _leases(Connector.from_environment()._request, states, page, page_size)
+
+
+@mcp.tool()
+def list_all_live_leases(states: list[str], page_size: int = 100) -> dict[str, Any]:
+    """Read all lease pages for the supplied states, checking counts and IDs."""
+    return _all_leases(Connector.from_environment()._request, states, page_size)
 
 
 @mcp.tool()

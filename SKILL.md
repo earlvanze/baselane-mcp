@@ -53,6 +53,8 @@ For Baselane's native cash-flow report, use `get_live_cash_flow_report` with the
 
 For rent collection, use `list_live_leases` with Baselane lease states and page through the results, `get_live_rent_invoice_summary` for status totals, and `list_live_rent_invoices` for invoices filtered by lease, invoice ID, or state. Lease pages can change between requests. The invoice query has no verified pagination or completeness guarantee and may need a narrower filter for large responses. Populated invoice results have not been validated against a live account.
 
+For all lease pages at once, `list_all_live_leases` checks page lengths, total counts, and unique IDs. It cannot detect every concurrent change or guarantee a point-in-time snapshot. Multi-page collection has synthetic tests; use individual pages for large responses.
+
 For tax-center review, use `list_live_tax_forms` for form metadata, `list_live_tax_entities` for entities, and `list_live_unmapped_tax_accounts` for Baselane's external-account mapping review. These reads do not download forms or modify mappings, and availability depends on the account.
 
 For rent invoice review, `list_live_rent_invoices` accepts optional lease, invoice, state, and date range filters. Dates refer to due dates by default; set `date_type` to `PAYMENT_DATE` to use payment dates. The date filters follow Baselane's app and have synthetic coverage; the list has no documented completeness guarantee.
