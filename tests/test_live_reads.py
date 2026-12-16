@@ -41,6 +41,34 @@ class LiveReadTests(unittest.TestCase):
         result = search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}}, account_id='one', limit=2)
         self.assertEqual((len(result['transactions']), result['matched'], result['truncated']), (2, 3, True))
 
+    def test_search_rejects_invalid_filters_before_fetch(self):
+        def unexpected(_):
+            self.fail('invalid filter must not query the network')
+        for kwargs in ({'start_date': ''}, {'end_date': ''}, {'account_id': ''},
+                       {'property_id': ' '}, {'category_id': 123}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                search_transactions(unexpected, **kwargs)
+
+    def test_search_rejects_missing_or_malformed_requested_fields(self):
+        for kwargs, field in (({'account_id': '1'}, 'bankAccountId'),
+                              ({'property_id': '1'}, 'propertyId'),
+                              ({'category_id': '1'}, 'tagId'),
+                              ({'missing_property': True}, 'propertyId'),
+                              ({'missing_category': True}, 'tagId'),
+                              ({'pending': False}, 'pending')):
+            for value in (None, {}, [] if field == 'pending' else True):
+                # None is a valid null identifier, but not a valid pending status.
+                if value is None and field != 'pending':
+                    continue
+                row = {'id': '1', field: value}
+                with self.subTest(kwargs=kwargs, value=value), self.assertRaises(InconsistentSnapshot):
+                    search_transactions(lambda _: {'data': {'transactions': {'total': 1, 'data': [row]}}}, **kwargs)
+            with self.subTest(kwargs=kwargs, value='missing'), self.assertRaises(InconsistentSnapshot):
+                search_transactions(lambda _: {'data': {'transactions': {'total': 1, 'data': [{'id': '1'}]}}}, **kwargs)
+        request = lambda _: {'data': {'transactions': {'total': 1, 'data': [{'id': '1', 'propertyId': None}]}}}
+        self.assertEqual(search_transactions(request, property_id='1')['matched'], 0)
+        self.assertEqual(search_transactions(request, missing_property=True)['matched'], 1)
+
     def test_search_dates_accept_ledger_timestamps_without_timezone_conversion(self):
         rows = [{'id': 'a', 'date': '2026-01-02'},
                 {'id': 'b', 'date': '2026-01-02T23:30:00-05:00'},

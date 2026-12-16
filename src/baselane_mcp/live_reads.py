@@ -38,6 +38,9 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
         raise ValueError('missing_property and missing_category must be booleans')
     if (missing_property and property_id is not None) or (missing_category and category_id is not None):
         raise ValueError('a missing-tag filter cannot be combined with its corresponding ID filter')
+    for value in (account_id, property_id, category_id):
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError('account, property and category filters must be nonempty strings or null')
     def parse(value):
         if not isinstance(value, str):
             raise ValueError('dates must use YYYY-MM-DD')
@@ -45,8 +48,8 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
         if parsed.isoformat() != value:
             raise ValueError('dates must use YYYY-MM-DD')
         return parsed
-    start = parse(start_date) if start_date else None
-    end = parse(end_date) if end_date else None
+    start = parse(start_date) if start_date is not None else None
+    end = parse(end_date) if end_date is not None else None
     if start and end and start > end:
         raise ValueError('start_date must not follow end_date')
     def missing(value):
@@ -54,9 +57,14 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
     rows = read_transactions(graphql)
     matches = []
     for row in rows:
-        for enabled, field in ((missing_property, 'propertyId'), (missing_category, 'tagId')):
-            if enabled and field not in row:
-                raise InconsistentSnapshot('transaction response lacks a requested tag field')
+        for enabled, field in ((account_id is not None, 'bankAccountId'),
+                               (missing_property or property_id is not None, 'propertyId'),
+                               (missing_category or category_id is not None, 'tagId')):
+            if enabled and (field not in row or (row[field] is not None and
+                    (type(row[field]) not in (str, int)))):
+                raise InconsistentSnapshot('transaction response lacks a valid requested identifier field')
+        if pending is not None and type(row.get('pending')) is not bool:
+            raise InconsistentSnapshot('transaction response lacks a valid pending status')
         day = _transaction_date(row.get('date')) if start or end else None
         if (start and day < start) or (end and day > end):
             continue
