@@ -1,0 +1,67 @@
+"""Read Baselane's native reports, tax form inventory, and rent collection views."""
+from typing import Any, Callable
+
+from baselane_mcp.retag import RetagError
+
+CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
+  cashFlow(input: $input) {
+    summary { netCashFlow totalExpenseAmount totalRevenueAmount categorizedTrxCount uncategorizedTrxCount }
+    byMonth { date income expense }
+    byCategory { name amount subCategories { name type amount subCategories { name type amount } } }
+    byCategoryMonth { date cashFlowStatement { netOperatingIncome netCashFlow totalInflowOutflow }
+      categories { name amount subCategories { name type amount subCategories { name type amount } } } }
+  }
+}'''
+TAX_FORMS = '''query tax { taxForms { id bankId taxYear taxFormType externalFormId entityName } }'''
+LEASES = '''query Leases($input: LeaseFilter!) {
+  leases(input: $input) { totalCount leases {
+    id state isOffline startDate endDate rentCollectionStartDate propertyName propertyAddress
+    propertyUnitName propertyUnitId tenantProfileId tenantProfile { status } leaseType paymentState
+    totalUnits rentAmount rentAndFeesBankAccountId
+  } }
+}'''
+INVOICE_SUMMARY = '''query InvoiceSummary { invoiceSummary {
+  invoiceCompletedSummary { amount count } invoiceFailedSummary { amount count }
+  invoiceOutstandingSummary { amount count } invoiceOverdueSummary { amount count }
+  invoiceProcessingSummary { amount count }
+  payoutFailedBankAccounts { id nickName payoutFailedInvoice { count amount } }
+} }'''
+
+
+def _read(request: Callable, operation: str, query: str, variables: dict, field: str, expected: type) -> Any:
+    response = request({'operationName': operation, 'query': query, 'variables': variables})
+    if not isinstance(response, dict) or response.get('errors') or not isinstance(response.get('data'), dict):
+        raise RetagError('Baselane view request failed')
+    value = response['data'].get(field)
+    if not isinstance(value, expected):
+        raise RetagError('Baselane view response is incomplete')
+    return value
+
+
+def cash_flow(request: Callable, filters: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(filters, dict):
+        raise ValueError('filters must be an object')
+    allowed = {'from', 'to', 'propertyId', 'unitId', 'tagId', 'uncategorized', 'entityIds', 'untagged'}
+    if set(filters) - allowed:
+        raise ValueError('unsupported cash flow filter')
+    return {'cash_flow': _read(request, 'CashFlow', CASH_FLOW, {'input': {'filter': filters}}, 'cashFlow', dict)}
+
+
+def tax_forms(request: Callable) -> dict[str, Any]:
+    return {'tax_forms': _read(request, 'tax', TAX_FORMS, {}, 'taxForms', list)}
+
+
+def leases(request: Callable, states: list[str], page: int, page_size: int) -> dict[str, Any]:
+    if not isinstance(states, list) or not states or any(not isinstance(s, str) or not s.strip() for s in states):
+        raise ValueError('states must be a nonempty list of lease states')
+    if type(page) is not int or page < 1 or type(page_size) is not int or not 1 <= page_size <= 100:
+        raise ValueError('page must be positive and page_size must be between 1 and 100')
+    result = _read(request, 'Leases', LEASES, {'input': {'state': states, 'page': page, 'pageLimit': page_size}}, 'leases', dict)
+    if type(result.get('totalCount')) is not int or not isinstance(result.get('leases'), list):
+        raise RetagError('lease response is incomplete')
+    return {'leases': result['leases'], 'total_count': result['totalCount'], 'page': page, 'page_size': page_size,
+            'note': 'Results may change between pages.'}
+
+
+def invoice_summary(request: Callable) -> dict[str, Any]:
+    return {'invoice_summary': _read(request, 'InvoiceSummary', INVOICE_SUMMARY, {}, 'invoiceSummary', dict)}
