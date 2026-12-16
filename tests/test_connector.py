@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from baselane_mcp.connector import Connector
@@ -9,6 +10,12 @@ from baselane_mcp.retag import RetagError, UncertainWrite
 
 
 class ConnectorTests(unittest.TestCase):
+    def setUp(self):
+        if os.name == 'nt':
+            mock = patch('baselane_mcp.connector.windows_private', return_value=True)
+            mock.start()
+            self.addCleanup(mock.stop)
+
     def test_receipt_blocks_uncertain_retry_and_verified_readback(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
@@ -25,7 +32,8 @@ class ConnectorTests(unittest.TestCase):
             with self.assertRaises(UncertainWrite): c.apply(p['proposal'], p['sha256'])
             with self.assertRaises(RetagError): c.apply(p['proposal'], p['sha256'])
             self.assertEqual(len(calls), 1)
-            self.assertEqual((base / 'state' / 'retag-receipts.sqlite3').stat().st_mode & 0o777, 0o600)
+            if os.name != 'nt':
+                self.assertEqual((base / 'state' / 'retag-receipts.sqlite3').stat().st_mode & 0o777, 0o600)
 
     def test_verified_write_records_receipt(self):
         with tempfile.TemporaryDirectory() as root:
@@ -42,6 +50,7 @@ class ConnectorTests(unittest.TestCase):
             self.assertEqual(c.apply(p['proposal'], p['sha256'])['status'], 'verified')
             with self.assertRaises(RetagError): c.apply(p['proposal'], p['sha256'])
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX mode validation')
     def test_private_configuration_validation(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o644)

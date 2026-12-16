@@ -7,7 +7,6 @@ exposed by this module; the endpoint cannot be configured by callers.
 from __future__ import annotations
 
 import json
-import fcntl
 import os
 import sqlite3
 import stat
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from baselane_mcp.retag import RetagError, apply, preview
+from baselane_mcp.platform_support import locked, windows_private
 
 ENDPOINT = 'https://orchestration.baselane.com/graphql'
 FIELDS = 'id date amount bankAccountId propertyId tagId pending isDeleted'
@@ -31,14 +31,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def _private_file(path: Path) -> None:
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    private = windows_private(path) if os.name == 'nt' else info.st_uid == os.getuid() and not info.st_mode & 0o077
+    if not stat.S_ISREG(info.st_mode) or not private:
         raise RetagError('credential file must be a regular file owned by the operator with mode 0600 or stricter')
 
 
 def _state_directory(path: Path) -> None:
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    private = windows_private(path) if os.name == 'nt' else info.st_uid == os.getuid() and not info.st_mode & 0o077
+    if not stat.S_ISDIR(info.st_mode) or not private:
         raise RetagError('state directory must be owned by the operator with mode 0700 or stricter')
 
 
@@ -111,11 +113,11 @@ class Connector:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             os.close(fd)
         lock_path = self.state_dir / 'retag.lock'
-        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
         try:
             _private_file(lock_path)
-            fcntl.flock(lock_fd, fcntl.LOCK_EX)
-            return self._apply_locked(path, proposal, digest)
+            with locked(lock_fd):
+                return self._apply_locked(path, proposal, digest)
         finally:
             os.close(lock_fd)
 

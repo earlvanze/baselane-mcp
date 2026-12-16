@@ -4,7 +4,7 @@ A safety-first starting point for a Baselane Model Context Protocol server. It p
 
 ## Install and run
 
-Requires Python 3.11 or newer on a Unix-like system. The live connectors use Unix file locking and have not been tested on Windows.
+Requires Python 3.11 or newer on Windows or a Unix-like system. Installation includes the Windows security library when needed.
 
 ```sh
 python -m pip install .
@@ -49,7 +49,7 @@ These MCP tools accept caller-supplied data and perform no network requests:
 
 ### Live property retagging
 
-The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use an operator-controlled authenticated session. Set `BASELANE_HEADERS_FILE` and `BASELANE_STATE_DIR` to absolute paths before starting the server. Use a separate private state directory for each Baselane account. The headers file must be owned by the operator and mode `0600` or stricter; the state directory must be mode `0700` or stricter. The file is a JSON object containing the session headers required by Baselane, such as `cookie` and `x-firebase-appcheck`. Never put credentials in the repository or in an MCP conversation.
+The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use an operator-controlled authenticated session. Set `BASELANE_HEADERS_FILE` and `BASELANE_STATE_DIR` to absolute paths before starting the server. Use a separate private state directory for each Baselane account. On Unix, the headers file must be owned by the operator and mode `0600` or stricter; the state directory must be mode `0700` or stricter. On Windows, both must be owned by the current user, with access grants limited to that user, SYSTEM, and Administrators. Configure a restricted Windows ACL on the directory with inheritable entries before creating the headers and state files; an unrestricted or unrecognized ACL is rejected. The file is a JSON object containing the session headers required by Baselane, such as `cookie` and `x-firebase-appcheck`. Never put credentials in the repository or in an MCP conversation.
 
 1. Prepare a preview with the transaction ID, target property ID and evidence. Review the returned current transaction and proposal.
 2. The user must explicitly approve that exact preview. Pass its unchanged `proposal` and `sha256` to `apply_live_property_retag` with `confirm=true`.
@@ -61,7 +61,7 @@ The connector sends requests only to the fixed Baselane GraphQL endpoint and doe
 
 With the same private session configuration, `list_transfer_accounts` lists eligible internal accounts with masked account numbers. `prepare_cash_transfer` builds an exact plan and confirmation token. Review the source, destination, amount, date, property, category and note with the user; submit only after the user explicitly approves that exact plan, supplying all the same fields, token and `confirm=true` to `submit_cash_transfer`.
 
-The submission preflight rereads transferable accounts and checks the source balance. It records an in-progress receipt before making one `createTransfer` request with an idempotency key. A timeout or uncertain response blocks retries. `get_cash_transfer_status` reads the local receipt only; it is not an independent Baselane readback. A `submitted` result means Baselane returned a matching creation receipt, not that funds settled or arrived. Verify the transfer independently in Baselane. The required category ID is operator-supplied; confirm it is appropriate for the transfer. Sessions, permissions, limits, and MFA may prevent submission. These tools were tested with synthetic responses and have not been tested live in this release.
+The submission preflight rereads transferable accounts and checks the source balance. It records an in-progress receipt before making one `createTransfer` request with an idempotency key. A timeout or uncertain response blocks retries. `get_cash_transfer_status` reads the local receipt only; it is not an independent Baselane readback. A `submitted` result means Baselane returned a matching creation receipt, not that funds settled or arrived. Verify the transfer independently in Baselane. The required category ID is operator-supplied; confirm it is appropriate for the transfer. Sessions, permissions, limits, and MFA may prevent submission. These tools were tested with synthetic responses and have not been tested live in this release. On Windows, file contents are flushed but directory metadata cannot be explicitly synced through this implementation; after a crash or power failure, reconcile transfers in Baselane before retrying.
 
 ## Safety and privacy
 
