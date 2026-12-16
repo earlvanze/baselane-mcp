@@ -1,6 +1,7 @@
 import sys
 import random
 from datetime import date, timedelta
+from decimal import localcontext
 import unittest
 from pathlib import Path
 
@@ -18,6 +19,17 @@ class OperationTests(unittest.TestCase):
             balance_rollforward('2026-02-01', '100', '2026-02-03', rows, False)
         with self.assertRaises(ValueError):
             balance_rollforward('2026-02-01', '100', '2026-02-03', rows * 2, True)
+
+    def test_rollforward_preserves_full_decimal_precision(self):
+        rows = [{'id': 'a', 'date': '2026-02-02',
+                 'amount': '0.00000000000000000000000000001', 'pending': False}]
+        start = '12345678901234567890123456789.01'
+        end = '12345678901234567890123456789.01000000000000000000000000001'
+        with localcontext() as context:
+            context.prec = 3
+            self.assertEqual(balance_rollforward('2026-02-01', start, '2026-02-02', rows, True)['balance'], end)
+        self.assertEqual(balance_rollforward('2026-02-02', end, '2026-02-01', rows, True)['balance'],
+                         '12345678901234567890123456789.01000000000000000000000000000')
 
     def test_transfer_suggestions_require_distinct_accounts_and_do_not_assert_match(self):
         rows = [{'id': 'a', 'account': 'one', 'date': '2026-02-01', 'amount': '-10'},
