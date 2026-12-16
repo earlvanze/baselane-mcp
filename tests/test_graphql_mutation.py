@@ -121,6 +121,8 @@ class GraphqlMutationTests(unittest.TestCase):
              '{ second: x } }', {'include': True}),
             ('mutation M($skip: Boolean!) { first: x second: x @skip(if: $skip) }', {'skip': False}),
             ('mutation M($skip: Boolean!) { first: x second: x @skip(if: $skip) }', {}),
+            ('mutation { first: x second: x @custom }', {}),
+            ('mutation { first: x ...F @custom } fragment F on Mutation { second: x }', {}),
         ]
         for query, variables in cases:
             with self.subTest(query=query, variables=variables), tempfile.TemporaryDirectory() as directory:
@@ -132,8 +134,14 @@ class GraphqlMutationTests(unittest.TestCase):
 
     def test_excluded_directive_field_may_be_missing(self):
         preview = prepare('mutation M($include: Boolean! = false) { first: x '
-                          'second: x @include(if: $include) third: x @skip(if: true) }')
+                          'second: x @include(if: $include) third: x @custom @skip(if: true) }')
         result = submit(lambda _: {'data': {'first': True}}, self.state,
+                        preview['proposal'], preview['sha256'], True)
+        self.assertEqual(result['status'], 'submitted')
+
+    def test_custom_directive_result_can_be_accepted_when_present(self):
+        preview = prepare('mutation { first: x second: x @custom }')
+        result = submit(lambda _: {'data': {'first': True, 'second': True}}, self.state,
                         preview['proposal'], preview['sha256'], True)
         self.assertEqual(result['status'], 'submitted')
 

@@ -67,7 +67,9 @@ def _required_root_fields(query: str, variables: dict[str, Any]) -> set[str]:
         for directive in node.directives or ():
             name = directive.name.value
             if name not in ('skip', 'include'):
-                return False
+                # We cannot infer custom directive semantics. Require the field
+                # unless a standard directive independently excludes it.
+                continue
             argument = next((arg.value for arg in directive.arguments if arg.name.value == 'if'), None)
             value = value_from_ast_untyped(argument, effective_variables) if argument is not None else None
             # Unknown or invalid inputs are treated as included; an omitted result is uncertain.
