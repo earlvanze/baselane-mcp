@@ -41,6 +41,19 @@ class RetagTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(RetagError):
                 preview_metadata(lambda _: dict(live), 'a', field, value, 'evidence')
 
+    def test_metadata_null_readback_is_not_literal_none(self):
+        for field, apply_fn in (('note', apply_note), ('merchantName', apply_merchant)):
+            with self.subTest(field=field):
+                live = dict(row(), note='before', merchantName='merchant')
+                proposal = preview_metadata(lambda _: dict(live), 'a', field, 'None', 'evidence')
+                receipts = []
+                def send(_):
+                    live[field] = None
+                    return {'data': {'updateTransactions': [{'id': 'a'}]}}
+                with self.assertRaises(UncertainWrite):
+                    apply_fn(lambda _: dict(live), send, receipts.append, proposal['proposal'], proposal['sha256'])
+                self.assertEqual(receipts[-1]['status'], 'applying')
+
     def test_category_only_and_property_readback(self):
         live = row(); receipts = []; calls = []
         def send(payload):

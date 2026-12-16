@@ -113,7 +113,9 @@ def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]
             raise ValueError('mutation response was not confirmed')
         after = _identity(read(str(before['id'])), field)
         expected = dict(before, **{field: proposal[proposal_field]})
-        if str(after[field]) != str(expected[field]) or any(after[k] != expected[k] for k in before if k != field):
+        field_matches = (after[field] == expected[field] if field in ('note', 'merchantName')
+                         else str(after[field]) == str(expected[field]))
+        if not field_matches or any(after[k] != expected[k] for k in before if k != field):
             raise ValueError('transaction readback does not match the proposal')
         receipt = {'status': 'verified', 'sha256': digest, 'proposal': proposal, 'after': after}
         save_receipt(receipt)
