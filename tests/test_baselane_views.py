@@ -1,10 +1,13 @@
 import unittest
+from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices
 from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
+from baselane_mcp.server import prepare_saved_tax_receipts_package
+from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
@@ -113,6 +116,34 @@ class BaselaneViewsTests(unittest.TestCase):
                                 (['t'], '2026-12-31', '2026-01-01')):
             with self.subTest(ids=ids, start=start, end=end), self.assertRaises(ValueError):
                 prepare_tax_receipts_package(ids, start, end)
+
+    def test_saved_receipts_preview_filters_all_rows_and_preserves_exact_ids(self):
+        rows = [dict(id=str(n), date='2026-03-01', propertyId='p', tagId='c', pending=False,
+                     isDocumentUploaded=True) for n in range(501)]
+        rows += [dict(id='other', date='2026-03-01', propertyId='p', tagId='c', pending=True,
+                      isDocumentUploaded=True),
+                 dict(id='missing', date='2026-03-01', propertyId='p', tagId='c', pending=False,
+                      isDocumentUploaded=False)]
+        with patch('baselane_mcp.server._local_state', return_value='private'), \
+             patch('baselane_mcp.server._load_snapshots', return_value=[rows]):
+            preview = prepare_saved_tax_receipts_package('snapshot', '2026-01-01', '2026-12-31',
+                                                         'p', 'c', ['entity'])
+        package = preview['proposal']['variables']['input']
+        self.assertEqual(package['trxIds'], [str(n) for n in range(501)])
+        self.assertEqual(package['entityIds'], ['entity'])
+        self.assertEqual(preview['selection']['transaction_count'], 501)
+        self.assertEqual(prepare(preview['proposal']['query'], preview['proposal']['variables'])['sha256'],
+                         preview['sha256'])
+
+    def test_saved_receipts_preview_rejects_missing_status_and_empty_selection(self):
+        row = dict(id='one', date='2026-03-01', pending=False, isDocumentUploaded=False)
+        with patch('baselane_mcp.server._local_state', return_value='private'), \
+             patch('baselane_mcp.server._load_snapshots', return_value=[[row]]):
+            with self.assertRaisesRegex(ValueError, 'no posted transactions'):
+                prepare_saved_tax_receipts_package('snapshot', '2026-01-01', '2026-12-31')
+            del row['isDocumentUploaded']
+            with self.assertRaises(InconsistentSnapshot):
+                prepare_saved_tax_receipts_package('snapshot', '2026-01-01', '2026-12-31')
 
     def test_tax_mapping_preview_and_validation(self):
         mapping = {'externalBankAccountId': 12, 'taxEntityId': 34, 'taxEntityMappingType': 'CUSTOM'}

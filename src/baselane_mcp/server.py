@@ -12,7 +12,7 @@ from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, 
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
-from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
+from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, filter_transaction_snapshot_for_export as _filter_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
 from baselane_mcp.service import SNAPSHOT_LIMITATION
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.profit_loss import report_snapshot, report_saved_snapshot
@@ -215,6 +215,27 @@ def prepare_tax_receipts_package(transaction_ids: list[str], start_date: str, en
                                  entity_ids: list[str] | None = None, intent_id: str | None = None) -> dict[str, Any]:
     """Preview a Baselane receipts package request for later explicit approval."""
     return _prepare_tax_receipts_package(transaction_ids, start_date, end_date, entity_ids, intent_id)
+
+
+@mcp.tool()
+def prepare_saved_tax_receipts_package(name: str, start_date: str, end_date: str,
+                                       property_id: str | None = None, category_id: str | None = None,
+                                       entity_ids: list[str] | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview a tax receipts package from posted, document-uploaded rows in a saved snapshot."""
+    rows, = _load_snapshots(_local_state(), name)
+    selected = _filter_snapshot(rows, start_date=start_date, end_date=end_date, property_id=property_id,
+                                category_id=category_id, pending=False, document_uploaded=True)
+    if not selected:
+        raise ValueError('no posted transactions with uploaded documents match the snapshot filters')
+    result = _prepare_tax_receipts_package([str(row['id']) for row in selected], start_date, end_date,
+                                           entity_ids, intent_id)
+    result['selection'] = {'snapshot_name': name, 'start_date': start_date, 'end_date': end_date,
+                           'property_id': property_id, 'category_id': category_id,
+                           'transaction_count': len(selected)}
+    result['note'] += (' Selection uses a potentially stale or incomplete saved snapshot. '
+                       'Uploaded-document flags do not verify document contents, tax relevance, '
+                       'or association with the supplied entity IDs. Review the exact IDs and proposal.')
+    return result
 
 
 @mcp.tool()
