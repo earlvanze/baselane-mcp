@@ -57,7 +57,13 @@ For rent collection, use `list_live_leases` with Baselane lease states and page 
 
 For all lease pages at once, `list_all_live_leases` checks page lengths, total counts, and unique IDs. It cannot detect every concurrent change or guarantee a point-in-time snapshot. Multi-page collection has synthetic tests and was exercised against two populated live pages; use individual pages for large responses.
 
+Use `list_live_active_tenants` to find active tenant profiles; names and contact details are private. Pass a profile ID as a string to `tenant_profile_id` on `list_live_leases` or `list_all_live_leases` to review that tenant's leases. Use `review_live_lease_expirations` for current leases with end dates in an inclusive date range; undated leases are counted separately, and renewal terms require independent review.
+
+To archive a tenant, review the profile and associated leases, then use `prepare_tenant_archive` with its numeric ID. Obtain explicit approval of the exact proposal and digest before calling `apply_live_graphql_mutation` with `confirm=true`. The preview does not verify tenant status or the effects on leases. This mutation has not been submitted to a live account; investigate an uncertain outcome before further action.
+
 For tax-center review, use `list_live_tax_forms` for form metadata, `list_live_tax_entities` for entities, and `list_live_unmapped_tax_accounts` for Baselane's external-account mapping review. These reads do not download forms or modify mappings, and availability depends on the account.
+
+To retrieve a listed tax form, use `get_live_tax_form_pdf` to return its PDF or `save_live_tax_form_pdf` to write it to a new private local file without returning its contents. Tax forms contain sensitive personal and financial information; use the requested form ID and handle the result privately. Download availability and permissions depend on the account.
 
 For rent invoice review, `list_live_rent_invoices` accepts optional lease, invoice, state, and date range filters. Dates refer to due dates by default; set `date_type` to `PAYMENT_DATE` to use payment dates. Due-date and payment-date filtering were each checked against populated records for one month; the list has no documented completeness guarantee.
 
@@ -68,6 +74,8 @@ Use `review_live_rent_invoice_aging` for a current invoice-state review grouped 
 Pass `lease_id` to the live aging review when reviewing a single lease or narrowing an oversized day's invoices. Returned invoice lease IDs are checked, but filtering and completeness remain subject to Baselane's API behavior.
 
 The aging review's `property_breakdown` counts all matched invoices by property and age bucket, regardless of the detail page. A `null` property ID groups invoices without a usable property ID. These counts are not balances owed.
+
+Set `include_amounts=true` on either aging review to include gross invoice amounts by age bucket and property across all matching records. These are invoice face amounts, not balances owed: payments, credits, currency consistency, and current collectability are not verified. Missing, invalid, or inexact amounts fail the amount review.
 
 Pass `property_id` to either aging review to page through one property's invoices and counts. Filtering happens locally after the live read, so it does not reduce the source response size; invoices without usable property IDs are excluded.
 
