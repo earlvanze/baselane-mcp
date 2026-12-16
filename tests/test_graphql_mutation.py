@@ -64,6 +64,28 @@ class GraphqlMutationTests(unittest.TestCase):
             self.submit(lambda _: {'data': {'change': None}, 'errors': [{'message': 'failed'}]})
         self.assertEqual(receipts(self.state)['receipts'][0]['status'], 'applying')
 
+    def test_separately_approved_repeat_uses_new_intent_not_sent_to_baselane(self):
+        calls = []
+        request = lambda payload: (calls.append(payload), {'data': {'change': True}})[1]
+        self.submit(request)
+        repeated = prepare(self.preview['proposal']['query'], self.preview['proposal']['variables'], 'separate_action_2')
+        self.assertNotEqual(repeated['sha256'], self.preview['sha256'])
+        self.submit(request, proposal=repeated['proposal'], sha256=repeated['sha256'])
+        self.assertEqual(calls, [self.preview['proposal'], self.preview['proposal']])
+        self.assertEqual(receipts(self.state)['total'], 2)
+        with self.assertRaisesRegex(ValueError, 'receipt already exists'):
+            self.submit(request, proposal=repeated['proposal'], sha256=repeated['sha256'])
+
+    def test_new_intent_cannot_bypass_uncertain_identical_request(self):
+        with self.assertRaises(RuntimeError):
+            self.submit(lambda _: (_ for _ in ()).throw(TimeoutError()))
+        repeated = prepare(self.preview['proposal']['query'], self.preview['proposal']['variables'], 'new_action')
+        with self.assertRaisesRegex(ValueError, 'unresolved receipt'):
+            self.submit(lambda _: self.fail('unexpected request'), proposal=repeated['proposal'], sha256=repeated['sha256'])
+        for invalid in ('', 'contains spaces', 'a' * 129, 1):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                prepare('mutation { x }', intent_id=invalid)
+
     def test_exact_lookup_recovers_uncertain_proposal(self):
         digest = self.preview['sha256']
         self.assertIsNone(get_receipt(self.state, digest)['receipt'])

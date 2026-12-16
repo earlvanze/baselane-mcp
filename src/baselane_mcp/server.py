@@ -179,9 +179,9 @@ def run_live_graphql_query(query: str, variables: dict[str, Any] | None = None) 
 
 
 @mcp.tool()
-def prepare_live_graphql_mutation(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Preview the exact GraphQL mutation and variables for explicit user approval."""
-    return _prepare_graphql_mutation(query, variables)
+def prepare_live_graphql_mutation(query: str, variables: dict[str, Any] | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview a mutation; intent_id distinguishes a separately approved action, not an uncertain retry."""
+    return _prepare_graphql_mutation(query, variables, intent_id)
 
 
 @mcp.tool()

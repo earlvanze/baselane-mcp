@@ -25,11 +25,13 @@ def _json(value: Any) -> str:
         raise ValueError('proposal must contain JSON values') from exc
 
 
-def prepare(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+def prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str | None = None) -> dict[str, Any]:
     if not isinstance(query, str) or not query.strip():
         raise ValueError('query must be a nonempty GraphQL document')
     if variables is not None and not isinstance(variables, dict):
         raise ValueError('variables must be a JSON object or null')
+    if intent_id is not None and (not isinstance(intent_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', intent_id)):
+        raise ValueError('intent_id must contain 1 to 128 letters, digits, underscores or hyphens')
     # Round-trip normalizes the exact JSON value sent to the server.
     normalized = json.loads(_json(variables if variables is not None else {}))
     try:
@@ -44,6 +46,8 @@ def prepare(query: str, variables: dict[str, Any] | None = None) -> dict[str, An
     proposal = {'query': query, 'variables': normalized}
     if operations[0].name is not None:
         proposal['operationName'] = operations[0].name.value
+    if intent_id is not None:
+        proposal['intent_id'] = intent_id
     digest = hashlib.sha256(_json(proposal).encode('utf-8')).hexdigest()
     return {'proposal': proposal, 'sha256': digest}
 
@@ -74,9 +78,9 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
            proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
     if confirm is not True:
         raise ValueError('explicit confirmation of this exact mutation is required')
-    if not isinstance(proposal, dict) or set(proposal) - {'query', 'variables', 'operationName'}:
+    if not isinstance(proposal, dict) or set(proposal) - {'query', 'variables', 'operationName', 'intent_id'}:
         raise ValueError('invalid mutation proposal')
-    reviewed = prepare(proposal.get('query'), proposal.get('variables'))
+    reviewed = prepare(proposal.get('query'), proposal.get('variables'), proposal.get('intent_id'))
     if (proposal != reviewed['proposal'] or not isinstance(sha256, str)
             or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(sha256, reviewed['sha256'])):
@@ -84,10 +88,16 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
     with _database(state_dir) as db:
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
+        payload = {key: value for key, value in reviewed['proposal'].items() if key != 'intent_id'}
+        for (prior,) in db.execute('SELECT proposal FROM receipts WHERE status = ?', ('applying',)):
+            previous = json.loads(prior)
+            previous.pop('intent_id', None)
+            if _json(previous) == _json(payload):
+                raise ValueError('an identical request has an unresolved receipt; investigate before any retry')
         db.execute('INSERT INTO receipts VALUES (?, ?, ?)', (sha256, _json(reviewed['proposal']), 'applying'))
         db.commit()
         try:
-            response = request(reviewed['proposal'])
+            response = request(payload)
             if (not isinstance(response, dict) or response.get('errors')
                     or not isinstance(response.get('data'), dict)):
                 raise ValueError('incomplete response')
