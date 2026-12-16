@@ -185,8 +185,10 @@ def find_live_transfer_candidates(graphql, start_date, end_date, max_lag_days=5,
                                   include_pending=False, limit=100, offset=0):
     """Find possible transfer pairs from one visible transaction snapshot."""
     _validate_transfer_review(start_date, end_date, max_lag_days, include_pending, limit, offset)
-    return review_transfer_snapshot(read_transactions(graphql), start_date, end_date, max_lag_days,
-                                    include_pending, limit, offset)
+    result = review_transfer_snapshot(read_transactions(graphql), start_date, end_date, max_lag_days,
+                                      include_pending, limit, offset)
+    result['snapshot_note'] = SNAPSHOT_LIMITATION
+    return result
 
 
 def review_transfer_snapshot(snapshot, start_date, end_date, max_lag_days=5,
