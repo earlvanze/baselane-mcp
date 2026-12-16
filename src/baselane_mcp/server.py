@@ -30,6 +30,7 @@ from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
+from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -254,6 +255,26 @@ def list_all_live_leases(states: list[str], page_size: int = 100) -> dict[str, A
 def get_live_rent_invoice_summary() -> dict[str, Any]:
     """Get Baselane's rent invoice status totals."""
     return _invoice_summary(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, states: list[str],
+                              limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review past-due invoices in supplied current records using explicit Baselane states."""
+    return _review_invoice_aging(invoices, as_of_date, states, limit, offset)
+
+
+@mcp.tool()
+def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100,
+                                   offset: int = 0) -> dict[str, Any]:
+    """Review current live invoices for one explicit Baselane state by days past due."""
+    # Validate caller arguments before making a live request.
+    _review_invoice_aging([], as_of_date, [state], limit, offset)
+    source = _invoices(Connector.from_environment()._request, state=state)
+    result = _review_invoice_aging(source['invoices'], as_of_date, [state], limit, offset)
+    result['baselane_count'] = source['count']
+    result['note'] += ' The live invoice query has no verified pagination or completeness guarantee.'
+    return result
 
 
 @mcp.tool()
