@@ -299,3 +299,31 @@ class LiveReadTests(unittest.TestCase):
             self.assertEqual([r['id'] for r in result['source_candidates']], ['a'])
             self.assertEqual([r['id'] for r in result['destination_candidates']], ['b'])
             self.assertEqual(path.read_text(), content)
+
+    def test_reconciliation_reports_missing_accounts_and_rejects_malformed_rows(self):
+        plan = build_transfer_plan(from_transfer_account_id=101, to_transfer_account_id=102, amount='10',
+                                   bookkeeping_note='Example', property_id=103, tag_id=104)
+        day = date.today().isoformat()
+        good = {'id': 'a', 'bankAccountId': '1', 'amount': '-10', 'date': day,
+                'pending': False, 'isDeleted': False}
+        rows = [good, dict(good, id='no-account', bankAccountId=None)]
+        def run(payload):
+            if payload['operationName'] == 'Transactions':
+                return {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+            return {'data': {'bankAccounts': [
+                {'id': '1', 'transferAccountId': 101, 'isExternal': False, 'isBankConnected': True},
+                {'id': '2', 'transferAccountId': 102, 'isExternal': False, 'isBankConnected': True}]}}
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            path.write_text(json.dumps({'transfers': {plan['confirmation_token']: {'status': 'submitted', 'plan': plan}}}))
+            result = reconcile_transfer(run, path, plan['confirmation_token'])
+            self.assertEqual(result['rows_without_account'], 1)
+            self.assertEqual(result['snapshot_total'], 2)
+            for change in ({'pending': None}, {'isDeleted': None}, {'date': 'bad'},
+                           {'bankAccountId': {}}, {'amount': 'NaN'}):
+                rows[:] = [dict(good, **change)]
+                with self.subTest(change=change), self.assertRaises(InconsistentSnapshot):
+                    reconcile_transfer(run, path, plan['confirmation_token'])
+            rows[:] = [{key: value for key, value in good.items() if key != 'bankAccountId'}]
+            with self.assertRaises(InconsistentSnapshot):
+                reconcile_transfer(run, path, plan['confirmation_token'])

@@ -310,7 +310,7 @@ baselane-workflows profit-loss --ledger /private/ledger.json --classifications /
 
 Optional `--property-id`, `--exclude-manual`, and `--include-pending` flags control the report. The output is JSON on standard output and includes transaction IDs; protect it as financial data. The command cannot establish that an exported snapshot is complete or current. The P&L review assumptions and split checks described above still apply.
 
-`reconcile_cash_transfer` uses a local transfer plan to find possible posted source and destination ledger entries. Matches are candidates for review, not proof of settlement, and the tool never changes the receipt or authorizes a retry. Both live-read tools use the configured connector and have synthetic tests; they have not been tested live. Pagination checks cannot detect every concurrent ledger change.
+`reconcile_cash_transfer` uses a local transfer plan to find possible posted source and destination ledger entries. It reports the snapshot size and the number of posted rows in the date window without an account ID; malformed fields needed for matching stop the review. Matches are candidates for review, not proof of settlement, and the tool never changes the receipt or authorizes a retry. Both live-read tools use the configured connector and have synthetic tests; they have not been tested live. Pagination checks cannot detect every concurrent ledger change.
 
 ## Safety and privacy
 

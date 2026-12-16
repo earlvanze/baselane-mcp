@@ -1,6 +1,6 @@
 """Paginated live transaction reads and cautious transfer reconciliation."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from baselane_mcp.operations import MIN_TRANSACTION_PAGE_SIZE, transactions_query, transfer_candidates, _date
 from baselane_mcp.retag import ResponseTooLarge
@@ -241,21 +241,40 @@ def reconcile_transfer(graphql, state_path, confirmation_token, max_lag_days=7):
     amount = Decimal(plan['amount'])
     day = date.fromisoformat(plan['transfer_date'])
     legs = {'source': [], 'destination': []}
-    for row in read_transactions(graphql):
-        if row.get('pending') is not False or row.get('isDeleted') is not False:
+    rows = read_transactions(graphql)
+    no_account = 0
+    for row in rows:
+        if any(type(row.get(field)) is not bool for field in ('pending', 'isDeleted')):
+            raise InconsistentSnapshot('transaction response lacks valid reconciliation status')
+        if row['pending'] or row['isDeleted']:
             continue
         try:
-            row_day = _transaction_date(row['date'])
-            row_amount = Decimal(str(row['amount']))
-        except (KeyError, TypeError, ValueError, InvalidOperation):
+            row_day = _transaction_date(row.get('date'))
+        except ValueError as exc:
+            raise InconsistentSnapshot('transaction response lacks a valid reconciliation date') from exc
+        if abs((row_day - day).days) > max_lag_days:
             continue
-        if not row_amount.is_finite() or abs((row_day - day).days) > max_lag_days:
+        if 'bankAccountId' not in row:
+            raise InconsistentSnapshot('transaction response lacks a reconciliation account ID')
+        account = row['bankAccountId']
+        if account is None or (isinstance(account, str) and not account.strip()):
+            no_account += 1
             continue
-        account = str(row.get('bankAccountId'))
+        if type(account) not in (str, int):
+            raise InconsistentSnapshot('transaction response has an invalid reconciliation account ID')
+        account = str(account)
+        if account not in (source, destination):
+            continue
+        try:
+            row_amount = _amount(row.get('amount'))
+        except ValueError as exc:
+            raise InconsistentSnapshot('transaction response lacks a valid reconciliation amount') from exc
         if account == source and row_amount == -amount:
             legs['source'].append(row)
         elif account == destination and row_amount == amount:
             legs['destination'].append(row)
     return {'status': 'review_required', 'local_submission_status': state['status'],
             'source_candidates': legs['source'], 'destination_candidates': legs['destination'],
+            'snapshot_total': len(rows), 'rows_without_account': no_account,
+            'snapshot_note': SNAPSHOT_LIMITATION,
             'note': 'Candidates are not proof of settlement; verify transfer references independently.'}
