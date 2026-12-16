@@ -109,3 +109,14 @@ def receipts(state_dir: Path, limit: int = 50, offset: int = 0) -> dict[str, Any
     return {'receipts': [{'sha256': digest, 'proposal': json.loads(proposal), 'status': status}
                          for digest, proposal, status in rows], 'total': total, 'offset': offset,
             'truncated': offset + limit < total}
+
+
+def get_receipt(state_dir: Path, sha256: str) -> dict[str, Any]:
+    """Find one exact receipt, including its original proposal, without paging."""
+    if not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256):
+        raise ValueError('sha256 must be a lowercase SHA-256 digest')
+    with _database(state_dir) as db:
+        row = db.execute('SELECT proposal, status FROM receipts WHERE digest = ?', (sha256,)).fetchone()
+    if row is None:
+        return {'sha256': sha256, 'receipt': None}
+    return {'sha256': sha256, 'receipt': {'proposal': json.loads(row[0]), 'status': row[1]}}

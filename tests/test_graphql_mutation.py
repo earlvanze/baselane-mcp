@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.graphql_mutation import prepare, receipts, submit
+from baselane_mcp.graphql_mutation import get_receipt, prepare, receipts, submit
+from baselane_mcp.server import get_graphql_mutation_receipt
 
 
 class GraphqlMutationTests(unittest.TestCase):
@@ -62,6 +63,20 @@ class GraphqlMutationTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'outcome is uncertain'):
             self.submit(lambda _: {'data': {'change': None}, 'errors': [{'message': 'failed'}]})
         self.assertEqual(receipts(self.state)['receipts'][0]['status'], 'applying')
+
+    def test_exact_lookup_recovers_uncertain_proposal(self):
+        digest = self.preview['sha256']
+        self.assertIsNone(get_receipt(self.state, digest)['receipt'])
+        with self.assertRaises(RuntimeError):
+            self.submit(lambda _: (_ for _ in ()).throw(TimeoutError()))
+        expected = {'sha256': digest, 'receipt': {'proposal': self.preview['proposal'], 'status': 'applying'}}
+        self.assertEqual(get_receipt(self.state, digest), expected)
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value.state_dir = self.state
+            self.assertEqual(get_graphql_mutation_receipt(digest), expected)
+        for invalid in ('invalid', 'ü' * 64, 'A' * 64, None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                get_receipt(self.state, invalid)
 
 
 if __name__ == '__main__':
