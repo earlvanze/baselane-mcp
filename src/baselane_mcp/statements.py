@@ -11,7 +11,7 @@ from websockets.sync.client import connect
 from baselane_mcp.connector import _NoRedirect
 
 
-# This fixed script never returns the download button's value, which may contain
+# This fixed script never returns button identifiers or labels, which may contain
 # account identifiers or a download token. Hashing also ties a selection to its
 # currently displayed row, so stale or ambiguous selections fail closed.
 _SCRIPT = r'''(async () => {
@@ -22,9 +22,14 @@ _SCRIPT = r'''(async () => {
    return {error: 'wrong_page'};
  if (!/Account Name[\s\S]*Statement Period[\s\S]*Download/i.test(document.body?.innerText || ''))
    return {error: 'statements_not_ready'};
- const visibleButtons = () => [...document.querySelectorAll('button[value]')].filter(b =>
-   b.value.includes(',') && b.querySelector('svg') && b.getClientRects().length);
+ const isStatementButton = b => (b.value.includes(',') || b.getAttribute('data-testid') === 'statement-download') &&
+   b.querySelector('svg') && b.getClientRects().length;
+ const visibleButtons = () => [...document.querySelectorAll('button[value], button[data-testid="statement-download"]')].filter(isStatementButton);
  const buttons = visibleButtons();
+ const visibleDataRows = () => [...document.querySelectorAll('tbody tr[id]')].filter(row => row.getClientRects().length);
+ const dataRows = visibleDataRows();
+ if (dataRows.some(row => [...row.querySelectorAll('button[value], button[data-testid="statement-download"]')].filter(isStatementButton).length !== 1))
+   return {error: 'unrecognized_statement_row'};
  const rowText = row => (row.innerText || '').trim().replace(/\s+/g, ' ');
  if (buttons.length > 500) return {error: 'too_many_statements'};
  const rows = [];
@@ -32,13 +37,16 @@ _SCRIPT = r'''(async () => {
    let row = button.parentElement;
    while (row && row !== document.body) {
      const text = rowText(row);
-     if (text.length >= 8 && text !== (button.innerText || '').trim().replace(/\s+/g, ' ') && [...row.querySelectorAll('button[value]')].filter(b =>
-       b.value.includes(',') && b.querySelector('svg') && b.getClientRects().length).length === 1) {
+     const modern = button.getAttribute('data-testid') === 'statement-download';
+     if ((!modern || (row.tagName === 'TR' && row.id && button.getAttribute('aria-label'))) && text.length >= 8 &&
+       text !== (button.innerText || '').trim().replace(/\s+/g, ' ') &&
+       [...row.querySelectorAll('button[value], button[data-testid="statement-download"]')].filter(isStatementButton).length === 1) {
        if (text.length > 2000) return {error: 'row_too_large'};
-       const value = button.value;
-       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([value, text])));
+       const value = button.value, rowId = modern ? row.id : null, label = modern ? button.getAttribute('aria-label') : null;
+       const identity = modern ? [rowId, label, text] : [value, text];
+       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(identity)));
        const fingerprint = [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, '0')).join('');
-       rows.push({fingerprint, text, value, button, row});
+       rows.push({fingerprint, text, value, rowId, label, modern, button, row});
        break;
      }
      row = row.parentElement;
@@ -46,10 +54,14 @@ _SCRIPT = r'''(async () => {
    if (!row || row === document.body) return {error: 'unrecognized_statement_row'};
  }
  const currentButtons = visibleButtons();
+ const currentDataRows = visibleDataRows();
  if (!validPage() || currentButtons.length !== buttons.length ||
+     currentDataRows.length !== dataRows.length || currentDataRows.some((row, i) => row !== dataRows[i]) ||
      currentButtons.some((button, i) => button !== buttons[i]) || rows.some(r =>
        !r.button.isConnected || !r.row.isConnected || !r.row.contains(r.button) ||
-       r.button.value !== r.value || rowText(r.row) !== r.text)) return {error: 'statements_changed'};
+       r.button.value !== r.value || rowText(r.row) !== r.text || (r.modern &&
+         (r.row.id !== r.rowId || r.button.getAttribute('aria-label') !== r.label ||
+          r.button.getAttribute('data-testid') !== 'statement-download')))) return {error: 'statements_changed'};
  if (new Set(rows.map(r => r.fingerprint)).size !== rows.length) return {error: 'ambiguous_statements'};
  if (mode === 'list') return {status: 'ok', statements: rows.map(({fingerprint, text}) => ({fingerprint, text})),
    note: 'Only currently displayed statements are listed; use the Baselane page to load more.'};

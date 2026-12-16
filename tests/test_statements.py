@@ -26,6 +26,48 @@ FP = 'a' * 64
 
 class StatementTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_current_statement_buttons_are_bound_to_row_and_label(self):
+        harness = r'''
+const nodeCrypto = require('crypto');
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+global.location = {protocol:'https:', hostname:'app.baselane.com', port:'', pathname:'/banking/statements'};
+let clicked = false;
+let added = false;
+const button = {value:'', innerText:'', isConnected:true, disabled:false, label:'synthetic label',
+ querySelector:() => ({}), getClientRects:() => [1],
+ getAttribute:n => n === 'data-testid' ? 'statement-download' : n === 'aria-label' ? button.label : null,
+ click:() => {clicked = true;}};
+const row = {tagName:'TR', id:'synthetic-row', innerText:'Account January', isConnected:true,
+ contains:b => b === button, querySelectorAll:() => [button]};
+button.parentElement = row;
+const unrecognized = {getClientRects:() => [1], querySelectorAll:() => []};
+global.document = {body:{innerText:'Account Name Statement Period Download'}, querySelectorAll:s => s.startsWith('button') ? [button] : ((input.change === 'partial' || added) ? [unrecognized] : [])};
+Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) => {
+ const hash = nodeCrypto.createHash('sha256').update(bytes).digest();
+ if (input.change === 'label') button.label = 'changed';
+ if (input.change === 'id') row.id = 'changed';
+ if (input.change === 'text') row.innerText = 'changed';
+ if (input.change === 'newrow') added = true;
+ return hash;
+}}}});
+(async () => {const crypto = globalThis.crypto; const result = await eval(input.script); process.stdout.write(JSON.stringify({result, clicked}));})()
+ .catch(() => process.exit(1));
+'''
+        fingerprint = hashlib.sha256(json.dumps(['synthetic-row', 'synthetic label', 'Account January'], separators=(',', ':')).encode()).hexdigest()
+        script = _SCRIPT.replace('MODE', json.dumps('download'), 1).replace('WANTED', json.dumps(fingerprint), 1)
+        for change in ('none', 'label', 'id', 'text', 'newrow', 'partial'):
+            with self.subTest(change=change):
+                result = subprocess.run(['node', '-e', harness], input=json.dumps({'script': script, 'change': change}),
+                                        text=True, capture_output=True, check=True, timeout=10)
+                result = json.loads(result.stdout)
+                if change == 'none':
+                    self.assertEqual(result, {'result': {'status': 'requested', 'fingerprint': fingerprint}, 'clicked': True})
+                elif change == 'partial':
+                    self.assertEqual(result, {'result': {'error': 'unrecognized_statement_row'}, 'clicked': False})
+                else:
+                    self.assertEqual(result, {'result': {'error': 'statements_changed'}, 'clicked': False})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_browser_script_rechecks_rows_after_async_hashing(self):
         harness = r'''
 const nodeCrypto = require('crypto');
@@ -37,7 +79,7 @@ const button = {value:'account,period', innerText:'', isConnected:true, disabled
 const row = {innerText:'Account January', isConnected:true, contains:b => b === button,
  querySelectorAll:() => [button]};
 button.parentElement = row;
-global.document = {body:{innerText:'Account Name Statement Period Download'}, querySelectorAll:() => [button]};
+global.document = {body:{innerText:'Account Name Statement Period Download'}, querySelectorAll:s => s.startsWith('button') ? [button] : []};
 Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) => {
  const hash = nodeCrypto.createHash('sha256').update(bytes).digest();
  if (input.change === 'value') button.value = 'other,period';
