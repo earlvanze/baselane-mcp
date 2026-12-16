@@ -86,9 +86,14 @@ def main() -> None:
     parser.add_argument('--verify', action='store_true', help='Run one read-only account query; verify before replacing headers during refresh')
     parser.add_argument('--refresh', action='store_true', help='Replace existing headers while keeping the state directory')
     parser.add_argument('--from-browser', action='store_true', help='Reload one signed-in local Baselane tab and capture its session headers; always verifies')
+    parser.add_argument('--non-interactive', action='store_true', help='Allow unattended browser refresh with a configured expected workspace ID')
     args = parser.parse_args()
     workspace_guard = 'BASELANE_EXPECTED_WORKSPACE_ID' in os.environ
-    if not sys.stdin.isatty() or not sys.stderr.isatty():
+    expected_workspace = os.environ.get('BASELANE_EXPECTED_WORKSPACE_ID', '')
+    if args.non_interactive and (not args.from_browser or not args.refresh or not expected_workspace
+                                 or expected_workspace.strip() != expected_workspace):
+        parser.error('--non-interactive requires --from-browser, --refresh, and BASELANE_EXPECTED_WORKSPACE_ID')
+    if not args.non_interactive and (not sys.stdin.isatty() or not sys.stderr.isatty()):
         print('A local interactive terminal is required.', file=sys.stderr)
         raise SystemExit(2)
     if not args.directory.is_absolute():

@@ -247,6 +247,52 @@ class SessionSetupTests(unittest.TestCase):
         self.assertNotIn('synthetic-cookie', out.getvalue() + err.getvalue())
         self.assertNotIn('synthetic-check', out.getvalue() + err.getvalue())
 
+    def test_unattended_browser_refresh_verifies_workspace_and_preserves_state(self):
+        path, state = write_headers(self.directory, {'cookie': 'old'})
+        (state / 'receipt.txt').write_text('retained')
+        argv = ['baselane-session-setup', '--directory', str(self.directory), '--from-browser',
+                '--refresh', '--non-interactive']
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, {'BASELANE_EXPECTED_WORKSPACE_ID': 'expected'}), \
+             patch('sys.argv', argv), patch('sys.stdin.isatty', return_value=False), \
+             patch('baselane_mcp.session_setup.capture_browser_headers', return_value={'cookie': 'new-secret'}), \
+             patch('baselane_mcp.connector.urllib.request.build_opener') as opener, \
+             patch('baselane_mcp.session_setup.getpass.getpass') as prompt, \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.side_effect = [b'{"data":{"currentWorkspace":{"id":"expected"}}}',
+                                         b'{"data":{"bankAccounts":[]}}']
+            main()
+            prompt.assert_not_called()
+        self.assertEqual(json.loads(path.read_text()), {'cookie': 'new-secret'})
+        self.assertEqual((state / 'receipt.txt').read_text(), 'retained')
+        self.assertNotIn('new-secret', out.getvalue() + err.getvalue())
+        self.assertEqual(opener.return_value.open.call_count, 2)
+
+    def test_unattended_refresh_fails_closed_before_capture_and_on_wrong_workspace(self):
+        path, _ = write_headers(self.directory, {'cookie': 'old'})
+        base = ['baselane-session-setup', '--directory', str(self.directory), '--non-interactive']
+        for flags, env in ((['--refresh', '--from-browser'], {}),
+                           (['--refresh'], {'BASELANE_EXPECTED_WORKSPACE_ID': 'expected'}),
+                           (['--from-browser'], {'BASELANE_EXPECTED_WORKSPACE_ID': 'expected'})):
+            with self.subTest(flags=flags), patch.dict(os.environ, env, clear=True), \
+                 patch('sys.argv', base + flags), \
+                 patch('baselane_mcp.session_setup.capture_browser_headers') as capture, \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                main()
+            capture.assert_not_called()
+        with patch.dict(os.environ, {'BASELANE_EXPECTED_WORKSPACE_ID': 'expected'}), \
+             patch('sys.argv', base + ['--refresh', '--from-browser']), \
+             patch('baselane_mcp.session_setup.capture_browser_headers', return_value={'cookie': 'new-secret'}), \
+             patch('baselane_mcp.connector.urllib.request.build_opener') as opener, \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"data":{"currentWorkspace":{"id":"other"}}}'
+            with self.assertRaises(SystemExit) as result:
+                main()
+            self.assertEqual(result.exception.code, 1)
+        self.assertEqual(json.loads(path.read_text()), {'cookie': 'old'})
+
     def test_failed_browser_setup_does_not_replace_or_leave_credentials(self):
         for refresh in (False, True):
             with self.subTest(refresh=refresh):

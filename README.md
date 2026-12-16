@@ -58,6 +58,14 @@ baselane-session-setup --directory 'C:\Users\YourName\private-baselane-session' 
 
 Refresh checks the new headers before replacing the existing file and preserves the state directory and its receipts. If verification fails, the existing headers and state remain in place. Without `--verify`, manual replacement occurs without checking authentication. Alternatively, add `--from-browser` to refresh from the signed-in tab; this always verifies before replacement. The tool cannot verify account identity; never reuse another account's state directory. Restart the MCP client if it does not pick up the refreshed session.
 
+For a scheduler or service without a terminal, configure `BASELANE_EXPECTED_WORKSPACE_ID` in its private environment and use:
+
+```sh
+baselane-session-setup --directory /absolute/path/to/private-baselane-session --refresh --from-browser --non-interactive
+```
+
+Unattended mode requires all three flags and the expected workspace ID. It verifies the workspace and account query before replacing headers, retains existing headers and state on failure, and never accepts pasted credentials. It still reloads the one signed-in browser tab: use a dedicated tab without unsaved work, keep its debugging endpoint private, and monitor the command's exit status. It cannot sign in or resolve a failed verification. The workspace check does not establish account ownership. Unattended mode has synthetic tests; it has not been exercised end to end against a live account.
+
 ## Connect an MCP client
 
 For a client that accepts an `mcpServers` JSON configuration, add an entry like the following and replace the example paths with the installed command and the paths printed by setup:
