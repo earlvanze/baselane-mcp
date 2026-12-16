@@ -425,6 +425,28 @@ def get_transfer_state(
     }
 
 
+def list_transfer_states(*, state_path: Path, limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List local transfer receipts for recovery; never query or modify Baselane."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise TransferValidationError("limit must be an integer from 1 to 100")
+    if type(offset) is not int or offset < 0:
+        raise TransferValidationError("offset must be a nonnegative integer")
+    with _state_lock(state_path):
+        transfers = _load_state(state_path)["transfers"]
+        if any(not isinstance(token, str) or not token.startswith("BASELANE-TRANSFER-")
+               or not isinstance(item, dict) for token, item in transfers.items()):
+            raise TransferStateError("invalid transfer state")
+        tokens = sorted(transfers)
+        page = []
+        for token in tokens[offset:offset + limit]:
+            item = transfers[token]
+            page.append({"confirmation_token": token, "status": item.get("status"),
+                         "plan": item.get("plan"), "receipt": item.get("receipt")})
+    return {"transfers": page, "total": len(tokens), "offset": offset,
+            "truncated": offset + limit < len(tokens),
+            "note": "Local records only; verify uncertain transfers and settlement in Baselane."}
+
+
 @contextmanager
 def _state_lock(path: Path) -> Iterator[None]:
     lock_path = path.with_suffix(path.suffix + ".lock")
