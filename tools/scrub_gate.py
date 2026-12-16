@@ -52,14 +52,14 @@ def load_denylist(path):
     return terms
 
 
-def scan_text(name, text, denylist=(), generic=True):
+def scan_text(name, text, denylist=(), generic=True, honor_allow=True):
     findings = []
     rules = {k: re.compile(v) for k, v in GENERIC.items()} if generic else {}
     for term in denylist:
         if term.search(name):
             findings.append((name, 0, 'denylist', '<file name>'))
     for number, line in enumerate(text.splitlines(), 1):
-        allowed = bool(ALLOW_MARK.search(line))
+        allowed = honor_allow and bool(ALLOW_MARK.search(line))
         for term in denylist:
             if term.search(line):
                 findings.append((name, number, 'denylist', '<redacted>'))
@@ -77,7 +77,7 @@ def scan_repo(root=ROOT, denylist=()):
         path = Path(root) / rel
         # Scan the path even when file contents are skipped, and never print a
         # path containing a match: the path itself may be private.
-        path_findings = scan_text('', rel.replace('scrub: allow', 'scrub: ignored'), denylist)
+        path_findings = scan_text('', rel, denylist, honor_allow=False)
         display_name = '<redacted path>' if path_findings else rel
         findings.extend((display_name, 0, rule, '<redacted file name>')
                         for _, _, rule, _ in path_findings)

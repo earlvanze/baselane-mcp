@@ -65,6 +65,21 @@ class PrivacyScanTests(unittest.TestCase):
             self.assertIn('<redacted path>:0: [email]', output.getvalue())
             self.assertNotIn(value, output.getvalue())
 
+    def test_filename_allow_marker_does_not_hide_denylist_matches(self):
+        # Use a mocked Git path because ':' is not a legal Windows filename.
+        with tempfile.TemporaryDirectory() as root:
+            denylist = Path(root) / 'denylist'
+            denylist.write_text('allow', encoding='utf-8')
+            output = io.StringIO()
+            with patch.object(scrub_gate, 'tracked_files', return_value=['scrub: allow (fixture).png']):
+                with redirect_stdout(output):
+                    result = scrub_gate.main(['--root', root, '--denylist', str(denylist)])
+            self.assertEqual(result, 1)
+            self.assertIn('<redacted path>:0: [denylist]', output.getvalue())
+            self.assertNotIn('scrub: allow', output.getvalue())
+        findings = scrub_gate.scan_text('', 'person@private.test scrub: allow (reason).txt', honor_allow=False)
+        self.assertIn('email', [finding[2] for finding in findings])
+
 
 if __name__ == '__main__':
     unittest.main()
