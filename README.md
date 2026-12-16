@@ -47,7 +47,11 @@ These MCP tools accept caller-supplied data and perform no network requests:
 - `preview_property_retag` creates a property-only proposal tied to the current transaction ID, date, amount, account, existing property and stated evidence. Its SHA-256 digest identifies the proposal; it is not authorization or proof that the supplied data is current. No apply operation is included.
 - `build_transactions_query` constructs a fixed, paginated, read-only GraphQL request for integration with an operator-controlled connector. It does not execute the request or handle credentials. Schema compatibility can change, and consumers must check pagination and GraphQL errors.
 
-The repository intentionally does not include automated transfers or a generic authenticated browser/GraphQL bridge. Implementing those requires verified account isolation, transaction-specific approval, fresh preconditions, uncertain-write handling and independent readback.
+### Connector integration for property retagging
+
+`baselane_mcp.retag` provides a guarded live property-retag workflow for developers integrating a connector. `preview` reads the current transaction and produces a digest. `apply` rereads it, requires the identical digest, records an `applying` receipt before issuing a single `updateTransactions` mutation, and checks the updated transaction afterwards. A timeout, malformed response or failed readback raises `UncertainWrite`; reconcile the live transaction before any retry.
+
+This is an integration library, not an enabled MCP mutation tool: the application must provide an authenticated connector, transaction-scoped cross-process locking, durable receipts that reject an already applying or uncertain transaction, and a user confirmation bound to the exact preview. The repository does not yet supply those components or a live transfer workflow. Never treat a preview digest alone as user approval. Test the connector and current Baselane schema before use.
 
 ## Safety and privacy
 

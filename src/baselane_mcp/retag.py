@@ -1,0 +1,83 @@
+"""Guarded property-retag workflow for an operator-supplied Baselane connector.
+
+The connector supplies read/write and durable receipt callbacks. It must serialize
+operations for the same transaction across processes and persist receipts before
+returning. Do not retry an uncertain submission without independent reconciliation.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Callable
+
+from baselane_mcp.workflows import _amount
+
+
+class RetagError(RuntimeError):
+    pass
+
+
+class UncertainWrite(RetagError):
+    """The request may have been submitted; reconcile before any retry."""
+
+
+def _identity(row: dict[str, Any]) -> dict[str, Any]:
+    required = ('id', 'date', 'amount', 'bankAccountId', 'propertyId', 'tagId', 'pending', 'isDeleted')
+    if not isinstance(row, dict) or any(key not in row for key in required):
+        raise RetagError('transaction readback lacks required fields')
+    if row['pending'] is not False or row['isDeleted'] is not False:
+        raise RetagError('pending or deleted transaction cannot be retagged')
+    if not str(row['id'] or '') or not str(row['date'] or ''):
+        raise RetagError('transaction lacks identity')
+    out = {k: row[k] for k in required}
+    out['amount'] = str(_amount(row['amount']).normalize())
+    return out
+
+
+def preview(read: Callable[[str], dict[str, Any]], transaction_id: str,
+            property_id: str, evidence: str) -> dict[str, Any]:
+    if not all(isinstance(s, str) and s.strip() for s in (transaction_id, property_id, evidence)):
+        raise RetagError('transaction ID, new property ID and evidence are required')
+    before = _identity(read(transaction_id))
+    if str(before['id']) != transaction_id or str(before['propertyId'] or '') == property_id:
+        raise RetagError('transaction identity mismatch or property unchanged')
+    proposal = {'before': before, 'new_property_id': property_id, 'evidence': evidence}
+    digest = hashlib.sha256(json.dumps(proposal, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+    return {'proposal': proposal, 'sha256': digest}
+
+
+def apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]], dict[str, Any]],
+          save_receipt: Callable[[dict[str, Any]], None], proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+    """Apply exactly one property change using a connector with an external exclusive lock.
+
+    save_receipt must durably persist state and reject an existing applying/unknown
+    receipt; it is called before the request. Connector failures are uncertain.
+    """
+    try:
+        before = proposal['before']
+        current_preview = preview(read, str(before['id']), proposal['new_property_id'], proposal['evidence'])
+    except (KeyError, TypeError) as exc:
+        raise RetagError('invalid proposal') from exc
+    if current_preview['proposal'] != proposal or current_preview['sha256'] != digest:
+        raise RetagError('preview changed; obtain a new approval')
+    receipt = {'status': 'applying', 'sha256': digest, 'proposal': proposal}
+    save_receipt(receipt)
+    payload = {'operationName': 'UpdateTransaction', 'variables': {'input': [
+        {'id': before['id'], 'propertyId': proposal['new_property_id']}]},
+        'query': 'mutation UpdateTransaction($input: [UpdateTransaction!]) { updateTransactions(input: $input) { id } }'}
+    try:
+        response = send(payload)
+        changed = response.get('data', {}).get('updateTransactions') if isinstance(response, dict) and not response.get('errors') else None
+        if not isinstance(changed, list) or len(changed) != 1 or str(changed[0].get('id')) != str(before['id']):
+            raise ValueError('mutation response was not confirmed')
+        after = _identity(read(str(before['id'])))
+        expected = dict(before, propertyId=proposal['new_property_id'])
+        if str(after['propertyId']) != str(expected['propertyId']) or any(after[k] != expected[k] for k in before if k != 'propertyId'):
+            raise ValueError('transaction readback does not match the proposal')
+        receipt = {'status': 'verified', 'sha256': digest, 'proposal': proposal, 'after': after}
+        save_receipt(receipt)
+        return receipt
+    except Exception as exc:
+        # The durable applying receipt remains a hard stop, including when a final
+        # receipt write fails after the remote mutation succeeded.
+        raise UncertainWrite('mutation or readback could not be confirmed; reconcile before retry') from exc
