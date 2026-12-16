@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from copy import deepcopy
 from typing import Any, Callable
 
 from baselane_mcp.workflows import _amount
@@ -25,6 +26,16 @@ class UncertainWrite(RetagError):
     """The request may have been submitted; reconcile before any retry."""
 
 
+def _note_text(value: Any) -> str | None:
+    if isinstance(value, dict):
+        value = value.get('text')
+        if not isinstance(value, str):
+            raise RetagError('transaction readback lacks valid note text')
+    if not isinstance(value, (str, type(None))):
+        raise RetagError('transaction readback lacks valid note text')
+    return value
+
+
 def _identity(row: dict[str, Any], extra_field: str | None = None) -> dict[str, Any]:
     required = ('id', 'date', 'amount', 'bankAccountId', 'propertyId', 'tagId', 'pending', 'isDeleted')
     if not isinstance(row, dict) or any(key not in row for key in required):
@@ -35,9 +46,13 @@ def _identity(row: dict[str, Any], extra_field: str | None = None) -> dict[str, 
         raise RetagError('transaction lacks identity')
     out = {k: row[k] for k in required}
     if extra_field in ('note', 'merchantName'):
-        if extra_field not in row or not isinstance(row[extra_field], (str, type(None))):
+        if extra_field not in row:
             raise RetagError('transaction readback lacks valid metadata')
-        out[extra_field] = row[extra_field]
+        if extra_field == 'note':
+            _note_text(row[extra_field])
+        elif not isinstance(row[extra_field], (str, type(None))):
+            raise RetagError('transaction readback lacks valid metadata')
+        out[extra_field] = deepcopy(row[extra_field])
     out['amount'] = str(_amount(row['amount']).normalize())
     return out
 
@@ -65,7 +80,8 @@ def _preview(read: Callable[[str], dict[str, Any]], transaction_id: str,
             or not isinstance(target_id, str) or (field != 'note' and not target_id.strip())):
         raise RetagError('transaction ID, target ID and evidence are required')
     before = _identity(read(transaction_id), field)
-    if str(before['id']) != transaction_id or before[field] == target_id or (field in ('propertyId', 'tagId') and str(before[field] or '') == target_id):
+    current_value = _note_text(before[field]) if field == 'note' else before[field]
+    if str(before['id']) != transaction_id or current_value == target_id or (field in ('propertyId', 'tagId') and str(before[field] or '') == target_id):
         raise RetagError('transaction identity mismatch or target unchanged')
     proposal = {'before': before, proposal_field: target_id, 'evidence': evidence}
     digest = hashlib.sha256(json.dumps(proposal, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
@@ -117,7 +133,8 @@ def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]
             raise ValueError('mutation response was not confirmed')
         after = _identity(read(str(before['id'])), field)
         expected = dict(before, **{field: proposal[proposal_field]})
-        field_matches = (after[field] == expected[field] if field in ('note', 'merchantName')
+        field_matches = (_note_text(after[field]) == expected[field] if field == 'note' else
+                         after[field] == expected[field] if field == 'merchantName'
                          else str(after[field]) == str(expected[field]))
         if not field_matches or any(after[k] != expected[k] for k in before if k != field):
             raise ValueError('transaction readback does not match the proposal')

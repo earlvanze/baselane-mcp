@@ -11,6 +11,27 @@ def row():
 
 
 class RetagTests(unittest.TestCase):
+    def test_structured_note_preview_and_verified_readback(self):
+        live = dict(row(), note={'text': 'before', 'format': 'plain'})
+        read = lambda _: dict(live)
+        proposal = preview_metadata(read, 'a', 'note', 'after', 'evidence')
+        self.assertEqual(proposal['proposal']['before']['note']['text'], 'before')
+        live['note']['format'] = 'changed'
+        with self.assertRaises(RetagError):
+            apply_note(read, lambda _: self.fail('unexpected write'), lambda _: None, proposal['proposal'], proposal['sha256'])
+        live['note']['format'] = 'plain'
+        receipts = []
+        def send(_):
+            live['note'] = {'text': 'after'}
+            return {'data': {'updateTransactions': [{'id': 'a'}]}}
+        self.assertEqual(apply_note(read, send, receipts.append, proposal['proposal'], proposal['sha256'])['status'], 'verified')
+        self.assertEqual([r['status'] for r in receipts], ['applying', 'verified'])
+        with self.assertRaises(RetagError):
+            preview_metadata(read, 'a', 'note', 'after', 'evidence')
+        live['note'] = {'text': None}
+        with self.assertRaises(RetagError):
+            preview_metadata(read, 'a', 'note', 'new', 'evidence')
+
     def test_metadata_change_is_exact_and_verified(self):
         for field, value, apply_fn in (('note', '', apply_note), ('merchantName', 'New merchant', apply_merchant)):
             with self.subTest(field=field):

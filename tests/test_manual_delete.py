@@ -32,6 +32,17 @@ class ManualDeleteTests(unittest.TestCase):
         self.row['isDeleted'] = True
         return {'data': {'updateTransactions': [{'id': 'a', 'isDeleted': True}]}}
 
+    def test_structured_note_is_preserved_in_deletion_preview(self):
+        self.row['note'] = {'text': 'Duplicate', 'format': 'plain'}
+        self.connector._request = self.send
+        proposal = self.connector.preview_manual_delete('a', 'reviewed')
+        self.row['note']['format'] = 'changed'
+        with self.assertRaises(RetagError):
+            self.connector.apply_manual_delete(proposal['proposal'], proposal['sha256'])
+        self.assertFalse(self.calls)
+        self.row['note']['format'] = 'plain'
+        self.assertEqual(self.connector.apply_manual_delete(proposal['proposal'], proposal['sha256'])['status'], 'verified')
+
     def test_exact_approval_deletes_and_verifies(self):
         proposal = self.connector.preview_manual_delete('a', 'duplicate entry')
         self.connector._request = self.send

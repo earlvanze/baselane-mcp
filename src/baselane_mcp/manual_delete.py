@@ -1,8 +1,9 @@
 """Approval-bound removal of an unsplit manual accounting entry."""
 import hashlib
 import json
+from copy import deepcopy
 
-from baselane_mcp.retag import RetagError, UncertainWrite, _identity
+from baselane_mcp.retag import RetagError, UncertainWrite, _identity, _note_text
 
 
 def _entry(row, deleted=False):
@@ -13,11 +14,11 @@ def _entry(row, deleted=False):
             or 'parentId' not in row or row['parentId'] is not None
             or row.get('isSplit') is not False or row.get('splitTransactions') != []):
         raise RetagError('entry must be manual, unlinked to a bank account and without split history')
-    for field in ('merchantName', 'note'):
-        if field not in row or not isinstance(row[field], (str, type(None))):
-            raise RetagError('entry metadata is incomplete')
+    if 'note' not in row or 'merchantName' not in row or not isinstance(row['merchantName'], (str, type(None))):
+        raise RetagError('entry metadata is incomplete')
+    _note_text(row['note'])
     identity.update(isManual=True, parentId=None, isSplit=False, splitTransactions=[],
-                    merchantName=row['merchantName'], note=row['note'], isDeleted=deleted)
+                    merchantName=row['merchantName'], note=deepcopy(row['note']), isDeleted=deleted)
     return identity
 
 
