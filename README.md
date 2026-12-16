@@ -28,6 +28,8 @@ py -3 -m venv .venv
 
 The server communicates over standard input/output; stop it with Ctrl+C after checking that it starts, then configure your MCP client to launch it. Either activate the virtual environment before running the other commands below, or use their full paths from `.venv/bin` on Unix and `.venv\Scripts` on Windows. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Manual accounting entries can be previewed and explicitly approved for creation.
 
+After updating an existing checkout, run its virtual environment's `python -m pip install --upgrade .` and restart the MCP client so the current dependency minimums take effect. Keep dependencies updated as upstream security fixes are released.
+
 ## Set up a private live session
 
 Live tools need an authenticated session. To create their private configuration, run the following **in your own interactive terminal**, with an absolute per-account directory outside the repository:
