@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import warnings
 
 from baselane_mcp.browser_session import _account_query
@@ -13,8 +14,8 @@ from baselane_mcp.connector import Connector, _private_file, _state_directory
 _HEADER_NAMES = ('cookie', 'authorization', 'x-firebase-appcheck', 'x-firebase-gmpid')
 
 
-def write_headers(directory: Path, headers: dict[str, str]) -> tuple[Path, Path]:
-    """Create new private files only; never replace an existing session."""
+def write_headers(directory: Path, headers: dict[str, str], refresh: bool = False) -> tuple[Path, Path]:
+    """Create a session, or explicitly replace its headers while retaining state."""
     if not directory.is_absolute():
         raise ValueError('directory must be an absolute path')
     if not isinstance(headers, dict) or set(headers) - set(_HEADER_NAMES):
@@ -24,25 +25,36 @@ def write_headers(directory: Path, headers: dict[str, str]) -> tuple[Path, Path]
         raise ValueError('headers must be nonempty single-line values')
     if not (headers.get('cookie') or headers.get('authorization')):
         raise ValueError('cookie or authorization is required')
+    if refresh and (not directory.is_dir() or not (directory / 'state').is_dir()):
+        raise ValueError('refresh requires an existing session and state directory')
     _state_directory(directory)
     state_dir = directory / 'state'
     _state_directory(state_dir)
     path = directory / 'headers.json'
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    if refresh:
+        _private_file(path)
+        fd, temp_path = tempfile.mkstemp(prefix='.headers-', dir=directory)
+        destination = Path(temp_path)
+    else:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        destination = path
     try:
         # On Windows, ensure the inherited ACL is private before writing secrets.
-        _private_file(path)
+        _private_file(destination)
         with os.fdopen(fd, 'w', encoding='utf-8') as file:
             fd = -1
             json.dump(headers, file, ensure_ascii=True)
             file.flush()
             os.fsync(file.fileno())
+        if refresh:
+            _private_file(path)
+            os.replace(destination, path)
     except BaseException:
         if fd != -1:
             os.close(fd)
         # Remove only the new file created by this invocation.
         try:
-            path.unlink()
+            destination.unlink()
         except OSError:
             pass
         raise
@@ -53,6 +65,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Create a private Baselane headers file from masked terminal input.')
     parser.add_argument('--directory', type=Path, required=True, help='Absolute path to a private per-account directory')
     parser.add_argument('--verify', action='store_true', help='Run one read-only account query after saving')
+    parser.add_argument('--refresh', action='store_true', help='Replace existing headers while keeping the state directory')
     args = parser.parse_args()
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         print('A local interactive terminal is required.', file=sys.stderr)
@@ -62,10 +75,17 @@ def main() -> None:
         raise SystemExit(2)
     try:
         # Check file existence before requesting credentials; O_EXCL also closes races.
-        if os.path.lexists(args.directory / 'headers.json'):
-            raise FileExistsError()
-        _state_directory(args.directory)
-        _state_directory(args.directory / 'state')
+        if args.refresh:
+            if not args.directory.is_dir() or not (args.directory / 'state').is_dir():
+                raise ValueError('session and state directory must already exist')
+            _state_directory(args.directory)
+            _state_directory(args.directory / 'state')
+            _private_file(args.directory / 'headers.json')
+        else:
+            if os.path.lexists(args.directory / 'headers.json'):
+                raise FileExistsError()
+            _state_directory(args.directory)
+            _state_directory(args.directory / 'state')
         print('Paste header values privately. Leave unavailable fields empty.', file=sys.stderr)
         headers = {}
         with warnings.catch_warnings():
@@ -74,12 +94,12 @@ def main() -> None:
                 value = getpass.getpass(f'{name}: ')
                 if value:
                     headers[name] = value
-        path, state = write_headers(args.directory, headers)
+        path, state = write_headers(args.directory, headers, refresh=args.refresh)
     except (Exception, KeyboardInterrupt):
         # Never include exception text: it might contain a pasted value.
-        print('Setup failed. Check directory privacy, header values, and whether headers.json already exists.', file=sys.stderr)
+        print('Setup failed. Check directory privacy, header values, and whether the session exists as expected.', file=sys.stderr)
         raise SystemExit(2) from None
-    print('Private headers file and state directory created.')
+    print('Private headers refreshed; existing state retained.' if args.refresh else 'Private headers file and state directory created.')
     print(json.dumps({'BASELANE_HEADERS_FILE': str(path), 'BASELANE_STATE_DIR': str(state)}, indent=2))
     if args.verify:
         try:

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.session_setup import main, write_headers
+from baselane_mcp.retag import RetagError
 
 
 class SessionSetupTests(unittest.TestCase):
@@ -28,6 +29,35 @@ class SessionSetupTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             write_headers(self.directory, {'cookie': 'replacement'})
         self.assertEqual(json.loads(path.read_text())['cookie'], 'synthetic-cookie')
+
+    def test_refresh_replaces_headers_and_preserves_receipts(self):
+        path, state = write_headers(self.directory, {'cookie': 'old'})
+        receipt = state / 'receipt.txt'
+        receipt.write_text('existing state')
+        self.assertEqual(write_headers(self.directory, {'authorization': 'new'}, refresh=True), (path, state))
+        self.assertEqual(json.loads(path.read_text()), {'authorization': 'new'})
+        self.assertEqual(receipt.read_text(), 'existing state')
+        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ['headers.json', 'state'])
+
+    def test_refresh_failure_preserves_existing_headers(self):
+        path, _ = write_headers(self.directory, {'cookie': 'old'})
+        with patch('baselane_mcp.session_setup.os.replace', side_effect=OSError('failure')):
+            with self.assertRaises(OSError):
+                write_headers(self.directory, {'cookie': 'new'}, refresh=True)
+        self.assertEqual(json.loads(path.read_text()), {'cookie': 'old'})
+        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ['headers.json', 'state'])
+
+    def test_refresh_requires_existing_private_session(self):
+        with self.assertRaises(ValueError):
+            write_headers(self.directory, {'cookie': 'new'}, refresh=True)
+        self.assertFalse(self.directory.exists())
+        path, _ = write_headers(self.directory, {'cookie': 'old'})
+        if os.name != 'nt':
+            path.unlink()
+            path.symlink_to(self.directory / 'elsewhere')
+            with self.assertRaises(RetagError):
+                write_headers(self.directory, {'cookie': 'new'}, refresh=True)
+            self.assertFalse((self.directory / 'elsewhere').exists())
 
     def test_invalid_headers_and_symlink_are_rejected(self):
         for headers in ({}, {'cookie': 'fake\nheader'}, {'cookie': 'value', 'unexpected': 'value'}):
@@ -50,6 +80,17 @@ class SessionSetupTests(unittest.TestCase):
         self.assertNotIn('another-secret', out.getvalue() + err.getvalue())
         connector.assert_not_called()
         self.assertTrue((self.directory / 'headers.json').exists())
+
+    def test_cli_refresh_uses_masked_input(self):
+        path, state = write_headers(self.directory, {'cookie': 'old'})
+        (state / 'receipt.txt').write_text('retained')
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory), '--refresh']), patch('sys.stdin.isatty', return_value=True), patch('baselane_mcp.session_setup.getpass.getpass', side_effect=['new-secret', '', '', '']), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            main()
+        self.assertNotIn('new-secret', out.getvalue() + err.getvalue())
+        self.assertEqual(json.loads(path.read_text()), {'cookie': 'new-secret'})
+        self.assertEqual((state / 'receipt.txt').read_text(), 'retained')
 
     def test_cli_refuses_noninteractive_input_before_prompting(self):
         with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory)]), patch('sys.stdin.isatty', return_value=False), patch('baselane_mcp.session_setup.getpass.getpass') as prompt, contextlib.redirect_stderr(io.StringIO()):
