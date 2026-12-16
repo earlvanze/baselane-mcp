@@ -93,7 +93,7 @@ def prepare_tax_account_mappings(mappings: list[dict[str, Any]], intent_id: str 
         if not isinstance(mapping, dict) or set(mapping) != {'externalBankAccountId', 'taxEntityId', 'taxEntityMappingType'}:
             raise ValueError('each mapping must contain externalBankAccountId, taxEntityId, and taxEntityMappingType')
         for key in ('externalBankAccountId', 'taxEntityId'):
-            if type(mapping[key]) is not int or not 1 <= mapping[key] <= 2147483647:
+            if type(mapping[key]) is not int or not 1 <= mapping[key] <= 2**31 - 1:
                 raise ValueError(f'{key} must be a positive GraphQL integer')
         if mapping['taxEntityMappingType'] not in ('BASELANE', 'CUSTOM'):
             raise ValueError('taxEntityMappingType must be BASELANE or CUSTOM')
