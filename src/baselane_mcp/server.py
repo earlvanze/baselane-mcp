@@ -512,6 +512,13 @@ def _local_state() -> Path:
 
 
 @mcp.tool()
+def fingerprint_saved_snapshot(name: str, kind: str, expected_sha256: str | None = None) -> dict[str, Any]:
+    """Hash a saved transaction or rent invoice snapshot and optionally compare a previously recorded digest."""
+    from baselane_mcp.saved_snapshots import fingerprint_snapshot
+    return fingerprint_snapshot(_local_state(), name, kind, expected_sha256)
+
+
+@mcp.tool()
 def save_live_rent_invoice_snapshot(name: str, date_type: str, start_date: str, end_date: str,
                                     lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
     """Capture a private date-bounded invoice snapshot for stable offline reviews."""

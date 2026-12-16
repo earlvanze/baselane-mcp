@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
+import hashlib
+import hmac
 import os
 import re
 
@@ -57,6 +59,33 @@ def load_snapshot_ledger(state, name):
     name = _name(name)
     with _snapshots(state) as directory:
         return _read_ledger(directory, name)
+
+
+def fingerprint_snapshot(state, name, kind, expected_sha256=None):
+    """Hash the exact local file under its snapshot lock, without returning its contents."""
+    name = _name(name)
+    if kind not in ('transactions', 'rent_invoices'):
+        raise ValueError('kind must be transactions or rent_invoices')
+    if expected_sha256 is not None and (not isinstance(expected_sha256, str) or
+                                         not re.fullmatch(r'[0-9a-f]{64}', expected_sha256)):
+        raise ValueError('expected_sha256 must be a lowercase SHA-256 digest or null')
+    if kind == 'rent_invoices':
+        from baselane_mcp.saved_rent import _rent_state
+        state = _rent_state(state)
+    with _snapshots(state) as directory:
+        path = directory / (name + '.json')
+        _private_file(path)
+        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        with os.fdopen(fd, 'rb') as handle:
+            digest = hashlib.sha256()
+            size = 0
+            while chunk := handle.read(1024 * 1024):
+                digest.update(chunk)
+                size += len(chunk)
+    sha256 = digest.hexdigest()
+    return {'name': name, 'kind': kind, 'sha256': sha256, 'bytes': size,
+            'matches_expected': None if expected_sha256 is None else hmac.compare_digest(sha256, expected_sha256),
+            'note': 'Fingerprint covers exact local file bytes; it does not prove authenticity, freshness or completeness.'}
 
 
 def load_snapshots(state, *names):
