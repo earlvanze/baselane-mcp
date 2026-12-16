@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import uuid
 from contextlib import closing
 from unittest.mock import patch, MagicMock
 from pathlib import Path
@@ -15,6 +16,56 @@ from baselane_mcp.transfers import BankOtpChallenge
 
 
 class ConnectorTests(unittest.TestCase):
+    def test_workspace_guard_checks_before_each_request_and_does_not_send_mutation_on_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            connector = Connector(headers, base / 'state', 'expected')
+            opener = MagicMock()
+            def response(value):
+                result = MagicMock()
+                result.__enter__.return_value.read.return_value = json.dumps(value).encode()
+                return result
+            probe = {'data': {'currentWorkspace': {'id': 'expected'}}}
+            opener.open.side_effect = [response(probe), response({'data': {'ok': True}}),
+                                       response({'data': {'currentWorkspace': {'id': 'other'}}})]
+            payload = {'operationName': 'mutation', 'requestHeaders': {'x-idempotency-key': str(uuid.uuid4())}}
+            with patch('baselane_mcp.connector.windows_private', return_value=True), patch('baselane_mcp.connector.urllib.request.build_opener', return_value=opener):
+                self.assertEqual(connector._request(payload), {'data': {'ok': True}})
+                with self.assertRaisesRegex(RetagError, 'does not match'):
+                    connector._request(payload)
+            self.assertEqual(opener.open.call_count, 3)
+            requests = [call.args[0] for call in opener.open.call_args_list]
+            self.assertEqual(json.loads(requests[0].data)['operationName'], 'currentWorkspace')
+            self.assertIsNone(requests[0].get_header('X-idempotency-key'))
+            self.assertIsNotNone(requests[1].get_header('X-idempotency-key'))
+
+    def test_workspace_guard_fails_closed_for_incomplete_or_error_responses(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            connector = Connector(headers, base / 'state', 'expected')
+            for value in ({}, {'errors': [{'message': 'private'}]}, {'data': {'currentWorkspace': None}},
+                          {'data': {'currentWorkspace': {'id': True}}}):
+                with self.subTest(value=value):
+                    response = MagicMock(); response.__enter__.return_value.read.return_value = json.dumps(value).encode()
+                    opener = MagicMock(); opener.open.return_value = response
+                    with patch('baselane_mcp.connector.windows_private', return_value=True), patch('baselane_mcp.connector.urllib.request.build_opener', return_value=opener):
+                        with self.assertRaises(RetagError) as caught:
+                            connector._request({'operationName': 'mutation'})
+                    self.assertNotIn('private', str(caught.exception))
+                    self.assertEqual(opener.open.call_count, 1)
+
+    def test_workspace_guard_configuration(self):
+        with tempfile.TemporaryDirectory() as root:
+            env = {'BASELANE_HEADERS_FILE': str(Path(root) / 'headers'), 'BASELANE_STATE_DIR': str(Path(root) / 'state')}
+            with patch.dict(os.environ, env, clear=True):
+                self.assertIsNone(Connector.from_environment().expected_workspace_id)
+                os.environ['BASELANE_EXPECTED_WORKSPACE_ID'] = 'workspace'
+                self.assertEqual(Connector.from_environment().expected_workspace_id, 'workspace')
+                for invalid in ('', ' ', ' workspace'):
+                    os.environ['BASELANE_EXPECTED_WORKSPACE_ID'] = invalid
+                    with self.assertRaises(RetagError):
+                        Connector.from_environment()
+
     def test_oversized_response_has_distinct_error_without_retry(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
