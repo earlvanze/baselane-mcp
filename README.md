@@ -55,6 +55,8 @@ These MCP tools accept caller-supplied data and perform no network requests:
 
 ### Live property and category retagging
 
+`list_live_properties` and `list_live_categories` discover the IDs used for retagging. Categories include their type and parent names up to three levels deep. These tools return account-specific data from the configured session.
+
 For category changes, use `prepare_live_category_retag` and `apply_live_category_retag` with the target category ID. The same approval, re-read, receipt and verification process applies, and the mutation changes only the category. Property and category retags share the same transaction lock and unresolved receipt, so an uncertain write blocks either kind of retry.
 
 For up to 50 distinct transactions, `prepare_live_retag_batch` accepts an ordered list of changes, each containing `kind` (`property` or `category`), `transaction_id`, `target_id` and `evidence`. Review the complete returned proposal and approve its exact digest before calling `apply_live_retag_batch` with `confirm=true`. Every item is rechecked before any write, then changes are submitted and verified individually in order. The batch is not atomic: on a failure it stops and returns verified, uncertain and unsubmitted item statuses. Independently reconcile any uncertain write before taking further action. A transaction can appear once per batch; changing both fields requires separate approved operations.

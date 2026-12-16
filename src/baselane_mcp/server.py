@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.live_reads import search_transactions, reconcile_transfer
+from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
@@ -68,6 +69,18 @@ def preview_property_retag(row: dict[str, Any], new_property_id: str, evidence: 
 def build_transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
     """Build a fixed read-only Baselane GraphQL request without executing it."""
     return _query(page, page_size)
+
+
+@mcp.tool()
+def list_live_properties() -> dict[str, Any]:
+    """List live property IDs, names and addresses for transaction categorization."""
+    return _list_properties(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_categories() -> dict[str, Any]:
+    """List live transaction category IDs and their hierarchy, up to three levels."""
+    return _list_categories(Connector.from_environment()._request)
 
 
 @mcp.tool()
