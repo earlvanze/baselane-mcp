@@ -1,7 +1,9 @@
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
@@ -32,6 +34,9 @@ class ConnectorTests(unittest.TestCase):
             with self.assertRaises(UncertainWrite): c.apply(p['proposal'], p['sha256'])
             with self.assertRaises(RetagError): c.apply(p['proposal'], p['sha256'])
             self.assertEqual(len(calls), 1)
+            receipt = c.list_retag_receipts()['receipts'][0]
+            self.assertEqual((receipt['status'], receipt['sha256'], receipt['proposal']), ('applying', p['sha256'], p['proposal']))
+            self.assertEqual(c.retag_receipts(['a'])['receipts'][0], receipt)
             if os.name != 'nt':
                 self.assertEqual((base / 'state' / 'retag-receipts.sqlite3').stat().st_mode & 0o777, 0o600)
 
@@ -49,6 +54,34 @@ class ConnectorTests(unittest.TestCase):
             p = c.preview('a', 'property', 'evidence')
             self.assertEqual(c.apply(p['proposal'], p['sha256'])['status'], 'verified')
             with self.assertRaises(RetagError): c.apply(p['proposal'], p['sha256'])
+
+    def test_legacy_receipts_remain_readable_and_migrate_on_write(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            state = base / 'state'; state.mkdir(mode=0o700)
+            path = state / 'retag-receipts.sqlite3'
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('CREATE TABLE receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
+                db.execute('INSERT INTO receipts VALUES (?, ?, ?)', ('legacy', 'old', 'applying'))
+                db.commit()
+            path.chmod(0o600)
+            c = Connector(headers, state)
+            self.assertIsNone(c.list_retag_receipts()['receipts'][0]['proposal'])
+            live = {'id': 'new', 'date': '2026-02-01', 'amount': '-10', 'bankAccountId': 'one',
+                    'propertyId': None, 'tagId': 'tag', 'pending': False, 'isDeleted': False}
+            c.read = lambda _: dict(live)
+            p = c.preview('new', 'property', 'evidence')
+            c._request = lambda _: (_ for _ in ()).throw(TimeoutError())
+            with self.assertRaises(UncertainWrite):
+                c.apply(p['proposal'], p['sha256'])
+            first = c.list_retag_receipts(limit=1)
+            self.assertTrue(first['truncated'])
+            self.assertIsNone(first['receipts'][0]['proposal'])
+            second = c.list_retag_receipts(limit=1, offset=1)
+            self.assertFalse(second['truncated'])
+            self.assertEqual(second['receipts'][0]['proposal'], p['proposal'])
+            with self.assertRaises(RetagError):
+                c.list_retag_receipts(limit=True)
 
     def test_uncertain_property_retag_blocks_category_retag(self):
         with tempfile.TemporaryDirectory() as root:
