@@ -1,11 +1,14 @@
 import base64
 import io
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.connector import _NoRedirect
 from baselane_mcp.retag import RetagError
-from baselane_mcp.tax_pdf import MAX_PDF_BYTES, tax_form_pdf
+from baselane_mcp.tax_pdf import MAX_PDF_BYTES, save_tax_form_pdf, tax_form_pdf
 
 
 class TaxFormPDFTests(unittest.TestCase):
@@ -51,6 +54,33 @@ class TaxFormPDFTests(unittest.TestCase):
         with self.assertRaises(RetagError):
             tax_form_pdf(self.request, '999')
         self.assertEqual(len(self.calls), 1)
+
+    @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
+    def test_save_is_private_and_never_overwrites(self, build):
+        build.return_value.open.return_value = io.BytesIO(b'%PDF-example')
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            path = Path(root) / 'form.pdf'
+            result = save_tax_form_pdf(self.request, '123', str(path))
+            self.assertEqual(path.read_bytes(), b'%PDF-example')
+            self.assertEqual(result['bytes_written'], len(b'%PDF-example'))
+            self.assertNotIn('pdf_base64', result)
+            if os.name != 'nt':
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.calls.clear()
+            with self.assertRaises(FileExistsError):
+                save_tax_form_pdf(self.request, '123', str(path))
+            self.assertEqual(self.calls, [])
+            self.assertEqual(path.read_bytes(), b'%PDF-example')
+
+    @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
+    def test_save_failure_removes_partial_file(self, build):
+        build.return_value.open.return_value = io.BytesIO(b'%PDF-example')
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            path = Path(root) / 'form.pdf'
+            with patch('baselane_mcp.tax_pdf.os.fsync', side_effect=OSError('failure')):
+                with self.assertRaises(OSError):
+                    save_tax_form_pdf(self.request, '123', str(path))
+            self.assertFalse(path.exists())
 
 
 if __name__ == '__main__':
