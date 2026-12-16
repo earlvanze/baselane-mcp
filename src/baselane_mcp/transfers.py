@@ -576,12 +576,28 @@ def execute_transfer(
 
         def action_fields(value):
             return {key: val for key, val in value.items() if key not in ('confirmation_token', 'intent_id')}
-        for item in state['transfers'].values():
+        for token, item in state['transfers'].items():
             if not isinstance(item, dict):
                 raise TransferStateError('invalid transfer state')
-            if item.get('status') in ('submitting', 'verification_failed'):
+            status = item.get('status')
+            if status not in ('submitting', 'verification_failed', 'submitted',
+                              'reconciled_not_submitted', 'reconciled_submitted'):
+                raise TransferStateError('unrecognized transfer state; reconcile before submitting')
+            if status in ('submitting', 'verification_failed'):
                 previous = item.get('plan')
-                if not isinstance(previous, dict):
+                required = {'from_transfer_account_id', 'to_transfer_account_id', 'amount',
+                            'bookkeeping_note', 'type', 'transfer_date', 'tag_id', 'property_id',
+                            'same_day', 'confirmation_token'}
+                if (not isinstance(previous, dict) or set(previous) - (required | {'intent_id'})
+                        or not required.issubset(previous) or previous['confirmation_token'] != token):
+                    raise TransferStateError('unresolved transfer has an invalid plan')
+                try:
+                    canonical = json.dumps({k: v for k, v in previous.items() if k != 'confirmation_token'},
+                                           sort_keys=True, separators=(',', ':'), allow_nan=False)
+                    digest = 'BASELANE-TRANSFER-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+                except (TypeError, ValueError, UnicodeError) as exc:
+                    raise TransferStateError('unresolved transfer has an invalid plan') from exc
+                if token != digest:
                     raise TransferStateError('unresolved transfer has an invalid plan')
                 if action_fields(previous) == action_fields(plan):
                     raise TransferStateError('an identical transfer has an unresolved receipt; reconcile before further action')

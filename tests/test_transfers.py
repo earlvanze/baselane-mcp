@@ -112,6 +112,24 @@ class TransferTests(unittest.TestCase):
                 execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=calls.append, state_path=path)
             self.assertEqual(calls, [])
 
+    def test_damaged_other_receipt_blocks_new_intent_before_network(self):
+        original = plan()
+        inputs = {k: v for k, v in original.items() if k not in ('confirmation_token', 'type')}
+        separate = build_transfer_plan(**inputs, intent_id='another_intent')
+        for item in ({'status': 'unexpected', 'plan': original},
+                     {'status': 'submitting', 'plan': {'confirmation_token': original['confirmation_token']}},
+                     {'status': 'verification_failed', 'plan': dict(original, amount='11.00')}):
+            with self.subTest(item=item), tempfile.TemporaryDirectory() as root:
+                path = Path(root) / 'state.json'
+                path.write_text(json.dumps({'version': 1, 'transfers': {original['confirmation_token']: item}}))
+                before = path.read_bytes()
+                calls = []
+                with self.assertRaises(TransferStateError):
+                    execute_transfer(plan=separate, confirmation_token=separate['confirmation_token'],
+                                     graphql_runner=calls.append, state_path=path)
+                self.assertEqual(calls, [])
+                self.assertEqual(path.read_bytes(), before)
+
     def test_graphql_errors_block_retry_even_with_receipt(self):
         with tempfile.TemporaryDirectory() as root:
             p = plan(); calls = []
