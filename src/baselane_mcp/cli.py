@@ -48,6 +48,12 @@ def main() -> None:
     tags.add_argument('--include-pending', action='store_true', help='Include pending transactions')
     tags.add_argument('--limit', type=int, default=100, help='Maximum candidates per page (1–500)')
     tags.add_argument('--offset', type=int, default=0, help='Number of matching candidates to skip')
+    suggestions = sub.add_parser('suggest-tags', help='Review missing tags using saved merchant history')
+    suggestions.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
+    suggestions.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD')
+    suggestions.add_argument('--end-date', required=True, help='Inclusive YYYY-MM-DD')
+    suggestions.add_argument('--limit', type=int, default=100, help='Maximum candidates per page (1–500)')
+    suggestions.add_argument('--offset', type=int, default=0, help='Number of matching candidates to skip')
     transfers = sub.add_parser('review-transfers', help='Review possible transfers in an exported transaction snapshot')
     transfers.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     transfers.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD for both legs')
@@ -90,7 +96,7 @@ def main() -> None:
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return
-        if args.command in ('review-tags', 'review-transfers', 'search-transactions'):
+        if args.command in ('review-tags', 'review-transfers', 'search-transactions', 'suggest-tags'):
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
@@ -100,6 +106,9 @@ def main() -> None:
                 result = search_transaction_snapshot(ledger['transactions'], args.start_date, args.end_date,
                     args.account_id, args.property_id, args.category_id, args.pending, args.limit, args.offset,
                     args.missing_property, args.missing_category, args.merchant, args.min_amount, args.max_amount)
+            elif args.command == 'suggest-tags':
+                from baselane_mcp.tag_suggestions import suggest_tags
+                result = suggest_tags(ledger['transactions'], args.start_date, args.end_date, args.limit, args.offset)
             elif args.command == 'review-tags':
                 from baselane_mcp.tag_review import review_tags
                 result = review_tags(ledger['transactions'], args.start_date, args.end_date,
