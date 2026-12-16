@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from baselane_mcp.retag import RetagError, apply, preview, apply_category, preview_category
+from baselane_mcp.batch_retag import apply_batch, preview_batch
 from baselane_mcp.platform_support import locked, windows_private
 
 ENDPOINT = 'https://orchestration.baselane.com/graphql'
@@ -113,6 +114,38 @@ class Connector:
     def apply_category(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
         return self._apply_with_lock(proposal, digest, apply_category)
 
+    def preview_batch(self, changes: list[dict[str, str]]) -> dict[str, Any]:
+        return preview_batch(self.read, changes)
+
+    def apply_batch(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        return self._apply_with_lock(proposal, digest, apply_batch)
+
+    def retag_receipts(self, transaction_ids: list[str]) -> dict[str, Any]:
+        """Read local receipt states after an interrupted individual or batch call."""
+        if (not isinstance(transaction_ids, list) or not 1 <= len(transaction_ids) <= 50
+                or any(not isinstance(i, str) or not i.strip() for i in transaction_ids)
+                or len(set(transaction_ids)) != len(transaction_ids)):
+            raise RetagError('provide 1 to 50 distinct transaction IDs')
+        _state_directory(self.state_dir)
+        path = self.state_dir / 'retag-receipts.sqlite3'
+        lock_path = self.state_dir / 'retag.lock'
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        try:
+            _private_file(lock_path)
+            with locked(lock_fd):
+                if not path.exists() and not path.is_symlink():
+                    return {'receipts': [{'transaction_id': i, 'status': 'not_found'} for i in transaction_ids]}
+                _private_file(path)
+                with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                    results = []
+                    for transaction_id in transaction_ids:
+                        row = db.execute('SELECT digest, status FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
+                        results.append({'transaction_id': transaction_id, 'sha256': row[0], 'status': row[1]} if row
+                                       else {'transaction_id': transaction_id, 'status': 'not_found'})
+                    return {'receipts': results}
+        finally:
+            os.close(lock_fd)
+
     def _apply_with_lock(self, proposal: dict[str, Any], digest: str, apply_fn: Any) -> dict[str, Any]:
         _state_directory(self.state_dir)
         path = self.state_dir / 'retag-receipts.sqlite3'
@@ -138,7 +171,11 @@ class Connector:
             # Commit applying before sending, so a crash leaves a hard stop.
             def save(receipt: dict[str, Any]) -> None:
                 transaction_id = str(receipt['proposal']['before']['id'])
-                if receipt['status'] == 'applying':
+                if receipt['status'] == 'check':
+                    old = db.execute('SELECT status, digest FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
+                    if old and (old[0] != 'verified' or old[1] == receipt['sha256']):
+                        raise RetagError('previous retag is unresolved or already verified; reconcile before retry')
+                elif receipt['status'] == 'applying':
                     db.execute('BEGIN IMMEDIATE')
                     try:
                         old = db.execute('SELECT status, digest FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
