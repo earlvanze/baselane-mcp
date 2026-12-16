@@ -108,26 +108,16 @@ def main() -> None:
             print(json.dumps({'status': 'exported', 'transactions': count, 'path': args.output}))
             return
         if args.command == 'profit-loss':
-            from baselane_mcp.profit_loss import report_snapshot, _id
+            from baselane_mcp.profit_loss import report_saved_snapshot
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
                 raise ValueError('ledger JSON must contain a transactions array')
             with open(args.classifications, encoding='utf-8-sig') as handle:
                 classifications = json.load(handle)
-            parents = ledger.get('split_parents', [])
-            if not isinstance(parents, list) or any(not isinstance(parent, dict) for parent in parents):
-                raise ValueError('split_parents must be an array of objects')
-            indexed = {_id(parent.get('id')): parent for parent in parents}
-            if len(indexed) != len(parents):
-                raise ValueError('duplicate split parent ID')
-            def read_parents(ids):
-                if any(ident not in indexed for ident in ids):
-                    raise ValueError('export lacks split parent data; export again with --include-split-parents')
-                return [indexed[ident] for ident in ids]
-            result = report_snapshot(ledger['transactions'], read_parents, classifications, args.start_date,
-                                     args.end_date, args.currency, args.property_id,
-                                     not args.exclude_manual, args.include_pending)
+            result = report_saved_snapshot(ledger, classifications, args.start_date, args.end_date,
+                                           args.currency, args.property_id,
+                                           not args.exclude_manual, args.include_pending)
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return

@@ -1,4 +1,5 @@
 import os
+import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,42 @@ from baselane_mcp.connector import Connector
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_profit_loss_saved_split_parents_and_missing_or_changed_children(self):
+        def row(ident, amount, category, **changes):
+            value = {'id': ident, 'amount': amount, 'date': '2026-01-15', 'propertyId': 'home',
+                     'tagId': category, 'pending': False, 'isDeleted': False, 'isManual': False,
+                     'isSplit': False, 'parentId': None}
+            value.update(changes)
+            return value
+        children = [row('a', '-60', 'repair', parentId='p'), row('b', '-40', 'repair', parentId='p')]
+        parent = row('p', '-100', None, isSplit=True, splitTransactions=copy.deepcopy(children))
+        arguments = ({'repair': 'expense'}, '2026-01-01', '2026-01-31', 'USD')
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            connector = Connector(Path(root) / 'headers', Path(root) / 'state')
+            connector._request = lambda _: {'data': {'transactions': {'total': len(children), 'data': children}}}
+            with patch.object(server.Connector, 'from_environment', return_value=connector), \
+                    patch.object(connector, 'read_split_parents', return_value=[parent]) as read_parents:
+                with self.assertRaises(ValueError):
+                    server.save_live_transaction_snapshot('badflag', 'yes')
+                server.save_live_transaction_snapshot('without')
+                read_parents.assert_not_called()
+                server.save_live_transaction_snapshot('with', include_split_parents=True)
+                read_parents.assert_called_once_with(['p'])
+                changed_parent = copy.deepcopy(parent)
+                changed_parent['splitTransactions'][0]['amount'] = '-59'
+                read_parents.return_value = [changed_parent]
+                server.save_live_transaction_snapshot('changed', include_split_parents=True)
+                connector._request = lambda _: self.fail('unexpected live request')
+                read_parents.side_effect = AssertionError('unexpected parent request')
+                with self.assertRaisesRegex(ValueError, 'lacks split parent'):
+                    server.prepare_saved_profit_loss('without', *arguments)
+                with self.assertRaisesRegex(ValueError, 'changed since'):
+                    server.prepare_saved_profit_loss('changed', *arguments)
+                result = server.prepare_saved_profit_loss('with', *arguments)
+                self.assertEqual(result['expenses_signed'], '-100.00')
+                self.assertEqual(result['reconciled_parent_count'], 1)
+                self.assertIn('freshness', result['source'])
+
     def test_mcp_reviews_saved_snapshots_without_live_requests(self):
         def row(ident, amount, account, **changes):
             data = {'id': ident, 'date': '2026-01-03', 'amount': amount, 'merchantName': 'Shop',

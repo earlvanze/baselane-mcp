@@ -43,7 +43,7 @@ To remove an erroneous unsplit manual entry, use `prepare_manual_transaction_del
 
 To edit a transaction note or merchant name, use `prepare_live_transaction_metadata`, obtain approval of the exact proposal, then apply it with `apply_live_transaction_metadata`. Check the shared retag receipt and ledger after any uncertain result.
 
-For a P&L review, use `prepare_live_profit_loss` or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.
+For a P&L review, use `prepare_live_profit_loss`, `prepare_saved_profit_loss`, or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.
 
 Use `run_live_graphql_query` for a single read-only GraphQL query when the dedicated tools do not expose a needed field. Limit requested data to what is needed and treat the response as private. Prefer dedicated approval workflows for changes. For other API changes, use `prepare_live_graphql_mutation`, obtain explicit approval of the entire proposal and digest, and submit that exact proposal with `apply_live_graphql_mutation`. Check the resulting state independently. If the result is uncertain, inspect `get_graphql_mutation_receipt` by digest, or use `list_graphql_mutation_receipts`, and check live state before any further action; identical digests are blocked, but equivalent requests and other tools are not deduplicated. A missing receipt does not prove that the action did not occur.
 
@@ -51,7 +51,7 @@ For a separately approved later action with an identical GraphQL payload, indepe
 
 For stable pagination over a large ledger, export once with `baselane-workflows export-transactions` and search the saved file using `baselane-workflows search-transactions`; `search_transaction_snapshot` also searches supplied rows offline. A saved snapshot may be incomplete or stale and contains private financial data.
 
-MCP clients can alternatively call `save_live_transaction_snapshot` with a new name, list names using `list_saved_transaction_snapshots`, and page through it with `search_saved_transaction_snapshot`. These files live in the private state directory and may become stale.
+MCP clients can alternatively call `save_live_transaction_snapshot` with a new name, list names using `list_saved_transaction_snapshots`, and page through it with `search_saved_transaction_snapshot`. These files live in the private state directory and may become stale. Set `include_split_parents=true` when saving a snapshot intended for P&L so omitted split parents can be checked offline.
 
 Review named snapshots using `review_saved_transaction_tags`, `suggest_saved_transaction_tags`, `review_saved_duplicate_transactions`, and `find_saved_transfer_candidates`. Compare two names with `compare_saved_transaction_snapshots`; a missing row does not establish deletion. These reviews are offline and do not authorize changes.
 
