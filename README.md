@@ -160,6 +160,8 @@ To remove an erroneous manual entry, call `prepare_manual_transaction_deletion` 
 
 `list_manual_transaction_receipts` helps recover interrupted entries without the original conversation. New receipts retain the full approved proposal, including its note and evidence, in the private state directory. Older receipts remain visible but have a null proposal because they did not store it. Receipt listings contain private financial information and do not query Baselane or authorize another submission.
 
+`get_manual_transaction_receipt` looks up the exact proposal and digest. If a later attempt replaced its current receipt, it returns the archived resolution and evidence; an unattempted proposal reports `not_found` even if another proposal has the same entry key. Review the receipt listing and ledger before any new submission.
+
 After independently investigating an uncertain manual creation, use `resolve_manual_transaction_receipt` with the entry key and digest from the receipt, a `verified_created` or `verified_not_created` conclusion, evidence, and explicit confirmation. This local record is a user assertion, not automatic verification. A confirmed-created entry remains blocked; a confirmed-absent entry permits a newly previewed and approved proposal with a different digest, subject to a fresh duplicate check. The original digest stays blocked. Use `list_manual_transaction_resolutions` to inspect archived proposals and evidence after later attempts. These records contain private information.
 
 ### Transaction splitting
