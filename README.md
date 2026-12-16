@@ -1,6 +1,6 @@
 # Baselane MCP
 
-A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property and category retagging, transaction splitting, and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+A Model Context Protocol server for Baselane. Review ledgers and balances, search transactions, prepare accounting entries, retag or split transactions, and prepare internal cash transfers. Live changes use explicit preview and confirmation workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
 ## Install and run
 
@@ -26,6 +26,29 @@ Sign in to Baselane in your browser and obtain the required request header value
 On Unix the directory and files must be owned by the current user and private (0700 for directories, 0600 for the headers file). On Windows, create the directory under a private, inheritable ACL granting access only to your user, SYSTEM, and Administrators. Setup checks the inherited file ACL before writing. Protect and retain the state directory: receipts there prevent unsafe repeat submissions. Session capture and refresh remain your responsibility; the setup command does not log in, intercept browser traffic, or print credentials. Header requirements and lifetimes may change.
 
 When a session expires, use `baselane-session-setup --directory /absolute/path/to/private-baselane-session --refresh --verify` in your terminal and enter fresh headers for the **same Baselane account**. This explicitly replaces the headers file while preserving the existing state directory and its receipts. The tool cannot verify account identity; never reuse another account's state directory. Verification runs after replacement, so a failed verification leaves the new headers in place and the state unchanged. Restart the MCP client if it does not pick up the refreshed session.
+
+## Connect an MCP client
+
+For a client that accepts an `mcpServers` JSON configuration, add an entry like the following and replace the example paths with the installed command and the paths printed by setup:
+
+```json
+{
+  "mcpServers": {
+    "baselane": {
+      "command": "/absolute/path/to/baselane-mcp",
+      "args": [],
+      "env": {
+        "BASELANE_HEADERS_FILE": "/private/baselane-session/headers.json",
+        "BASELANE_STATE_DIR": "/private/baselane-session/state"
+      }
+    }
+  }
+}
+```
+
+Use the full path to the executable from the Python environment where the package was installed; a desktop client may have a different `PATH` than your terminal. On Windows, use the installed `baselane-mcp.exe` and absolute Windows paths, escaping each backslash as `\\` in JSON. Client configuration locations and formats vary; follow your client's instructions for adding a local stdio server. The environment values are paths, not the header contents. Keep the configuration private if its paths identify your account.
+
+Restart the client, then call `get_auth_status` to check configuration and `verify_connector_authentication` for a read-only connection check. Offline tools can run without the `env` section. A configured status alone does not establish that the session is valid.
 
 ## Check an existing session
 
