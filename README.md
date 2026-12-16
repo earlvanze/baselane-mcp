@@ -4,16 +4,29 @@ A Model Context Protocol server for Baselane. Review ledgers and balances, searc
 
 ## Install and run
 
-Requires Python 3.11 or newer on Windows or a Unix-like system. Installation includes the Windows security library when needed.
+Requires Python 3.11 or newer on Windows or a Unix-like system, plus Git. Installation includes the Windows security library when needed. Create a virtual environment and install the server in it:
+
+On Linux or macOS:
 
 ```sh
 git clone https://github.com/earlvanze/baselane-mcp.git
 cd baselane-mcp
-python -m pip install .
-baselane-mcp
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Manual accounting entries can be previewed and explicitly approved for creation.
+On Windows, in PowerShell:
+
+```powershell
+git clone https://github.com/earlvanze/baselane-mcp.git
+cd baselane-mcp
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\baselane-mcp.exe
+```
+
+The server communicates over standard input/output; stop it with Ctrl+C after checking that it starts, then configure your MCP client to launch it. Either activate the virtual environment before running the other commands below, or use their full paths from `.venv/bin` on Unix and `.venv\Scripts` on Windows. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Manual accounting entries can be previewed and explicitly approved for creation.
 
 ## Set up a private live session
 
