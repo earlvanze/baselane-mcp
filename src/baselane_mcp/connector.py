@@ -135,6 +135,38 @@ class Connector:
             raise RetagError('transaction not found or read response incomplete')
         return row
 
+    def read_transactions_by_id(self, transaction_ids: list[str]) -> list[dict[str, Any]]:
+        """Fetch requested transactions in order using bounded read-only batches."""
+        if (not isinstance(transaction_ids, list) or not transaction_ids
+                or any(not isinstance(ident, str) or not ident.strip() for ident in transaction_ids)
+                or len(set(transaction_ids)) != len(transaction_ids)):
+            raise ValueError('transaction IDs must be distinct nonempty strings')
+        fields = FIELDS + ' merchantName note isManual parentId isSplit'
+        required = fields.split()
+        rows = []
+        for start in range(0, len(transaction_ids), 5):
+            batch = transaction_ids[start:start + 5]
+            selections = ' '.join('t' + str(i) + ': transactionById(id: ' + json.dumps(ident) + ') { ' + fields + ' }'
+                                  for i, ident in enumerate(batch))
+            response = self._request({'operationName': 'TransactionLookup',
+                                      'query': 'query TransactionLookup { ' + selections + ' }', 'variables': {}})
+            data = response.get('data')
+            if not isinstance(data, dict):
+                raise RetagError('transaction lookup response incomplete')
+            for i, ident in enumerate(batch):
+                alias = 't' + str(i)
+                if alias not in data:
+                    raise RetagError('transaction lookup response incomplete')
+                row = data[alias]
+                if row is None:
+                    rows.append({'transaction_id': ident, 'status': 'not_found', 'transaction': None})
+                elif (not isinstance(row, dict) or any(field not in row for field in required)
+                      or type(row['id']) not in (str, int) or str(row['id']) != ident):
+                    raise RetagError('transaction lookup response incomplete or mismatched')
+                else:
+                    rows.append({'transaction_id': ident, 'status': 'found', 'transaction': row})
+        return rows
+
     def read_split_parent(self, transaction_id: str) -> dict[str, Any]:
         fields = FIELDS + ' isManual merchantName note parentId isSplit splitTransactions { id amount date merchantName propertyId tagId parentId isDeleted }'
         query = 'query SplitRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + fields + ' } }'

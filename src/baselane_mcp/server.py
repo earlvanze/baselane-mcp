@@ -165,6 +165,13 @@ def list_live_transactions(start_date: str | None = None, end_date: str | None =
 
 
 @mcp.tool()
+def get_live_transactions(transaction_ids: list[str]) -> dict[str, Any]:
+    """Read transaction details by ID for review, including IDs outside the visible snapshot."""
+    return {'results': Connector.from_environment().read_transactions_by_id(transaction_ids),
+            'note': 'Direct reads may include hidden or deleted records and do not verify a transfer.'}
+
+
+@mcp.tool()
 def prepare_tag_review(rows: list[dict[str, Any]], start_date: str, end_date: str,
                        include_pending: bool = False, limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """Review caller-supplied transactions for missing tags without a live connection."""
