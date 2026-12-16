@@ -27,6 +27,25 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan_monthly_accruals(config(), rows, '2026-02')
 
+    def test_structured_notes_detect_existing_accruals(self):
+        rows = plan_monthly_accruals(config(), [], '2026-02')['rows']
+        rows[0]['Notes'] = {'text': rows[0]['Notes'], 'additional': 'metadata'}
+        self.assertEqual(plan_monthly_accruals(config(), rows, '2026-02')['rows'], [])
+        rows[0]['Notes']['text'] = rows[0]['Notes']['text'].replace('10.25', '8.00')
+        with self.assertRaises(ValueError):
+            plan_monthly_accruals(config(), rows, '2026-02')
+
+    def test_incomplete_or_invalid_row_fields_are_rejected(self):
+        row = {'Notes': None, 'Amount': '1', 'Property': 'Example Property'}
+        for field in row:
+            incomplete = dict(row)
+            del incomplete[field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                plan_monthly_accruals(config(), [incomplete], '2026-02')
+        for note in ({}, {'text': None}, 123, ['note']):
+            with self.subTest(note=note), self.assertRaises(ValueError):
+                plan_monthly_accruals(config(), [dict(row, Notes=note)], '2026-02')
+
     def test_effective_ranges_and_overlapping_templates(self):
         c = config()
         self.assertEqual(plan_monthly_accruals(c, [], '2025-12')['rows'], [])

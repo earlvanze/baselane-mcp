@@ -77,7 +77,16 @@ def plan_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], mo
     booked = {}
     booked_identities = {}
     for row in rows:
-        parts = str(row.get('Notes') or '').split(' | ', 1)[0].split('|')
+        if any(field not in row for field in ('Notes', 'Amount', 'Property')):
+            raise ValueError('ledger rows require Notes, Amount and Property fields')
+        note = row['Notes']
+        if isinstance(note, dict):
+            note = note.get('text')
+            if not isinstance(note, str):
+                raise ValueError('ledger note object must contain text')
+        if not isinstance(note, (str, type(None))):
+            raise ValueError('ledger note must be text, null or a note object')
+        parts = (note or '').split(' | ', 1)[0].split('|')
         if len(parts) >= 4 and parts[3] == month:
             key = tuple(parts[:3])
             if key in booked or len(parts) < 5:
