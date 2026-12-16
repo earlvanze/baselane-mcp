@@ -67,6 +67,8 @@ def reconcile_live_split_parents(rows, read_parents):
             try:
                 matches = (_money(current['amount']) == _money(child['amount'])
                            and _date(current['date'], row=True) == _date(child['date'], row=True)
+                           and ('pending' not in current or
+                                (type(current['pending']) is bool and current['pending'] == child['pending']))
                            and all(_id(current[field], nullable=True) == _id(child[field], nullable=True)
                                    for field in ('parentId', 'propertyId', 'tagId')))
             except KeyError as exc:

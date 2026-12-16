@@ -33,13 +33,17 @@ class ProfitLossTests(unittest.TestCase):
         def request(payload):
             calls.append(payload)
             count = payload['query'].count(': transactionById(')
-            return {'data': {'p' + str(i): {'id': str(len(calls))} for i in range(count)}}
+            return {'data': {'p' + str(i): {'id': str(len(calls)), 'splitTransactions': []} for i in range(count)}}
         with patch.object(connector, '_request', side_effect=request):
             self.assertEqual(len(connector.read_split_parents([str(i) for i in range(6)])), 6)
         self.assertEqual([call['query'].count(': transactionById(') for call in calls], [5, 1])
+        self.assertIn('isDeleted pending', calls[0]['query'])
         with patch.object(connector, '_request', return_value={'data': {}}):
             with self.assertRaises(RetagError):
                 connector.read_split_parents(['missing'])
+        incomplete = {'data': {'p0': {'id': 'p', 'splitTransactions': [{'isDeleted': False}]}}}
+        with patch.object(connector, '_request', return_value=incomplete), self.assertRaises(RetagError):
+            connector.read_split_parents(['p'])
 
     def test_live_missing_parent_is_verified_without_counting_it(self):
         children = [row('a', '-60', 'repair', parentId='p'), row('b', '-40', 'repair', parentId='p')]
@@ -50,6 +54,15 @@ class ProfitLossTests(unittest.TestCase):
         for altered in ([children[0]], [children[0], dict(children[1], amount='-39')]):
             with self.subTest(altered=altered), self.assertRaises(ValueError):
                 reconcile_live_split_parents(altered, lambda _: [parent])
+
+        changed = copy.deepcopy(parent)
+        changed['splitTransactions'][0]['pending'] = True
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            reconcile_live_split_parents(children, lambda _: [changed])
+        # Older exported parent records did not include child pending status.
+        for child in changed['splitTransactions']:
+            child.pop('pending')
+        self.assertEqual(len(reconcile_live_split_parents(children, lambda _: [changed])), 3)
 
     def test_ledger_timestamps_are_validated_and_use_the_stated_calendar_date(self):
         rows = [row('1', '10', 'rent', date='2026-01-31T23:30:00-05:00'),

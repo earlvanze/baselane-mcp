@@ -190,7 +190,7 @@ class Connector:
 
     def read_split_parents(self, transaction_ids: list[str]) -> list[dict[str, Any]]:
         """Fetch split parents in bounded read-only GraphQL batches."""
-        fields = FIELDS + ' isManual parentId isSplit splitTransactions { id amount date propertyId tagId parentId isDeleted }'
+        fields = FIELDS + ' isManual parentId isSplit splitTransactions { id amount date propertyId tagId parentId isDeleted pending }'
         rows = []
         for start in range(0, len(transaction_ids), 5):
             batch = transaction_ids[start:start + 5]
@@ -205,6 +205,12 @@ class Connector:
                 row = data.get('p' + str(i))
                 if not isinstance(row, dict):
                     raise RetagError('split parent batch response incomplete')
+                children = row.get('splitTransactions')
+                if (not isinstance(children, list) or
+                        any(not isinstance(child, dict) or type(child.get('isDeleted')) is not bool or
+                            (not child['isDeleted'] and type(child.get('pending')) is not bool)
+                            for child in children)):
+                    raise RetagError('split parent batch response lacks child status')
                 rows.append(row)
         return rows
 
