@@ -11,7 +11,7 @@ python -m pip install .
 baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Statement exports, transaction splitting, and P&L operations are not yet implemented.
 
 ## Check an existing session
 
@@ -68,6 +68,12 @@ The connector sends requests only to the fixed Baselane GraphQL endpoint and doe
 With the same private session configuration, `list_transfer_accounts` lists eligible internal accounts with masked account numbers. `prepare_cash_transfer` builds an exact plan and confirmation token. Review the source, destination, amount, date, property, category and note with the user; submit only after the user explicitly approves that exact plan, supplying all the same fields, token and `confirm=true` to `submit_cash_transfer`.
 
 The submission preflight rereads transferable accounts and checks the source balance. It records an in-progress receipt before making one `createTransfer` request with an idempotency key. A timeout or uncertain response blocks retries. `get_cash_transfer_status` reads the local receipt only; it is not an independent Baselane readback. A `submitted` result means Baselane returned a matching creation receipt, not that funds settled or arrived. Verify the transfer independently in Baselane. The required category ID is operator-supplied; confirm it is appropriate for the transfer. Sessions, permissions, limits, and MFA may prevent submission. These tools were tested with synthetic responses and have not been tested live in this release. On Windows, file contents are flushed but directory metadata cannot be explicitly synced through this implementation; after a crash or power failure, reconcile transfers in Baselane before retrying.
+
+### Live transaction review
+
+`list_live_transactions` fetches a complete visible transaction snapshot, checks pagination and IDs, then filters locally by date, account, property, category and pending status. It returns at most the requested limit and reports truncation. An offset retrieves later matches with a fresh snapshot, which may have changed between calls. Snapshots over 5,000 rows are rejected rather than silently treated as complete. Financial records appear in the tool response; handle them as private data.
+
+`reconcile_cash_transfer` uses a local transfer plan to find possible posted source and destination ledger entries. Matches are candidates for review, not proof of settlement, and the tool never changes the receipt or authorizes a retry. Both live-read tools use the configured connector and have synthetic tests; they have not been tested live. Pagination checks cannot detect every concurrent ledger change.
 
 ## Safety and privacy
 

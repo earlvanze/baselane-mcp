@@ -1,0 +1,42 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
+from baselane_mcp.service import InconsistentSnapshot
+from baselane_mcp.transfers import build_transfer_plan
+from datetime import date
+
+
+class LiveReadTests(unittest.TestCase):
+    def test_search_filters_and_reports_truncation(self):
+        rows = [{'id': str(i), 'date': '2026-01-02', 'bankAccountId': 'one', 'pending': False} for i in range(3)]
+        result = search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}}, account_id='one', limit=2)
+        self.assertEqual((len(result['transactions']), result['matched'], result['truncated']), (2, 3, True))
+
+    def test_rejects_excessive_or_incomplete_snapshot(self):
+        for data in ({'total': 5001, 'data': []}, {'total': 3, 'data': [{'id': 'a'}]}):
+            with self.assertRaises(InconsistentSnapshot):
+                read_transactions(lambda _: {'data': {'transactions': data}})
+
+    def test_reconciliation_is_review_only_and_excludes_pending(self):
+        plan = build_transfer_plan(from_transfer_account_id=101, to_transfer_account_id=102, amount='10', bookkeeping_note='Example', property_id=103, tag_id=104)
+        day = date.today().isoformat()
+        rows = [{'id':'a', 'bankAccountId':'1', 'amount':'-10', 'date':day, 'pending':False, 'isDeleted':False},
+                {'id':'b', 'bankAccountId':'2', 'amount':'10', 'date':day, 'pending':False, 'isDeleted':False},
+                {'id':'c', 'bankAccountId':'2', 'amount':'10', 'date':day, 'pending':True, 'isDeleted':False}]
+        def run(payload):
+            if payload['operationName'] == 'Transactions': return {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+            return {'data': {'bankAccounts': [
+                {'id':'1','transferAccountId':101,'isExternal':False,'isBankConnected':True},
+                {'id':'2','transferAccountId':102,'isExternal':False,'isBankConnected':True}]}}
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            content = json.dumps({'transfers': {plan['confirmation_token']: {'status':'submitted','plan':plan}}})
+            path.write_text(content)
+            result = reconcile_transfer(run, path, plan['confirmation_token'])
+            self.assertEqual(result['status'], 'review_required')
+            self.assertEqual([r['id'] for r in result['source_candidates']], ['a'])
+            self.assertEqual([r['id'] for r in result['destination_candidates']], ['b'])
+            self.assertEqual(path.read_text(), content)
