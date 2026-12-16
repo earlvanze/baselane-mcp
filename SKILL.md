@@ -23,6 +23,8 @@ Use `compare_transaction_snapshots` or `baselane-workflows compare-transactions`
 
 For an uncertain general GraphQL mutation, independently investigate before using `resolve_graphql_mutation_receipt` to record the user's verified conclusion and evidence. A resolution is a user assertion; any separate action still needs a new intent, preview, and approval.
 
+For uncertain retags, metadata changes, splits, or manual deletions, independently investigate before using `resolve_transaction_mutation_receipt`. The resolution is a user assertion; any later action still needs a fresh preview and approval. Use `list_transaction_mutation_resolutions` to inspect retained evidence.
+
 Use `review_live_duplicate_transactions`, `review_duplicate_transactions`, or `baselane-workflows review-duplicates` to find possible duplicate entries. Matching entries can be legitimate; verify evidence independently before taking action.
 
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.

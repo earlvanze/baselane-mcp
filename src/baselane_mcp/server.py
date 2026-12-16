@@ -384,6 +384,19 @@ def list_retag_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
 
 
 @mcp.tool()
+def resolve_transaction_mutation_receipt(transaction_id: str, sha256: str, outcome: str,
+                                         evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an independently investigated transaction mutation outcome locally."""
+    return Connector.from_environment().resolve_transaction_receipt(transaction_id, sha256, outcome, evidence, confirm)
+
+
+@mcp.tool()
+def list_transaction_mutation_resolutions(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """Read retained transaction mutation resolution evidence."""
+    return Connector.from_environment().list_transaction_resolutions(limit, offset)
+
+
+@mcp.tool()
 def get_live_transaction_split(transaction_id: str) -> dict[str, Any]:
     """Read a transaction and its current split children from Baselane."""
     if not isinstance(transaction_id, str) or not transaction_id.strip():

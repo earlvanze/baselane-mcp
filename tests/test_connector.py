@@ -138,6 +138,37 @@ class ConnectorTests(unittest.TestCase):
             self.assertEqual(c.apply(p['proposal'], p['sha256'])['status'], 'verified')
             with self.assertRaises(RetagError): c.apply(p['proposal'], p['sha256'])
 
+    def test_resolved_receipt_is_archived_and_same_digest_stays_blocked(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            c = Connector(headers, base / 'state')
+            live = {'id': 'a', 'date': '2026-02-01', 'amount': '-10', 'bankAccountId': 'one',
+                    'propertyId': None, 'tagId': 'tag', 'pending': False, 'isDeleted': False}
+            c.read = lambda _: dict(live)
+            c._request = lambda _: (_ for _ in ()).throw(TimeoutError())
+            p = c.preview('a', 'property', 'evidence')
+            with self.assertRaises(UncertainWrite):
+                c.apply(p['proposal'], p['sha256'])
+            for args in [('a', p['sha256'], 'verified_not_applied', 'checked', False),
+                         ('a', '0' * 64, 'verified_not_applied', 'checked', True),
+                         ('a', p['sha256'], 'unknown', 'checked', True)]:
+                with self.assertRaises(RetagError):
+                    c.resolve_transaction_receipt(*args)
+            c.resolve_transaction_receipt('a', p['sha256'], 'verified_not_applied', 'checked independently', True)
+            self.assertEqual(c.retag_receipts(['a'])['receipts'][0]['status'], 'resolved')
+            with self.assertRaises(RetagError):
+                c.apply(p['proposal'], p['sha256'])
+            next_proposal = c.preview('a', 'property', 'separate approved action')
+            def send(payload):
+                live['propertyId'] = 'property'
+                return {'data': {'updateTransactions': [{'id': 'a'}]}}
+            c._request = send
+            self.assertEqual(c.apply(next_proposal['proposal'], next_proposal['sha256'])['status'], 'verified')
+            archived = c.list_transaction_resolutions()['resolutions'][0]
+            self.assertEqual((archived['proposal'], archived['evidence']), (p['proposal'], 'checked independently'))
+            with self.assertRaises(RetagError):
+                c.resolve_transaction_receipt('a', p['sha256'], 'verified_applied', 'checked', True)
+
     def test_legacy_receipts_remain_readable_and_migrate_on_write(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
