@@ -100,6 +100,32 @@ class ManualTests(unittest.TestCase):
             apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
         self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'applying')
 
+    def test_invalid_duplicate_snapshot_blocks_creation(self):
+        p = preview()
+        for field, value in (('isManual', None), ('isDeleted', None), ('date', '2026-01-31Tinvalid')):
+            with self.subTest(field=field):
+                row = live_row(); row[field] = value; self.rows = [row]
+                with self.assertRaises(RetagError):
+                    apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+                self.assertNotIn('createTransaction', self.calls)
+        self.rows = [live_row()]; self.rows[0]['date'] = '2026-01-31T23:00:00-05:00'
+        with self.assertRaises(RetagError):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        self.assertNotIn('createTransaction', self.calls)
+
+    def test_invalid_readback_date_leaves_uncertain_receipt(self):
+        original = self.request
+        def malformed(payload):
+            result = original(payload)
+            if payload['operationName'] == 'ManualTransactionRead':
+                result['data']['transactionById']['date'] = '2026-01-31Tinvalid'
+            return result
+        self.connector._request = malformed
+        p = preview()
+        with self.assertRaises(UncertainWrite):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'applying')
+
     def test_invalid_amount_and_dates(self):
         for amount in ('0', 'NaN', '1.001'):
             with self.subTest(amount=amount), self.assertRaises(RetagError):

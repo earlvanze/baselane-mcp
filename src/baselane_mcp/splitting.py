@@ -4,11 +4,11 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 from baselane_mcp.retag import RetagError, UncertainWrite, _identity
+from baselane_mcp.service import transaction_date
 from baselane_mcp.workflows import _amount
 
 _MUTATION = '''mutation createOrUpdateSplitTx($parentTransactionId: ID!, $splitType: SplitType!, $transactionSplitInputs: [TransactionSplitInput!]!) {
@@ -32,7 +32,7 @@ def _date(value: Any) -> str:
     if not isinstance(value, str):
         raise RetagError('transaction date is missing')
     try:
-        return date.fromisoformat(value[:10]).isoformat()
+        return transaction_date(value).isoformat()
     except ValueError as exc:
         raise RetagError('transaction date is invalid') from exc
 

@@ -10,6 +10,7 @@ from typing import Any
 
 from baselane_mcp.live_reads import read_transactions
 from baselane_mcp.retag import RetagError, UncertainWrite
+from baselane_mcp.service import transaction_date as parse_transaction_date
 from baselane_mcp.splitting import _money
 from baselane_mcp.platform_support import locked
 
@@ -50,8 +51,15 @@ def _matches(row, proposal):
     required = ('id', 'merchantName', 'amount', 'date', 'propertyId', 'tagId', 'bankAccountId', 'isManual', 'isDeleted')
     if not isinstance(row, dict) or any(k not in row for k in required):
         raise RetagError('transaction snapshot lacks fields needed for duplicate checking')
-    return (row['isDeleted'] is False and row['isManual'] is True and row['bankAccountId'] is None
-            and row['merchantName'] == proposal['merchant_name'] and str(row['date'])[:10] == proposal['date']
+    if not isinstance(row['isDeleted'], bool) or not isinstance(row['isManual'], bool):
+        raise RetagError('transaction snapshot has invalid status fields')
+    if row['isDeleted'] or not row['isManual'] or row['bankAccountId'] is not None:
+        return False
+    try:
+        day = parse_transaction_date(row['date']).isoformat()
+    except ValueError as exc:
+        raise RetagError('transaction snapshot has invalid manual entry date') from exc
+    return (row['merchantName'] == proposal['merchant_name'] and day == proposal['date']
             and str(row['propertyId']) == proposal['property_id'] and str(row['tagId']) == proposal['category_id']
             and _money(row['amount']) == Decimal(proposal['amount']))
 
