@@ -34,6 +34,7 @@ from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
 from baselane_mcp.baselane_views import active_tenants as _active_tenants
+from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
 
@@ -226,6 +227,12 @@ def list_live_tax_entities() -> dict[str, Any]:
 def list_live_unmapped_tax_accounts() -> dict[str, Any]:
     """List external accounts Baselane identifies as needing tax-entity mapping."""
     return _unmapped_tax_accounts(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview archiving a tenant profile; review associated leases before approval."""
+    return _prepare_tenant_archive(tenant_profile_id, intent_id)
 
 
 @mcp.tool()

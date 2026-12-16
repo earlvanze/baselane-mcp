@@ -4,6 +4,7 @@ from unittest.mock import patch
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
+from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
 from baselane_mcp.server import get_live_workspace, prepare_saved_tax_receipts_package
@@ -11,6 +12,17 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_tenant_archive_proposal_and_id_validation(self):
+        result = prepare_tenant_archive(42, 'review-1')
+        proposal = result['proposal']
+        self.assertEqual(proposal['operationName'], 'archiveTenantProfile')
+        self.assertEqual(proposal['variables'], {'tenantProfileId': 42})
+        self.assertIn('archiveTenantProfile(tenantProfileId: $tenantProfileId)', proposal['query'])
+        self.assertEqual(result['sha256'], prepare(proposal['query'], proposal['variables'], 'review-1')['sha256'])
+        for value in (True, 0, -1, 2**53, 1.5, '42', None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                prepare_tenant_archive(value)
+
     def test_active_tenants_returns_directory_and_rejects_incomplete_response(self):
         calls = []
         def request(payload):

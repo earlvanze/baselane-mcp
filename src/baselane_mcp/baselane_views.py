@@ -21,6 +21,9 @@ TAX_FORMS = '''query tax { taxForms { id bankId taxYear taxFormType externalForm
 ACTIVE_TENANTS = '''query activeTenantProfiles { landLordTenantSummary { activeTenants {
   id firstName lastName phoneNumber email status hasPaymentMethod
 } } }'''
+ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
+  archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
+}'''
 TAX_ENTITIES = '''query GetTaxEntities { getTaxEntities { id name description type entityType firstName } }'''
 UNMAPPED_TAX_ACCOUNTS = '''query GetUnmappedExternalAccounts { getUnmappedExternalAccounts {
   taxYear shouldShowBanner deadline daysLeft
@@ -94,6 +97,15 @@ def active_tenants(request: Callable) -> dict[str, Any]:
     if not isinstance(tenants, list) or any(not isinstance(tenant, dict) for tenant in tenants):
         raise RetagError('active tenant response is incomplete')
     return {'active_tenants': tenants}
+
+
+def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:
+    if type(tenant_profile_id) is not int or not 1 <= tenant_profile_id <= 2**53 - 1:
+        raise ValueError('tenant_profile_id must be a positive, exactly representable integer')
+    result = prepare_mutation(ARCHIVE_TENANT, {'tenantProfileId': tenant_profile_id}, intent_id)
+    result['note'] = ('Preview only. Review the tenant, associated leases, and exact request before approval. '
+                      'The preview does not check the current tenant status or effects of archiving.')
+    return result
 
 
 def tax_entities(request: Callable) -> dict[str, Any]:
