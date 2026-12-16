@@ -1,0 +1,46 @@
+"""Read-only aging review of current invoice records."""
+from baselane_mcp.operations import _date
+from baselane_mcp.service import transaction_date
+
+
+def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0):
+    as_of = _date(as_of_date)
+    if not isinstance(invoices, list):
+        raise ValueError('invoices must be a list')
+    if (not isinstance(states, list) or not states or
+            any(not isinstance(state, str) or not state.strip() for state in states) or
+            len(set(states)) != len(states)):
+        raise ValueError('states must be a nonempty list of distinct invoice states')
+    if type(limit) is not int or not 1 <= limit <= 500 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
+
+    buckets = {'1_30': 0, '31_60': 0, '61_90': 0, 'over_90': 0}
+    matches = []
+    seen = set()
+    for invoice in invoices:
+        if not isinstance(invoice, dict):
+            raise ValueError('invoice records must be objects')
+        ident, state = invoice.get('id'), invoice.get('state')
+        if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
+            raise ValueError('invoice IDs must be present and distinct')
+        seen.add(str(ident))
+        if not isinstance(state, str) or not state.strip():
+            raise ValueError('invoice state must be a nonempty string')
+        if state not in states:
+            continue
+        try:
+            due = transaction_date(invoice.get('dueDate'))
+        except ValueError as exc:
+            raise ValueError('selected invoices must have a valid dueDate') from exc
+        days = (as_of - due).days
+        if days <= 0:
+            continue
+        bucket = '1_30' if days <= 30 else '31_60' if days <= 60 else '61_90' if days <= 90 else 'over_90'
+        buckets[bucket] += 1
+        matches.append({'days_past_due': days, 'bucket': bucket, 'invoice': invoice})
+    matches.sort(key=lambda item: (-item['days_past_due'], str(item['invoice']['id'])))
+    return {'as_of_date': as_of_date, 'states': states, 'source_rows': len(invoices),
+            'matched': len(matches), 'bucket_counts': buckets, 'offset': offset,
+            'truncated': offset + limit < len(matches), 'invoices': matches[offset:offset + limit],
+            'note': ('Current invoice states are used even for a past as-of date; this is not historical aging. '
+                     'Review hidden invoices and payment details independently. Source completeness is not verified.')}
