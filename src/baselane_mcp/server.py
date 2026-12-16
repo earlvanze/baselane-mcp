@@ -518,6 +518,14 @@ def review_saved_rent_invoice_aging(name: str, as_of_date: str, states: list[str
 
 
 @mcp.tool()
+def compare_saved_rent_invoice_snapshots(before_name: str, after_name: str, limit: int = 100,
+                                         offset: int = 0) -> dict[str, Any]:
+    """Compare two local invoice captures with identical filters, without a live request."""
+    from baselane_mcp.saved_rent import compare
+    return compare(_local_state(), before_name, after_name, limit, offset)
+
+
+@mcp.tool()
 def list_saved_rent_invoice_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """List names of locally saved invoice captures."""
     from baselane_mcp.saved_rent import list_saved

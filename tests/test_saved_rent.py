@@ -8,6 +8,33 @@ from baselane_mcp import saved_rent, server
 
 
 class SavedRentTests(unittest.TestCase):
+    def test_compare_captures_offline_requires_matching_scope_and_pages_changes(self):
+        old = [{'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN'},
+               {'id': 'b', 'dueDate': '2026-01-02', 'state': 'OPEN'}]
+        new = [{'id': 'a', 'dueDate': '2026-01-01', 'state': 'PAID'},
+               {'id': 'c', 'dueDate': '2026-01-03', 'state': 'OPEN'}]
+        sources = [{'invoices': rows, 'count': len(rows), 'windows_read': 1} for rows in (old, new, new)]
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            with patch('baselane_mcp.saved_rent.invoices_by_due_date', side_effect=sources):
+                for name, end in (('before', '2026-01-31'), ('after', '2026-01-31'), ('other', '2026-01-30')):
+                    saved_rent.save(state, name, object(), 'DUE_DATE', '2026-01-01', end)
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
+                    patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
+                first = server.compare_saved_rent_invoice_snapshots('before', 'after', limit=1)
+                rest = server.compare_saved_rent_invoice_snapshots('before', 'after', limit=2, offset=1)
+                self.assertEqual(first['counts'], {'added': 1, 'removed': 1, 'changed': 1})
+                self.assertTrue(first['truncated'])
+                self.assertEqual(first['changes'][0]['fields'][0]['after'], 'PAID')
+                self.assertEqual([x['type'] for x in rest['changes']], ['removed', 'added'])
+                self.assertEqual(rest['changes'][0]['invoice']['id'], 'b')
+                self.assertEqual(first['scope']['date_type'], 'DUE_DATE')
+                self.assertEqual(server.compare_saved_rent_invoice_snapshots('before', 'before')['matched'], 0)
+                with self.assertRaisesRegex(ValueError, 'scopes must match'):
+                    server.compare_saved_rent_invoice_snapshots('before', 'other')
+                with self.assertRaises(ValueError):
+                    server.compare_saved_rent_invoice_snapshots('before', 'after', limit=0)
+
     def test_saved_aging_uses_selected_states_and_stable_pages_offline(self):
         rows = [
             {'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN', 'amount': '5.10', 'propertyUnit': {'propertyId': 7}},
