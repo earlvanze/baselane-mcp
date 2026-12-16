@@ -58,10 +58,16 @@ def search_transaction_snapshot(rows, *args, **kwargs):
     return result
 
 
+def filter_transaction_snapshot_for_export(rows, **filters):
+    """Apply the same validated search filters to every matching supplied row."""
+    return search_transaction_snapshot(rows, _export_all=True, **filters)['transactions']
+
+
 def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=None,
                         property_id=None, category_id=None, pending=None, limit=100, offset=0,
                         missing_property=False, missing_category=False, merchant=None,
-                        min_amount=None, max_amount=None, reviewed=None, document_uploaded=None, text=None):
+                        min_amount=None, max_amount=None, reviewed=None, document_uploaded=None, text=None,
+                        _export_all=False):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError('limit must be from 1 to 500')
     if pending is not None and not isinstance(pending, bool):
@@ -160,8 +166,9 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
         if missing_category and not missing(row['tagId']):
             continue
         matches.append(row)
-    return {'transactions': matches[offset:offset + limit], 'matched': len(matches), 'offset': offset,
-            'truncated': len(matches) > offset + limit, 'snapshot_total': len(rows)}
+    return {'transactions': matches if _export_all else matches[offset:offset + limit],
+            'matched': len(matches), 'offset': offset,
+            'truncated': False if _export_all else len(matches) > offset + limit, 'snapshot_total': len(rows)}
 
 
 def _validate_transfer_review(start_date, end_date, max_lag_days, include_pending, limit, offset):

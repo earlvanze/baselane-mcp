@@ -253,13 +253,24 @@ def inspect_saved_transaction_snapshot(name: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def export_saved_transaction_snapshot_csv(name: str, output_path: str) -> dict[str, Any]:
-    """Export all rows of a saved snapshot to a new private spreadsheet CSV, offline."""
+def export_saved_transaction_snapshot_csv(name: str, output_path: str, start_date: str | None = None,
+        end_date: str | None = None, account_id: str | None = None, property_id: str | None = None,
+        category_id: str | None = None, pending: bool | None = None, missing_property: bool = False,
+        missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None,
+        max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None,
+        text: str | None = None) -> dict[str, Any]:
+    """Export all matching saved snapshot rows to a new private spreadsheet CSV, offline."""
     from baselane_mcp.export import snapshot_to_csv
+    from baselane_mcp.live_reads import filter_transaction_snapshot_for_export
     if not isinstance(output_path, str) or not Path(output_path).is_absolute():
         raise ValueError('output_path must be an absolute path')
     rows, = _load_snapshots(_local_state(), name)
-    count = snapshot_to_csv(rows, Path(output_path))
+    matched = filter_transaction_snapshot_for_export(rows, start_date=start_date, end_date=end_date,
+        account_id=account_id, property_id=property_id, category_id=category_id, pending=pending,
+        missing_property=missing_property, missing_category=missing_category, merchant=merchant,
+        min_amount=min_amount, max_amount=max_amount, reviewed=reviewed, document_uploaded=document_uploaded,
+        text=text)
+    count = snapshot_to_csv(matched, Path(output_path))
     return {'snapshot_name': name, 'transactions': count, 'path': output_path,
             'source': 'saved local snapshot; freshness and completeness are not independently verified'}
 

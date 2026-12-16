@@ -14,6 +14,19 @@ from baselane_mcp.cli import main
 
 
 class ExportTests(unittest.TestCase):
+    def test_csv_command_filters_offline(self):
+        rows = [{'id': '1', 'propertyId': 'p', 'date': '2026-02-01', 'amount': '-10'},
+                {'id': '2', 'propertyId': 'q', 'date': '2026-02-01', 'amount': '-20'}]
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            source, target = Path(root) / 'ledger.json', Path(root) / 'filtered.csv'
+            source.write_text(json.dumps({'transactions': rows}), encoding='utf-8')
+            args = ['baselane-workflows', 'snapshot-to-csv', '--ledger', str(source), '--output', str(target),
+                    '--property-id', 'p', '--min-amount=-15']
+            with patch('sys.argv', args), redirect_stdout(io.StringIO()):
+                main()
+            with target.open(encoding='utf-8', newline='') as handle:
+                self.assertEqual([row['id'] for row in csv.DictReader(handle)], ['1'])
+
     def test_csv_command_uses_saved_snapshot_without_connecting(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             source, target = Path(root) / 'ledger.json', Path(root) / 'ledger.csv'
