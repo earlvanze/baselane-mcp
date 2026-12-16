@@ -73,6 +73,8 @@ These MCP tools accept caller-supplied data and perform no network requests:
 - `preview_property_retag` creates a property-only proposal tied to the current transaction ID, date, amount, account, existing property and stated evidence. Its SHA-256 digest identifies the proposal; it is not authorization or proof that the supplied data is current. No apply operation is included.
 - `build_transactions_query` constructs a fixed, paginated, read-only GraphQL request for integration with an operator-controlled connector. It does not execute the request or handle credentials. Schema compatibility can change, and consumers must check pagination and GraphQL errors.
 
+`find_live_transfer_candidates` applies the candidate search to a read-only visible transaction snapshot over an inclusive date range. Both legs must fall in that range, so widen it to include possible counterparts near its edges. It excludes split parents and, by default, pending transactions; split allocations remain eligible. Rows without a bank account ID are skipped and counted. Results are transaction ID pairs for review, not confirmed transfers. Each page fetches a new snapshot, so results can change between pages; the operation may take time on large or repetitive ledgers. Verify account ownership and references independently before acting.
+
 ### Live property and category retagging
 
 `list_live_properties` and `list_live_categories` discover the IDs used for retagging. Property addresses may be structured objects, strings, or null, as returned by Baselane. Categories include their type and parent names up to three levels deep. These tools return account-specific data from the configured session.

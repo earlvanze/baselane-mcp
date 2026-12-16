@@ -9,7 +9,7 @@ from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
-from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
+from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.profit_loss import report_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
@@ -180,6 +180,14 @@ def prepare_live_tag_review(start_date: str, end_date: str, include_pending: boo
     _tag_review_arguments(start_date, end_date, include_pending, limit, offset)
     rows = read_transactions(Connector.from_environment()._request)
     return _review_tags(rows, start_date, end_date, include_pending, limit, offset)
+
+
+@mcp.tool()
+def find_live_transfer_candidates(start_date: str, end_date: str, max_lag_days: int = 5,
+                                  include_pending: bool = False, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Find possible transfer pairs in a visible ledger snapshot; no transfer is performed."""
+    return _live_transfer_candidates(Connector.from_environment()._request, start_date, end_date,
+                                     max_lag_days, include_pending, limit, offset)
 
 
 @mcp.tool()

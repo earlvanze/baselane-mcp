@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
+from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions, find_live_transfer_candidates
 from baselane_mcp.service import InconsistentSnapshot
 from baselane_mcp.transfers import build_transfer_plan
 from datetime import date
@@ -95,6 +95,35 @@ class LiveReadTests(unittest.TestCase):
             return {'data': {'transactions': {'total': len(rows), 'data': rows[start:start + spec['pageLimit']]}}}
         self.assertEqual(read_transactions(request), rows)
         self.assertEqual(pages, list(range(1, 12)))
+
+    def test_live_transfer_review_filters_rows_and_pages_pairs(self):
+        def row(ident, account, amount, **changes):
+            value = {'id': ident, 'bankAccountId': account, 'amount': amount, 'date': '2026-01-03T00:00:00Z',
+                     'pending': False, 'isSplit': False, 'isDeleted': False}
+            value.update(changes)
+            return value
+        rows = [row('a', '1', '-10'), row('b', 2, '10'), row('c', '3', '10'),
+                row('pending', '4', '10', pending=True), row('parent', '5', '10', isSplit=True),
+                row('manual', None, '10'), row('outside', '6', '10', date='2026-02-01')]
+        request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+        result = find_live_transfer_candidates(request, '2026-01-01', '2026-01-31', limit=1, offset=1)
+        self.assertEqual(result['candidates'], [{'row_id': 'a', 'counterpart_id': 'c', 'lag_days': 0}])
+        self.assertEqual((result['matched'], result['rows_reviewed'], result['rows_without_account']), (2, 3, 1))
+        self.assertEqual(find_live_transfer_candidates(request, '2026-01-01', '2026-01-31', include_pending=True)['matched'], 3)
+
+    def test_live_transfer_review_rejects_bad_inputs_and_data(self):
+        def unexpected(_):
+            self.fail('invalid arguments must not fetch')
+        for args in ({'start_date': 'bad', 'end_date': '2026-01-01'},
+                     {'start_date': '2026-02-01', 'end_date': '2026-01-01'},
+                     {'start_date': '2026-01-01', 'end_date': '2026-01-31', 'limit': 0}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                find_live_transfer_candidates(unexpected, **args)
+        row = {'id': 'a', 'date': '2026-01-01', 'amount': '1', 'bankAccountId': {},
+               'pending': False, 'isSplit': False, 'isDeleted': False}
+        with self.assertRaises(InconsistentSnapshot):
+            find_live_transfer_candidates(lambda _: {'data': {'transactions': {'total': 1, 'data': [row]}}},
+                                          '2026-01-01', '2026-01-31')
 
     def test_reconciliation_is_review_only_and_excludes_pending(self):
         plan = build_transfer_plan(from_transfer_account_id=101, to_transfer_account_id=102, amount='10', bookkeeping_note='Example', property_id=103, tag_id=104)

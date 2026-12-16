@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from baselane_mcp.operations import transactions_query
+from baselane_mcp.operations import transactions_query, transfer_candidates, _date
 from baselane_mcp.service import collect_transactions, InconsistentSnapshot, transaction_date as _transaction_date
 from baselane_mcp.transfers import get_transfer_state, list_active_transfer_accounts
 
@@ -80,6 +80,43 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
         matches.append(row)
     return {'transactions': matches[offset:offset + limit], 'matched': len(matches), 'offset': offset,
             'truncated': len(matches) > offset + limit, 'snapshot_total': len(rows)}
+
+
+def find_live_transfer_candidates(graphql, start_date, end_date, max_lag_days=5,
+                                  include_pending=False, limit=100, offset=0):
+    """Find possible transfer pairs from one visible transaction snapshot."""
+    start, end = _date(start_date), _date(end_date)
+    if start > end:
+        raise ValueError('start_date must not follow end_date')
+    if type(include_pending) is not bool:
+        raise ValueError('include_pending must be a boolean')
+    # Validate pagination and lag before any network request.
+    transfer_candidates([], max_lag_days, limit, offset)
+    snapshot = read_transactions(graphql)
+    rows = []
+    no_account = 0
+    for row in snapshot:
+        if any(field not in row for field in ('date', 'amount', 'bankAccountId', 'pending', 'isSplit', 'isDeleted')):
+            raise InconsistentSnapshot('transaction response lacks required transfer review fields')
+        if any(type(row[field]) is not bool for field in ('pending', 'isSplit', 'isDeleted')):
+            raise InconsistentSnapshot('transaction response lacks valid transfer review status')
+        if row['isDeleted'] or row['isSplit'] or (row['pending'] and not include_pending):
+            continue
+        day = _transaction_date(row['date'])
+        if not start <= day <= end:
+            continue
+        account = row['bankAccountId']
+        if account is None or (isinstance(account, str) and not account.strip()):
+            no_account += 1
+            continue
+        if type(account) not in (str, int):
+            raise InconsistentSnapshot('transaction response has an invalid bank account ID')
+        rows.append({'id': str(row['id']), 'account': str(account), 'date': day.isoformat(), 'amount': row['amount']})
+    result = transfer_candidates(rows, max_lag_days, limit, offset)
+    result.update({'start_date': start_date, 'end_date': end_date, 'include_pending': include_pending,
+                   'snapshot_total': len(snapshot), 'rows_reviewed': len(rows), 'rows_without_account': no_account,
+                   'note': 'Possible pairs are not proof of transfer; verify account ownership and references independently.'})
+    return result
 
 
 def reconcile_transfer(graphql, state_path, confirmation_token, max_lag_days=7):
