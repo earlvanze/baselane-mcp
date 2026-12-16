@@ -1,10 +1,16 @@
 import copy
+import io
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.profit_loss import profit_loss
 from baselane_mcp.retag import RetagError
 from baselane_mcp.server import prepare_live_profit_loss
+from baselane_mcp.cli import main
 
 
 def row(ident, amount, category, **overrides):
@@ -20,6 +26,20 @@ def report(rows, **kwargs):
 
 
 class ProfitLossTests(unittest.TestCase):
+    def test_cli_reports_export_without_network(self):
+        with tempfile.TemporaryDirectory() as root:
+            ledger, classifications = Path(root) / 'ledger.json', Path(root) / 'classifications.json'
+            ledger.write_text(json.dumps({'transactions': [row('1', '50', 'rent'), row('2', '-8', 'repair')]}))
+            classifications.write_text(json.dumps({'rent': 'income', 'repair': 'expense'}))
+            args = ['baselane-workflows', 'profit-loss', '--ledger', str(ledger), '--classifications', str(classifications),
+                    '--start-date', '2026-01-01', '--end-date', '2026-01-31', '--currency', 'USD']
+            output = io.StringIO()
+            with patch('sys.argv', args), patch('baselane_mcp.connector.Connector.from_environment', side_effect=AssertionError('network')), redirect_stdout(output):
+                main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(result['classified_net'], '42.00')
+            self.assertIn('freshness are not verified', result['source'])
+
     def test_income_expense_exclusion_and_unclassified(self):
         rows = [row('1', '100.00', 'rent'), row('2', '-20.25', 'repair'), row('3', '500', 'transfer'),
                 row('4', '-3.00', None), row('5', '20', 'rent', pending=True),
