@@ -41,3 +41,22 @@ class RentReviewTests(unittest.TestCase):
             self.assertEqual(query.call_count, 1)
             query.return_value = {'invoices': [], 'count': 0}
             self.assertEqual(review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING')['states'], [])
+
+    def test_live_aging_uses_checked_windows_when_start_date_is_supplied(self):
+        rows = [{'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'},
+                {'id': 'b', 'state': 'OTHER', 'dueDate': '2026-03-31'}]
+        response = {'invoices': rows, 'count': 2, 'windows_read': 2, 'note': 'Window completeness is unverified.'}
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, \
+             patch('baselane_mcp.server._invoices_by_due_date', return_value=response) as query:
+            result = review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING', due_date_start='2026-01-01')
+            query.assert_called_once_with(connector.return_value._request, '2026-01-01', '2026-03-31',
+                                          state='PAYMENT_OUTSTANDING')
+            self.assertEqual((result['matched'], result['baselane_count'], result['windows_read']), (1, 2, 2))
+            self.assertEqual(result['states'], ['AWAITING_VERIFICATION', 'OTHER'])
+            self.assertEqual(result['due_date_start'], '2026-01-01')
+            self.assertIn('excludes invoices due before', result['note'])
+            connector.reset_mock()
+            for start in ('invalid', '2026-04-01'):
+                with self.subTest(start=start), self.assertRaises(ValueError):
+                    review_live_rent_invoice_aging('2026-03-31', 'OPEN', due_date_start=start)
+            connector.assert_not_called()
