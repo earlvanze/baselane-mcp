@@ -17,6 +17,10 @@ class RetagError(RuntimeError):
     pass
 
 
+class ResponseTooLarge(RetagError):
+    """The connector response exceeded its byte limit."""
+
+
 class UncertainWrite(RetagError):
     """The request may have been submitted; reconcile before any retry."""
 

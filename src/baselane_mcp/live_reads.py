@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from baselane_mcp.operations import transactions_query, transfer_candidates, _date
+from baselane_mcp.retag import ResponseTooLarge
 from baselane_mcp.service import collect_transactions, InconsistentSnapshot, transaction_date as _transaction_date
 from baselane_mcp.transfers import get_transfer_state, list_active_transfer_accounts
 from baselane_mcp.workflows import _amount
@@ -23,7 +24,15 @@ def read_transactions(graphql, max_rows=None):
         if max_rows is not None and isinstance(total, int) and not isinstance(total, bool) and total > max_rows:
             raise InconsistentSnapshot('transaction snapshot exceeds configured limit')
         return data.get('data'), total
-    return collect_transactions(page, page_size=500)
+    size = 500
+    while True:
+        try:
+            return collect_transactions(page, page_size=size)
+        except ResponseTooLarge:
+            if size == 1:
+                raise
+            # Page numbers depend on page size, so discard the partial snapshot.
+            size = max(1, size // 2)
 
 
 def search_transactions(graphql, *args, **kwargs):
