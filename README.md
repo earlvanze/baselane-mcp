@@ -75,6 +75,10 @@ These MCP tools accept caller-supplied data and perform no network requests:
 
 `find_live_transfer_candidates` applies the candidate search to a read-only visible transaction snapshot over an inclusive date range. Both legs must fall in that range, so widen it to include possible counterparts near its edges. It excludes split parents and, by default, pending transactions; split allocations remain eligible. Rows without a bank account ID are skipped and counted. Results are transaction ID pairs for review, not confirmed transfers. Use `get_live_transactions` with those IDs to inspect their current details without fetching the full ledger again. Each page fetches a new snapshot, so results can change between pages; the operation may take time on large or repetitive ledgers. Verify account ownership and references independently before acting.
 
+### General GraphQL queries
+
+`run_live_graphql_query` sends one parsed GraphQL query operation and optional JSON variables to the fixed Baselane endpoint through the configured connector. Fragments are supported. Mutation and subscription operations are rejected; use the purpose-built workflows for changes. The response can contain private account information, and callers should request only the fields they need. The API is unofficial and queries may stop working as Baselane changes its schema. GraphQL query operations are assumed to be read-only by the upstream service. Connector response-size limits and error handling still apply.
+
 ### Live property and category retagging
 
 `list_live_properties` and `list_live_categories` discover the IDs used for retagging. Property addresses may be structured objects, strings, or null, as returned by Baselane. Categories include their type and parent names up to three levels deep. These tools return account-specific data from the configured session.
