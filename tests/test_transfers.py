@@ -87,6 +87,23 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(len(listed), 1)
         self.assertEqual(listed[0]['mfa_bank_account_id'], '1')
 
+    def test_missing_transfer_receipt_does_not_imply_retry_is_safe(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            token = plan()['confirmation_token']
+            missing = get_transfer_state(confirmation_token=token, state_path=path)
+            self.assertEqual(missing['status'], 'not_found')
+            self.assertTrue(missing['cash_movement_may_require_reconciliation'])
+            self.assertFalse(missing['retry_safe'])
+            self.assertIn('does not establish', missing['note'])
+            path.write_text(json.dumps({'transfers': {token: {'status': 'unexpected'}}}))
+            unknown = get_transfer_state(confirmation_token=token, state_path=path)
+            self.assertTrue(unknown['cash_movement_may_require_reconciliation'])
+            self.assertFalse(unknown['retry_safe'])
+            for invalid in (None, '', 'BASELANE-TRANSFER-a'):
+                with self.subTest(invalid=invalid), self.assertRaises(TransferValidationError):
+                    get_transfer_state(confirmation_token=invalid, state_path=path)
+
     def test_unrecognized_receipt_state_blocks_submission(self):
         with tempfile.TemporaryDirectory() as root:
             p = plan(); path = Path(root) / 'state.json'; calls = []

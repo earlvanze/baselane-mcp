@@ -424,7 +424,7 @@ def get_transfer_state(
     *, confirmation_token: str, state_path: Path
 ) -> dict[str, Any]:
     """Return the durable state for one exact transfer without exposing secrets."""
-    if not confirmation_token.startswith("BASELANE-TRANSFER-"):
+    if not isinstance(confirmation_token, str) or not re.fullmatch(r"BASELANE-TRANSFER-[0-9a-f]{64}", confirmation_token):
         raise TransferValidationError("confirmation_token is invalid")
     with _state_lock(state_path):
         transfer = _load_state(state_path)["transfers"].get(confirmation_token)
@@ -432,14 +432,16 @@ def get_transfer_state(
         return {
             "status": "not_found",
             "confirmation_token": confirmation_token,
-            "cash_movement_may_require_reconciliation": False,
+            "cash_movement_may_require_reconciliation": True,
+            "retry_safe": False,
+            "note": "No receipt in this state directory does not establish whether a transfer occurred; independently investigate before retrying.",
         }
     status = transfer.get("status")
     return {
         "status": status,
         "confirmation_token": confirmation_token,
-        "cash_movement_may_require_reconciliation": status
-        in {"submitting", "verification_failed"},
+        "cash_movement_may_require_reconciliation": status not in
+        {"submitted", "reconciled_submitted", "reconciled_not_submitted"},
         "retry_safe": False,
         "challenge_type": transfer.get("challenge_type"),
         "mfa_bank_account_id": transfer.get("mfa_bank_account_id"),
