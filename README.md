@@ -169,6 +169,14 @@ baselane-workflows review-tags --ledger /private/ledger.json --start-date 2026-0
 
 Use `--offset` for later pages and `--include-pending` to include pending transactions. Every page uses the same saved file; its completeness and freshness cannot be established by the command. The output contains private financial data.
 
+Review possible transfer pairs from the same saved snapshot, without connecting:
+
+```sh
+baselane-workflows review-transfers --ledger /private/ledger.json --start-date 2026-01-01 --end-date 2026-01-31 --limit 100 --offset 0
+```
+
+Both legs must fall in the date range. Use `--max-lag-days` to adjust the maximum gap and `--include-pending` to include pending entries. Each page uses the saved snapshot; matching pairs are suggestions, not proof of transfer. The output includes private transaction IDs. Completeness and freshness cannot be verified from the file alone.
+
 Run the same P&L review locally against a saved snapshot, without sending the ledger through the MCP conversation. Create a JSON object mapping category IDs to `income`, `expense`, or `exclude`, then run:
 
 ```sh

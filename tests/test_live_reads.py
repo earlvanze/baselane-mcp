@@ -1,15 +1,39 @@
 import json
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions, find_live_transfer_candidates
+from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions, find_live_transfer_candidates, review_transfer_snapshot
+from baselane_mcp.cli import main
 from baselane_mcp.service import InconsistentSnapshot
 from baselane_mcp.transfers import build_transfer_plan
 from datetime import date
 
 
 class LiveReadTests(unittest.TestCase):
+    def test_offline_transfer_review_uses_saved_snapshot_and_pages(self):
+        def row(ident, account, amount):
+            return {'id': ident, 'bankAccountId': account, 'amount': amount, 'date': '2026-01-03',
+                    'pending': False, 'isSplit': False, 'isDeleted': False}
+        rows = [row('a', '1', '-10'), row('b', '2', '10'), row('c', '3', '10')]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'ledger.json'
+            path.write_text(json.dumps({'transactions': rows}), encoding='utf-8')
+            args = ['baselane-workflows', 'review-transfers', '--ledger', str(path), '--start-date', '2026-01-01',
+                    '--end-date', '2026-01-31', '--limit', '1', '--offset', '1']
+            output = io.StringIO()
+            with patch('sys.argv', args), patch('baselane_mcp.connector.Connector.from_environment', side_effect=AssertionError('network')), redirect_stdout(output):
+                main()
+            result = json.loads(output.getvalue())
+            self.assertEqual((result['matched'], result['candidates'][0]['counterpart_id']), (2, 'c'))
+            self.assertIn('freshness are not verified', result['source'])
+        for invalid in ([rows[0], rows[0]], [dict(rows[0], id=None)], [None]):
+            with self.subTest(invalid=invalid), self.assertRaises(InconsistentSnapshot):
+                review_transfer_snapshot(invalid, '2026-01-01', '2026-01-31')
+
     def test_merchant_and_signed_amount_filters(self):
         rows = [{'id': '1', 'merchantName': 'Example Store', 'amount': '-10.50'},
                 {'id': '2', 'merchantName': 'EXAMPLE shop', 'amount': '-5'},

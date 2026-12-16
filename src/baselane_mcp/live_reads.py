@@ -106,20 +106,38 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
             'truncated': len(matches) > offset + limit, 'snapshot_total': len(rows)}
 
 
-def find_live_transfer_candidates(graphql, start_date, end_date, max_lag_days=5,
-                                  include_pending=False, limit=100, offset=0):
-    """Find possible transfer pairs from one visible transaction snapshot."""
+def _validate_transfer_review(start_date, end_date, max_lag_days, include_pending, limit, offset):
     start, end = _date(start_date), _date(end_date)
     if start > end:
         raise ValueError('start_date must not follow end_date')
     if type(include_pending) is not bool:
         raise ValueError('include_pending must be a boolean')
-    # Validate pagination and lag before any network request.
     transfer_candidates([], max_lag_days, limit, offset)
-    snapshot = read_transactions(graphql)
+    return start, end
+
+
+def find_live_transfer_candidates(graphql, start_date, end_date, max_lag_days=5,
+                                  include_pending=False, limit=100, offset=0):
+    """Find possible transfer pairs from one visible transaction snapshot."""
+    _validate_transfer_review(start_date, end_date, max_lag_days, include_pending, limit, offset)
+    return review_transfer_snapshot(read_transactions(graphql), start_date, end_date, max_lag_days,
+                                    include_pending, limit, offset)
+
+
+def review_transfer_snapshot(snapshot, start_date, end_date, max_lag_days=5,
+                             include_pending=False, limit=100, offset=0):
+    """Find possible pairs in supplied transaction rows without fetching data."""
+    start, end = _validate_transfer_review(start_date, end_date, max_lag_days, include_pending, limit, offset)
+    if not isinstance(snapshot, list):
+        raise InconsistentSnapshot('transaction snapshot must be an array')
     rows = []
     no_account = 0
+    seen = set()
     for row in snapshot:
+        if (not isinstance(row, dict) or type(row.get('id')) not in (str, int)
+                or not str(row['id']).strip() or str(row['id']) in seen):
+            raise InconsistentSnapshot('transaction snapshot has missing, invalid or duplicate IDs')
+        seen.add(str(row['id']))
         if any(field not in row for field in ('date', 'amount', 'bankAccountId', 'pending', 'isSplit', 'isDeleted')):
             raise InconsistentSnapshot('transaction response lacks required transfer review fields')
         if any(type(row[field]) is not bool for field in ('pending', 'isSplit', 'isDeleted')):

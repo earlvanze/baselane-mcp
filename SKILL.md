@@ -15,6 +15,8 @@ Use `prepare_live_tag_review` for a date-bounded review of transactions missing 
 
 For a complete visible ledger file, the local `baselane-workflows export-transactions` command saves a pagination-checked JSON snapshot to a new file in a private directory. The file contains private financial records.
 
+Use `baselane-workflows review-transfers` to page through possible transfer pairs from a saved snapshot without connecting or sending the ledger through MCP. Check source completeness and verify each proposed match independently.
+
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.
 
 Use `list_manual_transaction_receipts` to recover local manual-entry proposals and statuses; older receipts may not contain proposals. Check the ledger independently before acting on an uncertain entry.
