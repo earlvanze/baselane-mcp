@@ -241,6 +241,20 @@ def apply_live_category_retag(proposal: dict[str, Any], sha256: str, confirm: bo
 
 
 @mcp.tool()
+def prepare_live_transaction_metadata(transaction_id: str, field: str, new_value: str, evidence: str) -> dict[str, Any]:
+    """Prepare a note or merchantName change for explicit approval; an empty note clears it."""
+    return Connector.from_environment().preview_metadata(transaction_id, field, new_value, evidence)
+
+
+@mcp.tool()
+def apply_live_transaction_metadata(proposal: dict[str, Any], sha256: str, field: str, confirm: bool = False) -> dict[str, Any]:
+    """Apply an approved note or merchantName proposal and verify the result."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact proposal is required')
+    return Connector.from_environment().apply_metadata(proposal, sha256, field)
+
+
+@mcp.tool()
 def prepare_live_retag_batch(changes: list[dict[str, str]]) -> dict[str, Any]:
     """Preview up to 50 distinct property/category changes with evidence for each.
 

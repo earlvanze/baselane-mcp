@@ -21,7 +21,7 @@ class UncertainWrite(RetagError):
     """The request may have been submitted; reconcile before any retry."""
 
 
-def _identity(row: dict[str, Any]) -> dict[str, Any]:
+def _identity(row: dict[str, Any], extra_field: str | None = None) -> dict[str, Any]:
     required = ('id', 'date', 'amount', 'bankAccountId', 'propertyId', 'tagId', 'pending', 'isDeleted')
     if not isinstance(row, dict) or any(key not in row for key in required):
         raise RetagError('transaction readback lacks required fields')
@@ -30,6 +30,10 @@ def _identity(row: dict[str, Any]) -> dict[str, Any]:
     if not str(row['id'] or '') or not str(row['date'] or ''):
         raise RetagError('transaction lacks identity')
     out = {k: row[k] for k in required}
+    if extra_field in ('note', 'merchantName'):
+        if extra_field not in row or not isinstance(row[extra_field], (str, type(None))):
+            raise RetagError('transaction readback lacks valid metadata')
+        out[extra_field] = row[extra_field]
     out['amount'] = str(_amount(row['amount']).normalize())
     return out
 
@@ -44,12 +48,20 @@ def preview_category(read: Callable[[str], dict[str, Any]], transaction_id: str,
     return _preview(read, transaction_id, category_id, evidence, 'tagId', 'new_category_id')
 
 
+def preview_metadata(read: Callable[[str], dict[str, Any]], transaction_id: str,
+                     field: str, value: str, evidence: str) -> dict[str, Any]:
+    if field not in ('note', 'merchantName'):
+        raise RetagError('unsupported metadata field')
+    return _preview(read, transaction_id, value, evidence, field, 'new_value')
+
+
 def _preview(read: Callable[[str], dict[str, Any]], transaction_id: str,
              target_id: str, evidence: str, field: str, proposal_field: str) -> dict[str, Any]:
-    if not all(isinstance(s, str) and s.strip() for s in (transaction_id, target_id, evidence)):
+    if (not all(isinstance(s, str) and s.strip() for s in (transaction_id, evidence))
+            or not isinstance(target_id, str) or (field != 'note' and not target_id.strip())):
         raise RetagError('transaction ID, target ID and evidence are required')
-    before = _identity(read(transaction_id))
-    if str(before['id']) != transaction_id or str(before[field] or '') == target_id:
+    before = _identity(read(transaction_id), field)
+    if str(before['id']) != transaction_id or before[field] == target_id or (field in ('propertyId', 'tagId') and str(before[field] or '') == target_id):
         raise RetagError('transaction identity mismatch or target unchanged')
     proposal = {'before': before, proposal_field: target_id, 'evidence': evidence}
     digest = hashlib.sha256(json.dumps(proposal, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
@@ -69,6 +81,14 @@ def apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]]
 def apply_category(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]], dict[str, Any]],
                    save_receipt: Callable[[dict[str, Any]], None], proposal: dict[str, Any], digest: str) -> dict[str, Any]:
     return _apply(read, send, save_receipt, proposal, digest, 'tagId', 'new_category_id')
+
+
+def apply_note(read, send, save_receipt, proposal, digest):
+    return _apply(read, send, save_receipt, proposal, digest, 'note', 'new_value')
+
+
+def apply_merchant(read, send, save_receipt, proposal, digest):
+    return _apply(read, send, save_receipt, proposal, digest, 'merchantName', 'new_value')
 
 
 def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]], dict[str, Any]],
@@ -91,7 +111,7 @@ def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]
         changed = response.get('data', {}).get('updateTransactions') if isinstance(response, dict) and not response.get('errors') else None
         if not isinstance(changed, list) or len(changed) != 1 or str(changed[0].get('id')) != str(before['id']):
             raise ValueError('mutation response was not confirmed')
-        after = _identity(read(str(before['id'])))
+        after = _identity(read(str(before['id'])), field)
         expected = dict(before, **{field: proposal[proposal_field]})
         if str(after[field]) != str(expected[field]) or any(after[k] != expected[k] for k in before if k != field):
             raise ValueError('transaction readback does not match the proposal')

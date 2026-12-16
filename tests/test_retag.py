@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.retag import preview, apply, preview_category, apply_category, RetagError, UncertainWrite
+from baselane_mcp.retag import preview, apply, preview_category, apply_category, preview_metadata, apply_note, apply_merchant, RetagError, UncertainWrite
 
 
 def row():
@@ -11,6 +11,36 @@ def row():
 
 
 class RetagTests(unittest.TestCase):
+    def test_metadata_change_is_exact_and_verified(self):
+        for field, value, apply_fn in (('note', '', apply_note), ('merchantName', 'New merchant', apply_merchant)):
+            with self.subTest(field=field):
+                live = dict(row(), note='Old note', merchantName='Old merchant')
+                receipts = []; calls = []
+                proposal = preview_metadata(lambda _: dict(live), 'a', field, value, 'evidence')
+                def send(payload):
+                    calls.append(payload)
+                    live[field] = value
+                    return {'data': {'updateTransactions': [{'id': 'a'}]}}
+                result = apply_fn(lambda _: dict(live), send, receipts.append, proposal['proposal'], proposal['sha256'])
+                self.assertEqual(calls[0]['variables']['input'], [{'id': 'a', field: value}])
+                self.assertEqual(result['after'][field], value)
+                self.assertEqual([x['status'] for x in receipts], ['applying', 'verified'])
+
+    def test_metadata_drift_bad_fields_and_uncertainty(self):
+        live = dict(row(), note='before', merchantName='merchant')
+        p = preview_metadata(lambda _: dict(live), 'a', 'note', 'after', 'evidence')
+        live['note'] = 'changed'
+        with self.assertRaises(RetagError):
+            apply_note(lambda _: dict(live), lambda _: self.fail('unexpected write'), lambda _: None, p['proposal'], p['sha256'])
+        live['note'] = 'before'; receipts = []
+        def timeout(_): raise TimeoutError()
+        with self.assertRaises(UncertainWrite):
+            apply_note(lambda _: dict(live), timeout, receipts.append, p['proposal'], p['sha256'])
+        self.assertEqual(receipts[-1]['status'], 'applying')
+        for field, value in (('amount', '1'), ('merchantName', ''), ('note', None)):
+            with self.subTest(field=field), self.assertRaises(RetagError):
+                preview_metadata(lambda _: dict(live), 'a', field, value, 'evidence')
+
     def test_category_only_and_property_readback(self):
         live = row(); receipts = []; calls = []
         def send(payload):

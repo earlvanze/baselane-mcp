@@ -134,6 +134,10 @@ For split allocations, the manual-entry filter uses the parent's `isManual` valu
 
 Amounts retain their ledger signs, so income plus signed expenses is the classified net. Excluded and unclassified amounts are displayed separately with transaction IDs; any unclassified rows require review even when their net is zero. Split parents are omitted only when all visible children are present, match the parent's pending status, and sum to the parent; each allocation uses its own date. Incomplete splits stop the report instead of guessing. Live reports can stop if Baselane hides part of a split. The source query excludes hidden and deleted rows, and pagination checks cannot guarantee a point-in-time snapshot. The currency and classification are user assertions, not verified account properties. Reconcile results against Baselane and your accounting policy; this is a review aid, not a financial statement.
 
+### Transaction metadata
+
+To edit a transaction's note or merchant name, call `prepare_live_transaction_metadata` with `field` set to `note` or `merchantName`, the new value and supporting evidence. Review the exact proposal, then call `apply_live_transaction_metadata` with the same field, proposal and digest and `confirm=true`. An empty note clears it; merchant names must be nonempty. The transaction is reread before submission and verified afterward. Metadata edits share the retag lock and receipts: after an uncertain result, inspect `get_retag_receipts` and the ledger before taking further action. These operations have synthetic tests and have not been tested with a live mutation.
+
 ### Manual accounting entries
 
 `prepare_manual_transaction` creates an exact preview of a non-cash manual entry, such as an accrual. Supply a signed decimal amount, date, property and category IDs, merchant name, note, and supporting evidence. Review the proposal and approve it explicitly before calling `apply_manual_transaction` with the unchanged proposal, digest, and `confirm=true`. The bank account is always unset; this does not transfer money.

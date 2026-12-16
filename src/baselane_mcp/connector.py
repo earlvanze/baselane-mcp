@@ -17,7 +17,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
-from baselane_mcp.retag import RetagError, apply, preview, apply_category, preview_category
+from baselane_mcp.retag import RetagError, apply, preview, apply_category, preview_category, preview_metadata, apply_note, apply_merchant
 from baselane_mcp.batch_retag import apply_batch, preview_batch
 from baselane_mcp.splitting import apply_split, preview_split
 from baselane_mcp.platform_support import locked, windows_private
@@ -135,6 +135,14 @@ class Connector:
             raise RetagError('transaction not found or read response incomplete')
         return row
 
+    def read_metadata(self, transaction_id: str) -> dict[str, Any]:
+        query = 'query MetadataRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + FIELDS + ' note merchantName } }'
+        result = self._request({'operationName': 'MetadataRead', 'query': query, 'variables': {}})
+        row = (result.get('data') or {}).get('transactionById')
+        if not isinstance(row, dict):
+            raise RetagError('transaction not found or metadata read response incomplete')
+        return row
+
     def read_transactions_by_id(self, transaction_ids: list[str]) -> list[dict[str, Any]]:
         """Fetch requested transactions in order using bounded read-only batches."""
         if (not isinstance(transaction_ids, list) or not transaction_ids
@@ -207,6 +215,14 @@ class Connector:
 
     def apply_category(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
         return self._apply_with_lock(proposal, digest, apply_category)
+
+    def preview_metadata(self, transaction_id: str, field: str, value: str, evidence: str) -> dict[str, Any]:
+        return preview_metadata(self.read_metadata, transaction_id, field, value, evidence)
+
+    def apply_metadata(self, proposal: dict[str, Any], digest: str, field: str) -> dict[str, Any]:
+        if field not in ('note', 'merchantName'):
+            raise RetagError('unsupported metadata field')
+        return self._apply_with_lock(proposal, digest, apply_note if field == 'note' else apply_merchant, self.read_metadata)
 
     def preview_batch(self, changes: list[dict[str, str]]) -> dict[str, Any]:
         return preview_batch(self.read, changes)
