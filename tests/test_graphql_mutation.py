@@ -112,6 +112,31 @@ class GraphqlMutationTests(unittest.TestCase):
                         preview['proposal'], preview['sha256'], True)
         self.assertEqual(result['status'], 'submitted')
 
+    def test_included_directive_fields_must_appear(self):
+        cases = [
+            ('mutation { first: x second: x @include(if: true) }', {}),
+            ('mutation M($skip: Boolean! = false) { first: x ...F @skip(if: $skip) } '
+             'fragment F on Mutation { second: x }', {}),
+            ('mutation M($include: Boolean!) { first: x ... on Mutation @include(if: $include) '
+             '{ second: x } }', {'include': True}),
+            ('mutation M($skip: Boolean!) { first: x second: x @skip(if: $skip) }', {'skip': False}),
+            ('mutation M($skip: Boolean!) { first: x second: x @skip(if: $skip) }', {}),
+        ]
+        for query, variables in cases:
+            with self.subTest(query=query, variables=variables), tempfile.TemporaryDirectory() as directory:
+                preview = prepare(query, variables)
+                with self.assertRaisesRegex(RuntimeError, 'outcome is uncertain'):
+                    submit(lambda _: {'data': {'first': True}}, Path(directory),
+                           preview['proposal'], preview['sha256'], True)
+                self.assertEqual(get_receipt(Path(directory), preview['sha256'])['receipt']['status'], 'applying')
+
+    def test_excluded_directive_field_may_be_missing(self):
+        preview = prepare('mutation M($include: Boolean! = false) { first: x '
+                          'second: x @include(if: $include) third: x @skip(if: true) }')
+        result = submit(lambda _: {'data': {'first': True}}, self.state,
+                        preview['proposal'], preview['sha256'], True)
+        self.assertEqual(result['status'], 'submitted')
+
     def test_partial_multi_field_mutation_can_be_recorded_without_replaying(self):
         preview = prepare('mutation { first: change(id: "1") { id } second: change(id: "2") { id } }')
         calls = []

@@ -14,6 +14,7 @@ from typing import Any, Callable
 from graphql import GraphQLError, OperationType, parse
 from graphql.language.ast import (FieldNode, FragmentDefinitionNode, FragmentSpreadNode,
                                   InlineFragmentNode, OperationDefinitionNode)
+from graphql.utilities import value_from_ast_untyped
 
 from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.platform_support import locked
@@ -53,17 +54,34 @@ def prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str 
     return {'proposal': proposal, 'sha256': digest}
 
 
-def _required_root_fields(query: str) -> set[str]:
-    """Find root response keys along paths without directives, conservatively."""
+def _required_root_fields(query: str, variables: dict[str, Any]) -> set[str]:
+    """Find root response keys, evaluating standard inclusion directives."""
     document = parse(query)
     operation = next(node for node in document.definitions if isinstance(node, OperationDefinitionNode))
+    effective_variables = {definition.variable.name.value: value_from_ast_untyped(definition.default_value)
+                           for definition in operation.variable_definitions or ()
+                           if definition.default_value is not None}
+    effective_variables.update(variables)
+
+    def included(node):
+        for directive in node.directives or ():
+            name = directive.name.value
+            if name not in ('skip', 'include'):
+                return False
+            argument = next((arg.value for arg in directive.arguments if arg.name.value == 'if'), None)
+            value = value_from_ast_untyped(argument, effective_variables) if argument is not None else None
+            # Unknown or invalid inputs are treated as included; an omitted result is uncertain.
+            if type(value) is bool and ((name == 'skip' and value) or (name == 'include' and not value)):
+                return False
+        return True
+
     fragments = {node.name.value: node for node in document.definitions if isinstance(node, FragmentDefinitionNode)}
     pending = list(operation.selection_set.selections)
     visited = set()
     required = set()
     while pending:
         selection = pending.pop()
-        if selection.directives:
+        if not included(selection):
             continue
         if isinstance(selection, FieldNode):
             required.add(selection.alias.value if selection.alias else selection.name.value)
@@ -72,7 +90,7 @@ def _required_root_fields(query: str) -> set[str]:
         elif isinstance(selection, FragmentSpreadNode) and selection.name.value not in visited:
             visited.add(selection.name.value)
             fragment = fragments.get(selection.name.value)
-            if fragment is not None and not fragment.directives:
+            if fragment is not None and included(fragment):
                 pending.extend(fragment.selection_set.selections)
     return required
 
@@ -111,7 +129,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
             or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(sha256, reviewed['sha256'])):
         raise ValueError('mutation proposal or digest does not match preview')
-    required_fields = _required_root_fields(reviewed['proposal']['query'])
+    required_fields = _required_root_fields(reviewed['proposal']['query'], reviewed['proposal']['variables'])
     with _database(state_dir) as db:
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
