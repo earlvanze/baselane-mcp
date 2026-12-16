@@ -142,6 +142,37 @@ def leases(request: Callable, states: list[str], page: int, page_size: int) -> d
             'note': 'Results may change between pages.'}
 
 
+def all_leases(request: Callable, states: list[str], page_size: int = 100) -> dict[str, Any]:
+    rows = []
+    seen = set()
+    total = None
+    page = 1
+    while True:
+        result = leases(request, states, page, page_size)
+        current_total = result['total_count']
+        if current_total < 0 or (total is not None and current_total != total):
+            raise RetagError('lease total changed or is invalid during pagination')
+        total = current_total
+        batch = result['leases']
+        if len(batch) != min(page_size, total - len(rows)):
+            raise RetagError('lease page is incomplete or exceeds the reported total')
+        for row in batch:
+            if not isinstance(row, dict):
+                raise RetagError('lease page contains an invalid record')
+            ident = row.get('id')
+            if isinstance(ident, bool) or not isinstance(ident, (str, int)) or not str(ident).strip():
+                raise RetagError('lease record is missing an ID')
+            ident = str(ident)
+            if ident in seen:
+                raise RetagError('duplicate lease ID during pagination')
+            seen.add(ident)
+        rows.extend(batch)
+        if len(rows) == total:
+            return {'leases': rows, 'total_count': total, 'pages_read': page,
+                    'note': 'Counts and IDs were checked, but concurrent changes may still go undetected.'}
+        page += 1
+
+
 def invoice_summary(request: Callable) -> dict[str, Any]:
     return {'invoice_summary': _read(request, 'InvoiceSummary', INVOICE_SUMMARY, {}, 'invoiceSummary', dict)}
 

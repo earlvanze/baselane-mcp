@@ -1,6 +1,6 @@
 import unittest
 
-from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, invoice_summary, invoices
+from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices
 from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
@@ -27,6 +27,23 @@ class BaselaneViewsTests(unittest.TestCase):
         for response in ({'errors': [{'message': 'failed'}]}, {'data': {'leases': {}}}, {'data': None}):
             with self.subTest(response=response), self.assertRaises(RetagError):
                 leases(lambda _: response, ['SCHEDULED'], 1, 10)
+
+    def test_all_leases_reads_pages_and_rejects_inconsistencies(self):
+        def responder(pages):
+            def request(payload):
+                page = payload['variables']['input']['page']
+                return {'data': {'leases': pages[page - 1]}}
+            return request
+        pages = [{'totalCount': 3, 'leases': [{'id': 'a'}, {'id': 'b'}]},
+                 {'totalCount': 3, 'leases': [{'id': 'c'}]}]
+        result = all_leases(responder(pages), ['SCHEDULED'], 2)
+        self.assertEqual((len(result['leases']), result['total_count'], result['pages_read']), (3, 3, 2))
+        self.assertEqual(all_leases(responder([{'totalCount': 0, 'leases': []}]), ['SCHEDULED'])['leases'], [])
+        for second in ({'totalCount': 4, 'leases': [{'id': 'c'}]},
+                       {'totalCount': 3, 'leases': []}, {'totalCount': 3, 'leases': [{'id': 'a'}]},
+                       {'totalCount': 3, 'leases': [{}]}):
+            with self.subTest(second=second), self.assertRaises(RetagError):
+                all_leases(responder([pages[0], second]), ['SCHEDULED'], 2)
 
     def test_invalid_filters_and_paging_do_not_issue_request(self):
         def request(_):
