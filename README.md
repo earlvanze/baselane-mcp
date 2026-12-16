@@ -38,6 +38,17 @@ The preview reads the ledger `Notes`, `Amount`, and `Property` columns and an op
 
 The output is JSON printed to standard output and can contain private financial information. Store it securely. The planner uses `marker|kind|property|month|amount` in ledger notes to identify existing entries, and stops on conflicting amounts or overlapping active templates. An incomplete or stale export can still lead to an incomplete preview: reconcile against current records before any separate posting. It does not create ledger entries or transfer funds.
 
+## Funds and transaction review tools
+
+These MCP tools accept caller-supplied data and perform no network requests:
+
+- `estimate_bank_balance` rolls an end-of-day account snapshot forward or backward using uniquely identified posted movements. The caller must explicitly assert that the movement list is complete; the tool cannot verify that assertion or determine account ownership.
+- `find_transfer_candidates` suggests opposite-account, equal-and-opposite entries within a chosen date window. A candidate is not proof of a transfer, and one entry may have multiple candidates. Verify account ownership, references and source evidence before any action.
+- `preview_property_retag` creates a property-only proposal tied to the current transaction ID, date, amount, account, existing property and stated evidence. Its SHA-256 digest identifies the proposal; it is not authorization or proof that the supplied data is current. No apply operation is included.
+- `build_transactions_query` constructs a fixed, paginated, read-only GraphQL request for integration with an operator-controlled connector. It does not execute the request or handle credentials. Schema compatibility can change, and consumers must check pagination and GraphQL errors.
+
+The repository intentionally does not include automated transfers or a generic authenticated browser/GraphQL bridge. Implementing those requires verified account isolation, transaction-specific approval, fresh preconditions, uncertain-write handling and independent readback.
+
 ## Safety and privacy
 
 The former script wrappers were removed because their arguments did not reliably match the underlying scripts and some could modify live financial data. A future connector must authenticate through an operator-controlled session, isolate operators, protect credentials and financial records, and provide tested preview, explicit authorization, and readback for any financial mutation. The pagination helper rejects changes in reported totals, missing or duplicate IDs, and incomplete pages; it cannot detect every concurrent change to a live ledger.
