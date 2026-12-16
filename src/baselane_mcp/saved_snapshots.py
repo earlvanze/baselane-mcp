@@ -65,6 +65,19 @@ def load_snapshots(state, *names):
         return [_read_ledger(directory, name)['transactions'] for name in names]
 
 
+def inspect_snapshot(state, name):
+    """Summarize snapshot contents without returning financial transaction data."""
+    ledger = load_snapshot_ledger(state, name)
+    parents = ledger.get('split_parents')
+    if 'split_parents' in ledger and (not isinstance(parents, list) or
+                                      any(not isinstance(parent, dict) for parent in parents)):
+        raise ValueError('split_parents must be an array of objects')
+    return {'name': name, 'transaction_count': len(ledger['transactions']),
+            'split_parents_captured': 'split_parents' in ledger,
+            'split_parent_count': len(parents) if parents is not None else None,
+            'source': 'saved local snapshot; freshness and completeness are not independently verified'}
+
+
 def search_saved_snapshot(state, name, **filters):
     rows, = load_snapshots(state, name)
     result = search_transaction_snapshot(rows, **filters)
