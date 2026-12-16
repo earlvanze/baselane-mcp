@@ -64,6 +64,23 @@ class GraphqlMutationTests(unittest.TestCase):
             self.submit(lambda _: {'data': {'change': None}, 'errors': [{'message': 'failed'}]})
         self.assertEqual(receipts(self.state)['receipts'][0]['status'], 'applying')
 
+    def test_partial_multi_field_mutation_can_be_recorded_without_replaying(self):
+        preview = prepare('mutation { first: change(id: "1") { id } second: change(id: "2") { id } }')
+        calls = []
+        def partial(payload):
+            calls.append(payload)
+            return {'data': {'first': {'id': '1'}, 'second': None}, 'errors': [{'message': 'failed'}]}
+        with self.assertRaisesRegex(RuntimeError, 'outcome is uncertain'):
+            submit(partial, self.state, preview['proposal'], preview['sha256'], True)
+        result = resolve_receipt(self.state, preview['sha256'], 'verified_partially_applied',
+                                 'First field applied; second did not', True)
+        self.assertEqual(result['receipt']['resolution']['outcome'], 'verified_partially_applied')
+        self.assertEqual(receipts(self.state)['receipts'][0]['resolution']['outcome'], 'verified_partially_applied')
+        self.assertEqual(len(calls), 1)
+        with self.assertRaisesRegex(ValueError, 'receipt already exists'):
+            submit(partial, self.state, preview['proposal'], preview['sha256'], True)
+        self.assertEqual(len(calls), 1)
+
     def test_separately_approved_repeat_uses_new_intent_not_sent_to_baselane(self):
         calls = []
         request = lambda payload: (calls.append(payload), {'data': {'change': True}})[1]

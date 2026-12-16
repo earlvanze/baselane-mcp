@@ -25,7 +25,7 @@ Use `baselane-workflows review-transfers` to page through possible transfer pair
 
 Use `compare_transaction_snapshots` or `baselane-workflows compare-transactions` to review added, removed, and changed rows between supplied snapshots. A missing row does not establish that it was deleted; snapshots may be incomplete or stale.
 
-For an uncertain general GraphQL mutation, independently investigate before using `resolve_graphql_mutation_receipt` to record the user's verified conclusion and evidence. A resolution is a user assertion; any separate action still needs a new intent, preview, and approval.
+One general GraphQL mutation operation can contain multiple fields and partially succeed. For an uncertain operation, independently investigate every field before using `resolve_graphql_mutation_receipt` to record the user's verified conclusion and evidence, including a partial outcome if appropriate. Do not repeat fields already applied. A resolution is a user assertion; any separate action still needs a new intent, preview, and approval.
 
 For uncertain retags, metadata changes, splits, or manual deletions, independently investigate before using `resolve_transaction_mutation_receipt`. The resolution is a user assertion; any later action still needs a fresh preview and approval. Use `list_transaction_mutation_resolutions` to inspect retained evidence.
 
