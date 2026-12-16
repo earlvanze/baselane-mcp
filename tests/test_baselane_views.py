@@ -1,6 +1,6 @@
 import unittest
 
-from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, invoice_summary
+from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, invoice_summary, invoices
 from baselane_mcp.retag import RetagError
 
 
@@ -33,3 +33,15 @@ class BaselaneViewsTests(unittest.TestCase):
         for states, page, size in (([], 1, 10), (['SCHEDULED'], 0, 10), (['SCHEDULED'], 1, True)):
             with self.subTest(states=states, page=page, size=size), self.assertRaises(ValueError):
                 leases(request, states, page, size)
+
+    def test_invoices_filter_and_response_validation(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'invoiceList': {'invoices': [], 'count': 0, 'amount': 0}}}
+        self.assertEqual(invoices(request, lease_id='lease-1')['count'], 0)
+        self.assertEqual(calls[0]['variables']['input'], {'dateType': 'DUE_DATE', 'leaseId': 'lease-1'})
+        with self.assertRaises(ValueError):
+            invoices(request, invoice_id=' ')
+        with self.assertRaises(RetagError):
+            invoices(lambda _: {'data': {'invoiceList': {'invoices': []}}})
