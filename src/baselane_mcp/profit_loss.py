@@ -96,6 +96,10 @@ def report_snapshot(snapshot, read_parents, classifications, start_date, end_dat
     result = profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
     result['source_rows'] = len(snapshot)
     result['reconciled_parent_count'] = len(rows) - original_rows
+    result['reconciled_parents_without_child_pending_status'] = sum(
+        any(not child['isDeleted'] and 'pending' not in child for child in parent['splitTransactions'])
+        for parent in rows[original_rows:]
+    )
     outside_period = len(snapshot) - len(in_period)
     if outside_period:
         result['skipped_counts']['outside_period'] = outside_period

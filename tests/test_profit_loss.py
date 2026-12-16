@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.profit_loss import profit_loss, reconcile_live_split_parents
+from baselane_mcp.profit_loss import profit_loss, reconcile_live_split_parents, report_saved_snapshot
 from baselane_mcp.connector import Connector
 from baselane_mcp.retag import RetagError
 from baselane_mcp.server import prepare_live_profit_loss
@@ -101,6 +101,17 @@ class ProfitLossTests(unittest.TestCase):
             result = json.loads(output.getvalue())
             self.assertEqual(result['expenses_signed'], '-100.00')
             self.assertEqual(result['reconciled_parent_count'], 1)
+
+    def test_report_indicates_legacy_parents_without_pending_status(self):
+        children = [row('a', '-60', 'repair', parentId='p'), row('b', '-40', 'repair', parentId='p')]
+        parent = row('p', '-100', None, isSplit=True, splitTransactions=copy.deepcopy(children))
+        ledger = {'transactions': children, 'split_parents': [parent]}
+        args = (ledger, {'repair': 'expense'}, '2026-01-01', '2026-01-31', 'USD')
+        self.assertEqual(report_saved_snapshot(*args)['reconciled_parents_without_child_pending_status'], 0)
+        del parent['splitTransactions'][0]['pending']
+        result = report_saved_snapshot(*args)
+        self.assertEqual(result['expenses_signed'], '-100.00')
+        self.assertEqual(result['reconciled_parents_without_child_pending_status'], 1)
 
     def test_income_expense_exclusion_and_unclassified(self):
         rows = [row('1', '100.00', 'rent'), row('2', '-20.25', 'repair'), row('3', '500', 'transfer'),
