@@ -30,6 +30,7 @@ from baselane_mcp.baselane_views import current_workspace as _current_workspace,
 from baselane_mcp.tax_pdf import tax_form_pdf as _tax_form_pdf, save_tax_form_pdf as _save_tax_form_pdf
 from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
+from baselane_mcp.baselane_views import invoices_by_payment_date as _invoices_by_payment_date
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
@@ -382,6 +383,13 @@ def list_live_rent_invoices_by_due_date(start_date: str, end_date: str,
                                         lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
     """Read an inclusive due-date range, splitting oversized responses into smaller windows."""
     return _invoices_by_due_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
+
+
+@mcp.tool()
+def list_live_rent_invoices_by_payment_date(start_date: str, end_date: str,
+                                            lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
+    """Read an inclusive payment-date range, splitting oversized responses into smaller windows."""
+    return _invoices_by_payment_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
 
 
 @mcp.tool()

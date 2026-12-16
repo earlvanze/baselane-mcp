@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
+from baselane_mcp.baselane_views import invoices_by_payment_date
 from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
@@ -168,6 +169,36 @@ class BaselaneViewsTests(unittest.TestCase):
         with self.assertRaises(ResponseTooLarge):
             invoices_by_due_date(lambda _: (_ for _ in ()).throw(ResponseTooLarge('too large')),
                                  '2026-01-01', '2026-01-01')
+
+    def test_payment_date_windows_split_and_validate_records(self):
+        calls = []
+        def request(payload):
+            data = payload['variables']['input']
+            calls.append(data)
+            if data['fromDate'] != data['toDate']:
+                raise ResponseTooLarge('too large')
+            row = {'id': data['fromDate'], 'invoiceCharge': {'paymentDate': data['fromDate']}}
+            return {'data': {'invoiceList': {'invoices': [row], 'count': 1}}}
+        result = invoices_by_payment_date(request, '2026-01-01', '2026-01-02')
+        self.assertEqual(result['windows_read'], 2)
+        self.assertEqual([row['id'] for row in result['invoices']], ['2026-01-01', '2026-01-02'])
+        self.assertTrue(all(call['dateType'] == 'PAYMENT_DATE' for call in calls))
+        for charge in (None, {}, {'paymentDate': '2026-01-02'}, []):
+            with self.subTest(charge=charge), self.assertRaises(RetagError):
+                invoices_by_payment_date(lambda _: {'data': {'invoiceList': {
+                    'invoices': [{'id': 'a', 'invoiceCharge': charge}], 'count': 1}}},
+                    '2026-01-01', '2026-01-01')
+        duplicated = {'id': 'a', 'invoiceCharge': {'paymentDate': '2026-01-01'}}
+        with self.assertRaises(RetagError):
+            invoices_by_payment_date(lambda _: {'data': {'invoiceList': {
+                'invoices': [duplicated, duplicated], 'count': 2}}}, '2026-01-01', '2026-01-01')
+
+    def test_payment_date_tool_routes_filters(self):
+        from baselane_mcp.server import list_live_rent_invoices_by_payment_date
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, \
+             patch('baselane_mcp.server._invoices_by_payment_date', return_value={'count': 0}) as collect:
+            self.assertEqual(list_live_rent_invoices_by_payment_date('2026-01-01', '2026-01-02', 'lease', 'PAID'), {'count': 0})
+            collect.assert_called_once_with(connector.return_value._request, '2026-01-01', '2026-01-02', 'lease', 'PAID')
 
     def test_invoice_date_windows_reject_inconsistent_results(self):
         for rows, count in (([{'id': 'a', 'dueDate': '2026-01-01'}], 2),
