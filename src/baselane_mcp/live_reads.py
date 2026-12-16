@@ -1,10 +1,29 @@
 """Paginated live transaction reads and cautious transfer reconciliation."""
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from baselane_mcp.operations import transactions_query
 from baselane_mcp.service import collect_transactions, InconsistentSnapshot
 from baselane_mcp.transfers import get_transfer_state, list_active_transfer_accounts
+
+
+def _transaction_date(value):
+    """Use the calendar date supplied by the ledger, without timezone conversion."""
+    if not isinstance(value, str):
+        raise ValueError('invalid transaction date')
+    try:
+        if len(value) == 10:
+            parsed = date.fromisoformat(value)
+            if parsed.isoformat() != value:
+                raise ValueError()
+            return parsed
+        if len(value) > 10 and value[10] in ('T', ' '):
+            if date.fromisoformat(value[:10]).isoformat() != value[:10]:
+                raise ValueError()
+            return datetime.fromisoformat(value.replace('Z', '+00:00')).date()
+    except ValueError as exc:
+        raise ValueError('invalid transaction date') from exc
+    raise ValueError('invalid transaction date')
 
 
 def read_transactions(graphql, max_rows=None):
@@ -47,7 +66,7 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
     rows = read_transactions(graphql)
     matches = []
     for row in rows:
-        day = parse(row.get('date')) if start or end else None
+        day = _transaction_date(row.get('date')) if start or end else None
         if (start and day < start) or (end and day > end):
             continue
         if any(value is not None and str(row.get(field)) != str(value)
@@ -86,7 +105,7 @@ def reconcile_transfer(graphql, state_path, confirmation_token, max_lag_days=7):
         if row.get('pending') is not False or row.get('isDeleted') is not False:
             continue
         try:
-            row_day = date.fromisoformat(row['date'])
+            row_day = _transaction_date(row['date'])
             row_amount = Decimal(str(row['amount']))
         except (KeyError, TypeError, ValueError, InvalidOperation):
             continue
