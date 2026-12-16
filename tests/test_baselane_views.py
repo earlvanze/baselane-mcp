@@ -1,6 +1,7 @@
 import unittest
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, invoice_summary, invoices
+from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
 from baselane_mcp.retag import RetagError
 
 
@@ -45,3 +46,13 @@ class BaselaneViewsTests(unittest.TestCase):
             invoices(request, invoice_id=' ')
         with self.assertRaises(RetagError):
             invoices(lambda _: {'data': {'invoiceList': {'invoices': []}}})
+
+    def test_tax_mapping_reads_and_rejects_missing_accounts(self):
+        def request(payload):
+            if payload['operationName'] == 'GetTaxEntities':
+                return {'data': {'getTaxEntities': []}}
+            return {'data': {'getUnmappedExternalAccounts': {'accounts': [], 'taxYear': 2026}}}
+        self.assertEqual(tax_entities(request)['tax_entities'], [])
+        self.assertEqual(unmapped_tax_accounts(request)['unmapped_accounts']['accounts'], [])
+        with self.assertRaises(RetagError):
+            unmapped_tax_accounts(lambda _: {'data': {'getUnmappedExternalAccounts': {}}})
