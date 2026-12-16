@@ -24,9 +24,13 @@ def list_properties(request: Callable[[dict[str, Any]], dict[str, Any]]) -> dict
     result = []
     seen = set()
     for row in _data(request, 'PropertyList', _PROPERTY_QUERY, 'property'):
+        address = row.get('address') if isinstance(row, dict) else None
+        valid_address = (address is None or isinstance(address, str) or
+                         (isinstance(address, dict) and all(isinstance(key, str) and
+                          (value is None or isinstance(value, str)) for key, value in address.items())))
         if (not isinstance(row, dict) or type(row.get('id')) not in (str, int) or not str(row['id']).strip()
                 or not isinstance(row.get('name'), (str, type(None)))
-                or not isinstance(row.get('address'), (str, type(None)))
+                or not valid_address
                 or 'name' not in row or 'address' not in row):
             raise RetagError('incomplete property metadata')
         identifier = str(row['id'])
