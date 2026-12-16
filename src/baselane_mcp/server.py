@@ -92,25 +92,25 @@ def apply_manual_transaction_deletion(proposal: dict[str, Any], sha256: str, con
 @mcp.tool()
 def list_manual_transaction_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List locally recorded manual-entry receipts and recover stored proposals."""
-    return _list_manual_receipts(Connector.from_environment(), limit, offset)
+    return _list_manual_receipts(_offline_connector(), limit, offset)
 
 
 @mcp.tool()
 def get_manual_transaction_receipt(proposal: dict[str, Any], sha256: str) -> dict[str, Any]:
     """Inspect the exact manual entry attempt or its archived resolution."""
-    return _manual_receipt(Connector.from_environment(), proposal, sha256)
+    return _manual_receipt(_offline_connector(), proposal, sha256)
 
 
 @mcp.tool()
 def resolve_manual_transaction_receipt(entry_key: str, sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
     """Record an independent investigation of an uncertain manual entry."""
-    return _resolve_manual_receipt(Connector.from_environment(), entry_key, sha256, outcome, evidence, confirm)
+    return _resolve_manual_receipt(_offline_connector(), entry_key, sha256, outcome, evidence, confirm)
 
 
 @mcp.tool()
 def list_manual_transaction_resolutions(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List archived manual-entry investigations and proposals."""
-    return _list_manual_resolutions(Connector.from_environment(), limit, offset)
+    return _list_manual_resolutions(_offline_connector(), limit, offset)
 
 
 @mcp.tool()
@@ -213,11 +213,15 @@ def save_live_transaction_snapshot(name: str, include_split_parents: bool = Fals
                           connector.read_split_parents if include_split_parents else None)
 
 
-def _snapshot_state() -> Path:
+def _local_state() -> Path:
     state = os.environ.get('BASELANE_STATE_DIR')
     if not state or not Path(state).is_absolute():
         raise ValueError('set BASELANE_STATE_DIR to a private absolute path')
     return Path(state)
+
+
+def _offline_connector() -> Connector:
+    return Connector(None, _local_state())
 
 
 @mcp.tool()
@@ -226,7 +230,7 @@ def prepare_saved_profit_loss(name: str, classifications: dict[str, str], start_
                               include_pending: bool = False) -> dict[str, Any]:
     """Report a named local snapshot, checking split allocations without a live request."""
     _profit_loss([], classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
-    ledger = _load_snapshot_ledger(_snapshot_state(), name)
+    ledger = _load_snapshot_ledger(_local_state(), name)
     result = report_saved_snapshot(ledger, classifications, start_date, end_date, currency,
                                    property_id, include_manual, include_pending)
     result['snapshot_name'] = name
@@ -237,25 +241,25 @@ def prepare_saved_profit_loss(name: str, classifications: dict[str, str], start_
 @mcp.tool()
 def list_saved_transaction_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """List names of locally saved transaction snapshots."""
-    return _list_snapshots(_snapshot_state(), limit, offset)
+    return _list_snapshots(_local_state(), limit, offset)
 
 
 @mcp.tool()
 def inspect_saved_transaction_snapshot(name: str) -> dict[str, Any]:
     """Summarize a named snapshot and whether split parents were captured, without a live request."""
-    return _inspect_snapshot(_snapshot_state(), name)
+    return _inspect_snapshot(_local_state(), name)
 
 
 @mcp.tool()
 def delete_saved_transaction_snapshot(name: str, confirm: bool = False) -> dict[str, Any]:
     """Permanently delete a named local snapshot after explicit user approval."""
-    return _delete_snapshot(_snapshot_state(), name, confirm)
+    return _delete_snapshot(_local_state(), name, confirm)
 
 
 @mcp.tool()
 def search_saved_transaction_snapshot(name: str, start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None) -> dict[str, Any]:
     """Search one saved snapshot without connecting or returning the entire ledger."""
-    return _search_saved_snapshot(_snapshot_state(), name, start_date=start_date,
+    return _search_saved_snapshot(_local_state(), name, start_date=start_date,
         end_date=end_date, account_id=account_id, property_id=property_id, category_id=category_id,
         pending=pending, limit=limit, offset=offset, missing_property=missing_property,
         missing_category=missing_category, merchant=merchant, min_amount=min_amount, max_amount=max_amount,
@@ -263,7 +267,7 @@ def search_saved_transaction_snapshot(name: str, start_date: str | None = None, 
 
 
 def _saved_review(name, review, *args):
-    rows, = _load_snapshots(_snapshot_state(), name)
+    rows, = _load_snapshots(_local_state(), name)
     result = review(rows, *args)
     result['snapshot_name'] = name
     result['source'] = 'saved local snapshot; freshness and completeness are not independently verified'
@@ -304,7 +308,7 @@ def compare_saved_transaction_snapshots(before_name: str, after_name: str, limit
                                         offset: int = 0) -> dict[str, Any]:
     """Compare two locally saved snapshots; removal does not prove deletion."""
     from baselane_mcp.snapshot_diff import compare_snapshots
-    before, after = _load_snapshots(_snapshot_state(), before_name, after_name)
+    before, after = _load_snapshots(_local_state(), before_name, after_name)
     result = compare_snapshots(before, after, limit, offset)
     result.update({'before_name': before_name, 'after_name': after_name,
                    'source': 'saved local snapshots; freshness and completeness are not independently verified'})
@@ -341,19 +345,19 @@ def apply_live_graphql_mutation(proposal: dict[str, Any], sha256: str, confirm: 
 @mcp.tool()
 def list_graphql_mutation_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List private local mutation receipts to investigate uncertain outcomes."""
-    return _graphql_mutation_receipts(Connector.from_environment().state_dir, limit, offset)
+    return _graphql_mutation_receipts(_local_state(), limit, offset)
 
 
 @mcp.tool()
 def get_graphql_mutation_receipt(sha256: str) -> dict[str, Any]:
     """Find a private mutation receipt by the proposal digest."""
-    return _get_graphql_mutation_receipt(Connector.from_environment().state_dir, sha256)
+    return _get_graphql_mutation_receipt(_local_state(), sha256)
 
 
 @mcp.tool()
 def resolve_graphql_mutation_receipt(sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
     """Record independent investigation of an uncertain mutation; does not contact Baselane."""
-    return _resolve_graphql_mutation_receipt(Connector.from_environment().state_dir, sha256, outcome, evidence, confirm)
+    return _resolve_graphql_mutation_receipt(_local_state(), sha256, outcome, evidence, confirm)
 
 
 @mcp.tool()
@@ -497,26 +501,26 @@ def apply_live_retag_batch(proposal: dict[str, Any], sha256: str, confirm: bool 
 @mcp.tool()
 def get_retag_receipts(transaction_ids: list[str]) -> dict[str, Any]:
     """Read local retag or split receipts for up to 50 transaction IDs; no live query."""
-    return Connector.from_environment().retag_receipts(transaction_ids)
+    return _offline_connector().retag_receipts(transaction_ids)
 
 
 @mcp.tool()
 def list_retag_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List local retag and split receipts, including retained proposals; no live query."""
-    return Connector.from_environment().list_retag_receipts(limit, offset)
+    return _offline_connector().list_retag_receipts(limit, offset)
 
 
 @mcp.tool()
 def resolve_transaction_mutation_receipt(transaction_id: str, sha256: str, outcome: str,
                                          evidence: str, confirm: bool = False) -> dict[str, Any]:
     """Record an independently investigated transaction mutation outcome locally."""
-    return Connector.from_environment().resolve_transaction_receipt(transaction_id, sha256, outcome, evidence, confirm)
+    return _offline_connector().resolve_transaction_receipt(transaction_id, sha256, outcome, evidence, confirm)
 
 
 @mcp.tool()
 def list_transaction_mutation_resolutions(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """Read retained transaction mutation resolution evidence."""
-    return Connector.from_environment().list_transaction_resolutions(limit, offset)
+    return _offline_connector().list_transaction_resolutions(limit, offset)
 
 
 @mcp.tool()
@@ -572,7 +576,7 @@ def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: 
 @mcp.tool()
 def list_cash_transfer_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List local transfer receipts to recover confirmation tokens; does not query Baselane."""
-    connector = Connector.from_environment()
+    connector = _offline_connector()
     _state_directory(connector.state_dir)
     return list_transfer_states(state_path=connector.state_dir / 'transfers.json', limit=limit, offset=offset)
 
@@ -580,7 +584,7 @@ def list_cash_transfer_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
 @mcp.tool()
 def record_cash_transfer_reconciliation(confirmation_token: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
     """Record an independently investigated uncertain transfer outcome locally."""
-    connector = Connector.from_environment()
+    connector = _offline_connector()
     _state_directory(connector.state_dir)
     return record_transfer_reconciliation(confirmation_token=confirmation_token, outcome=outcome, evidence=evidence,
                                           confirm=confirm, state_path=connector.state_dir / 'transfers.json')
@@ -589,7 +593,7 @@ def record_cash_transfer_reconciliation(confirmation_token: str, outcome: str, e
 @mcp.tool()
 def get_cash_transfer_status(confirmation_token: str) -> dict[str, Any]:
     """Read the local submission receipt; this does not query Baselane."""
-    connector = Connector.from_environment()
+    connector = _offline_connector()
     _state_directory(connector.state_dir)
     return get_transfer_state(confirmation_token=confirmation_token, state_path=connector.state_dir / 'transfers.json')
 

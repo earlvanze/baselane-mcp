@@ -93,8 +93,7 @@ class GraphqlMutationTests(unittest.TestCase):
             self.submit(lambda _: (_ for _ in ()).throw(TimeoutError()))
         expected = {'sha256': digest, 'receipt': {'proposal': self.preview['proposal'], 'status': 'applying'}}
         self.assertEqual(get_receipt(self.state, digest), expected)
-        with patch('baselane_mcp.server.Connector.from_environment') as factory:
-            factory.return_value.state_dir = self.state
+        with patch('baselane_mcp.server._local_state', return_value=self.state):
             self.assertEqual(get_graphql_mutation_receipt(digest), expected)
         for invalid in ('invalid', 'ü' * 64, 'A' * 64, None):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
