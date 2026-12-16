@@ -54,6 +54,14 @@ class TagReviewTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises((ValueError, InconsistentSnapshot)):
                 review_tags([invalid], '2026-01-01', '2026-01-31')
 
+    def test_pagination_is_independent_of_source_order(self):
+        rows = [row('c'), row('a', 'property'), row('b', category_id='tag')]
+        for offset in range(3):
+            expected = review_tags(rows, '2026-01-01', '2026-01-31', limit=1, offset=offset)
+            actual = review_tags(list(reversed(rows)), '2026-01-01', '2026-01-31', limit=1, offset=offset)
+            self.assertEqual(expected, actual)
+            self.assertEqual(actual['candidates'][0]['transaction']['id'], 'abc'[offset])
+
     def test_offline_mcp_tool_uses_supplied_rows_without_connecting(self):
         rows = [row('a', None, 'tag'), row('b', 'property', None)]
         with patch('baselane_mcp.server.Connector.from_environment', side_effect=AssertionError('network')):
