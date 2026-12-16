@@ -1,6 +1,43 @@
-"""Read-only aging review of current invoice records."""
+"""Read-only reviews of current rent collection records."""
 from baselane_mcp.operations import _date
 from baselane_mcp.service import transaction_date
+
+
+def review_lease_expirations(leases, start_date, end_date, limit=100, offset=0):
+    start, end = _date(start_date), _date(end_date)
+    if start > end:
+        raise ValueError('start_date must not be after end_date')
+    if not isinstance(leases, list):
+        raise ValueError('leases must be a list')
+    if type(limit) is not int or not 1 <= limit <= 500 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
+    matches, seen = [], set()
+    undated = 0
+    for lease in leases:
+        if not isinstance(lease, dict):
+            raise ValueError('lease records must be objects')
+        ident = lease.get('id')
+        if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
+            raise ValueError('lease IDs must be present and distinct')
+        seen.add(str(ident))
+        if 'endDate' not in lease:
+            raise ValueError('lease records must include endDate')
+        if lease['endDate'] is None:
+            undated += 1
+            continue
+        try:
+            expiration = transaction_date(lease['endDate'])
+        except ValueError as exc:
+            raise ValueError('lease endDate must be a valid date, timestamp, or null') from exc
+        if start <= expiration <= end:
+            matches.append((expiration, str(ident), lease))
+    matches.sort(key=lambda item: (item[0], item[1]))
+    return {'start_date': start_date, 'end_date': end_date, 'source_rows': len(leases),
+            'without_end_date': undated, 'matched': len(matches), 'offset': offset,
+            'truncated': offset + limit < len(matches),
+            'leases': [lease for _, _, lease in matches[offset:offset + limit]],
+            'note': ('End dates and lease states reflect current source records, not a historical snapshot. '
+                     'Missing end dates are counted separately; verify renewal terms and source completeness.')}
 
 
 def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, property_id=None):

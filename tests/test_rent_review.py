@@ -2,10 +2,46 @@ import unittest
 from unittest.mock import patch
 
 from baselane_mcp.rent_review import review_invoice_aging
+from baselane_mcp.rent_review import review_lease_expirations
+from baselane_mcp.server import review_live_lease_expirations
 from baselane_mcp.server import review_live_rent_invoice_aging
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_expiring_leases_inclusive_sorted_paginated_and_undated(self):
+        rows = [{'id': 'b', 'endDate': '2026-03-31T23:59:59-05:00'},
+                {'id': 'a', 'endDate': '2026-03-01'}, {'id': 'c', 'endDate': None},
+                {'id': 'd', 'endDate': '2026-04-01'}]
+        result = review_lease_expirations(rows, '2026-03-01', '2026-03-31', 1, 0)
+        self.assertEqual((result['matched'], result['without_end_date'], result['truncated']), (2, 1, True))
+        self.assertEqual(result['leases'][0]['id'], 'a')
+        self.assertEqual(review_lease_expirations(rows, '2026-03-01', '2026-03-31', 1, 1)['leases'][0]['id'], 'b')
+
+    def test_expiring_leases_rejects_bad_inputs_and_incomplete_data(self):
+        for rows in ([{'id': 'a'}], [{'id': 'a', 'endDate': ''}],
+                     [{'id': 'a', 'endDate': None}, {'id': 'a', 'endDate': None}],
+                     [{'id': True, 'endDate': None}]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                review_lease_expirations(rows, '2026-03-01', '2026-03-31')
+        for start, end, limit, offset in [('2026-04-01', '2026-03-31', 1, 0),
+                                           ('bad', '2026-03-31', 1, 0),
+                                           ('2026-03-01', '2026-03-31', True, 0),
+                                           ('2026-03-01', '2026-03-31', 1, -1)]:
+            with self.subTest(start=start, limit=limit, offset=offset), self.assertRaises(ValueError):
+                review_lease_expirations([], start, end, limit, offset)
+
+    def test_live_expirations_use_complete_lease_collector(self):
+        source = {'leases': [{'id': 'a', 'endDate': '2026-03-10'}], 'pages_read': 2,
+                  'page_size': 50, 'note': 'Pagination is not a point-in-time guarantee.'}
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, patch('baselane_mcp.server._all_leases', return_value=source) as collect:
+            result = review_live_lease_expirations(['ACTIVE'], '2026-03-01', '2026-03-31', page_size=50)
+            collect.assert_called_once_with(connector.return_value._request, ['ACTIVE'], 50)
+            self.assertEqual((result['matched'], result['pages_read'], result['requested_states']), (1, 2, ['ACTIVE']))
+            connector.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_lease_expirations(['ACTIVE'], 'bad', '2026-03-31')
+            connector.assert_not_called()
+
     def test_age_buckets_paging_and_current_state(self):
         rows = [dict(id=str(n), state='OPEN', dueDate=day) for n, day in enumerate(
             ['2026-03-31', '2026-03-01', '2026-02-28', '2026-01-30', '2026-01-29', '2025-12-31', '2025-12-30'])]
