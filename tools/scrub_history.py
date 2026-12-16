@@ -19,8 +19,20 @@ def main(argv=None):
         commit = subprocess.check_output(['git', '-C', args.root, 'rev-parse', '--verify',
                                           '--end-of-options', args.ref + '^{commit}'], stderr=subprocess.DEVNULL).strip()
         objects = subprocess.check_output(['git', '-C', args.root, 'rev-list', '--objects', commit.decode()])
+        # rev-list reports only one path per object, so it misses other names
+        # when identical content is renamed or shared. Inspect changed paths
+        # across every commit, including each side of merge commits, separately.
+        paths = subprocess.check_output(['git', '-C', args.root, 'log', '-m', '--root',
+                                         '--full-history', '--no-renames', '--format=',
+                                         '--name-only', '-z', commit.decode()])
         counts = Counter()
         locations = []
+        path_locations = []
+        for raw_path in sorted(set(paths.split(b'\0')) - {b''}):
+            path = raw_path.decode('utf-8', errors='replace')
+            for _, _, rule, _ in scan_text('', path, denylist, honor_allow=False):
+                counts[rule] += 1
+                path_locations.append(rule)
         scanned = skipped = 0
         with subprocess.Popen(['git', '-C', args.root, 'cat-file', '--batch'], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as process:
@@ -50,7 +62,7 @@ def main(argv=None):
                     continue
                 name = raw_name.decode('utf-8', errors='replace')
                 scanned += 1
-                for _, line, rule, _ in scan_text(name, text, denylist, generic=name not in EXEMPT_PATHS):
+                for _, line, rule, _ in scan_text('', text, denylist, generic=name not in EXEMPT_PATHS):
                     counts[rule] += 1
                     locations.append((oid.decode(), line, rule))
             process.stdin.close()
@@ -60,6 +72,8 @@ def main(argv=None):
               f'{skipped} non-text blob(s) skipped; denylist terms: {len(denylist)}')
         for rule, count in sorted(counts.items()):
             print(f'{rule}: {count}')
+        for rule in path_locations:
+            print(f'historical path: {rule} (redacted)')
         for oid, line, rule in locations:
             print(f'blob {oid} line {line}: {rule}')
         return 1 if counts else 0
