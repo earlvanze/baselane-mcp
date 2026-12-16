@@ -152,37 +152,49 @@ def prepare_tax_receipts_package(transaction_ids: list[str], start_date: str, en
     return result
 
 
-def leases(request: Callable, states: list[str], page: int, page_size: int) -> dict[str, Any]:
+def leases(request: Callable, states: list[str], page: int, page_size: int,
+           tenant_profile_id: str | None = None) -> dict[str, Any]:
     if not isinstance(states, list) or not states or any(not isinstance(s, str) or not s.strip() for s in states):
         raise ValueError('states must be a nonempty list of lease states')
     if type(page) is not int or page < 1 or type(page_size) is not int or not 1 <= page_size <= 100:
         raise ValueError('page must be positive and page_size must be between 1 and 100')
-    result = _read(request, 'Leases', LEASES, {'input': {'state': states, 'page': page, 'pageLimit': page_size}}, 'leases', dict)
+    if tenant_profile_id is not None and (not isinstance(tenant_profile_id, str) or not tenant_profile_id.strip()
+                                          or tenant_profile_id != tenant_profile_id.strip()):
+        raise ValueError('tenant_profile_id must be a nonempty ID without surrounding whitespace')
+    filters = {'state': states, 'page': page, 'pageLimit': page_size}
+    if tenant_profile_id is not None:
+        filters['tenantProfileId'] = tenant_profile_id
+    result = _read(request, 'Leases', LEASES, {'input': filters}, 'leases', dict)
     if type(result.get('totalCount')) is not int or not isinstance(result.get('leases'), list):
         raise RetagError('lease response is incomplete')
+    if tenant_profile_id is not None and any(
+            not isinstance(row, dict) or type(row.get('tenantProfileId')) not in (str, int)
+            or str(row['tenantProfileId']) != tenant_profile_id for row in result['leases']):
+        raise RetagError('lease response contains a record outside the requested tenant')
     return {'leases': result['leases'], 'total_count': result['totalCount'], 'page': page, 'page_size': page_size,
             'note': 'Results may change between pages.'}
 
 
-def all_leases(request: Callable, states: list[str], page_size: int = 100) -> dict[str, Any]:
+def all_leases(request: Callable, states: list[str], page_size: int = 100,
+               tenant_profile_id: str | None = None) -> dict[str, Any]:
     if type(page_size) is not int or not 1 <= page_size <= 100:
         raise ValueError('page_size must be between 1 and 100')
     while True:
         try:
-            return _collect_leases(request, states, page_size)
+            return _collect_leases(request, states, page_size, tenant_profile_id)
         except ResponseTooLarge:
             if page_size == 1:
                 raise
             page_size = max(1, page_size // 2)
 
 
-def _collect_leases(request: Callable, states: list[str], page_size: int) -> dict[str, Any]:
+def _collect_leases(request: Callable, states: list[str], page_size: int, tenant_profile_id: str | None = None) -> dict[str, Any]:
     rows = []
     seen = set()
     total = None
     page = 1
     while True:
-        result = leases(request, states, page, page_size)
+        result = leases(request, states, page, page_size, tenant_profile_id)
         current_total = result['total_count']
         if current_total < 0 or (total is not None and current_total != total):
             raise RetagError('lease total changed or is invalid during pagination')

@@ -269,15 +269,17 @@ def list_live_active_tenants() -> dict[str, Any]:
 
 
 @mcp.tool()
-def list_live_leases(states: list[str], page: int = 1, page_size: int = 10) -> dict[str, Any]:
-    """List a page of leases for the supplied Baselane lease states."""
-    return _leases(Connector.from_environment()._request, states, page, page_size)
+def list_live_leases(states: list[str], page: int = 1, page_size: int = 10,
+                     tenant_profile_id: str | None = None) -> dict[str, Any]:
+    """List a page of leases by state, optionally restricted to one tenant profile."""
+    return _leases(Connector.from_environment()._request, states, page, page_size, tenant_profile_id)
 
 
 @mcp.tool()
-def list_all_live_leases(states: list[str], page_size: int = 100) -> dict[str, Any]:
-    """Read all lease pages for the supplied states, checking counts and IDs."""
-    return _all_leases(Connector.from_environment()._request, states, page_size)
+def list_all_live_leases(states: list[str], page_size: int = 100,
+                         tenant_profile_id: str | None = None) -> dict[str, Any]:
+    """Read all lease pages by state and optional tenant, checking counts and IDs."""
+    return _all_leases(Connector.from_environment()._request, states, page_size, tenant_profile_id)
 
 
 @mcp.tool()

@@ -52,6 +52,22 @@ class BaselaneViewsTests(unittest.TestCase):
         self.assertEqual(invoice_summary(request)['invoice_summary'], {})
         self.assertEqual(calls[2]['variables']['input'], {'state': ['SCHEDULED'], 'page': 2, 'pageLimit': 20})
 
+    def test_tenant_filter_is_forwarded_across_pages_and_checked(self):
+        calls = []
+        def request(payload):
+            filters = payload['variables']['input']
+            calls.append(filters)
+            return {'data': {'leases': {'totalCount': 2, 'leases': [
+                {'id': str(filters['page']), 'tenantProfileId': 42}]}}}
+        result = all_leases(request, ['SCHEDULED'], 1, '42')
+        self.assertEqual(result['total_count'], 2)
+        self.assertEqual([x['tenantProfileId'] for x in calls], ['42', '42'])
+        with self.assertRaises(RetagError):
+            leases(request, ['SCHEDULED'], 1, 1, 'other')
+        for invalid in ('', ' 42', True):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                leases(lambda _: self.fail('unexpected request'), ['SCHEDULED'], 1, 1, invalid)
+
     def test_errors_and_incomplete_data_fail_closed(self):
         for response in ({'errors': [{'message': 'failed'}]}, {'data': {'leases': {}}}, {'data': None}):
             with self.subTest(response=response), self.assertRaises(RetagError):
