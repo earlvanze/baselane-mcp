@@ -26,6 +26,7 @@ from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
+from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -186,6 +187,18 @@ def get_live_cash_flow_report(filters: dict[str, Any]) -> dict[str, Any]:
 def list_live_tax_forms() -> dict[str, Any]:
     """List available tax form metadata; this does not download the documents."""
     return _tax_forms(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_tax_entities() -> dict[str, Any]:
+    """List tax entities available in Baselane."""
+    return _tax_entities(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_unmapped_tax_accounts() -> dict[str, Any]:
+    """List external accounts Baselane identifies as needing tax-entity mapping."""
+    return _unmapped_tax_accounts(Connector.from_environment()._request)
 
 
 @mcp.tool()

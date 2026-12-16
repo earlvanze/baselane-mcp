@@ -13,6 +13,11 @@ CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
   }
 }'''
 TAX_FORMS = '''query tax { taxForms { id bankId taxYear taxFormType externalFormId entityName } }'''
+TAX_ENTITIES = '''query GetTaxEntities { getTaxEntities { id name description type entityType firstName } }'''
+UNMAPPED_TAX_ACCOUNTS = '''query GetUnmappedExternalAccounts { getUnmappedExternalAccounts {
+  taxYear shouldShowBanner deadline daysLeft
+  accounts { id name institutionName accountMask accountSubType suggestedEntity { id type name } }
+} }'''
 LEASES = '''query Leases($input: LeaseFilter!) {
   leases(input: $input) { totalCount leases {
     id state isOffline startDate endDate rentCollectionStartDate propertyName propertyAddress
@@ -59,6 +64,17 @@ def cash_flow(request: Callable, filters: dict[str, Any]) -> dict[str, Any]:
 
 def tax_forms(request: Callable) -> dict[str, Any]:
     return {'tax_forms': _read(request, 'tax', TAX_FORMS, {}, 'taxForms', list)}
+
+
+def tax_entities(request: Callable) -> dict[str, Any]:
+    return {'tax_entities': _read(request, 'GetTaxEntities', TAX_ENTITIES, {}, 'getTaxEntities', list)}
+
+
+def unmapped_tax_accounts(request: Callable) -> dict[str, Any]:
+    result = _read(request, 'GetUnmappedExternalAccounts', UNMAPPED_TAX_ACCOUNTS, {}, 'getUnmappedExternalAccounts', dict)
+    if not isinstance(result.get('accounts'), list):
+        raise RetagError('tax account mapping response is incomplete')
+    return {'unmapped_accounts': result}
 
 
 def leases(request: Callable, states: list[str], page: int, page_size: int) -> dict[str, Any]:
