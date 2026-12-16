@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from baselane_mcp.retag import preview, apply, preview_category, apply_category, preview_metadata, apply_note, apply_merchant, RetagError, UncertainWrite
+from baselane_mcp.retag import preview_review_status, apply_review_status
 
 
 def row():
@@ -11,6 +12,35 @@ def row():
 
 
 class RetagTests(unittest.TestCase):
+    def test_review_status_exact_change_drift_and_uncertainty(self):
+        for before in (False, True):
+            live = dict(row(), isReviewedByUser=before)
+            read = lambda _: dict(live)
+            p = preview_review_status(read, 'a', not before, 'review evidence')
+            receipts = []
+            def send(payload):
+                self.assertEqual(payload['variables']['input'], [{'id': 'a', 'isReviewedByUser': not before}])
+                live['isReviewedByUser'] = not before
+                return {'data': {'updateTransactions': [{'id': 'a'}]}}
+            result = apply_review_status(read, send, receipts.append, p['proposal'], p['sha256'])
+            self.assertEqual(result['after']['isReviewedByUser'], not before)
+            self.assertEqual([x['status'] for x in receipts], ['applying', 'verified'])
+            with self.assertRaises(RetagError):
+                apply_review_status(read, send, receipts.append, p['proposal'], p['sha256'])
+            for invalid in (None, 1, 'true'):
+                with self.assertRaises(RetagError):
+                    preview_review_status(read, 'a', invalid, 'evidence')
+            live['isReviewedByUser'] = before
+            p = preview_review_status(read, 'a', not before, 'review evidence')
+            def timeout(_):
+                raise TimeoutError()
+            with self.assertRaises(UncertainWrite):
+                apply_review_status(read, timeout, receipts.append, p['proposal'], p['sha256'])
+            self.assertEqual(receipts[-1]['status'], 'applying')
+            live['isReviewedByUser'] = None
+            with self.assertRaises(RetagError):
+                preview_review_status(read, 'a', True, 'evidence')
+
     def test_structured_note_preview_and_verified_readback(self):
         live = dict(row(), note={'text': 'before', 'format': 'plain'})
         read = lambda _: dict(live)

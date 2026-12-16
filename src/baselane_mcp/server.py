@@ -824,6 +824,20 @@ def apply_live_category_retag(proposal: dict[str, Any], sha256: str, confirm: bo
 
 
 @mcp.tool()
+def prepare_live_transaction_review_status(transaction_id: str, reviewed: bool, evidence: str) -> dict[str, Any]:
+    """Prepare a change to the transaction's Baselane review flag for approval."""
+    return Connector.from_environment().preview_review_status(transaction_id, reviewed, evidence)
+
+
+@mcp.tool()
+def apply_live_transaction_review_status(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Apply an approved review flag change and verify the resulting transaction."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact proposal is required')
+    return Connector.from_environment().apply_review_status(proposal, sha256)
+
+
+@mcp.tool()
 def prepare_live_transaction_metadata(transaction_id: str, field: str, new_value: str, evidence: str) -> dict[str, Any]:
     """Prepare a note or merchantName change for explicit approval; an empty note clears it."""
     return Connector.from_environment().preview_metadata(transaction_id, field, new_value, evidence)

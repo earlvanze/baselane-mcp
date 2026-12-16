@@ -53,6 +53,10 @@ def _identity(row: dict[str, Any], extra_field: str | None = None) -> dict[str, 
         elif not isinstance(row[extra_field], (str, type(None))):
             raise RetagError('transaction readback lacks valid metadata')
         out[extra_field] = deepcopy(row[extra_field])
+    elif extra_field == 'isReviewedByUser':
+        if type(row.get(extra_field)) is not bool:
+            raise RetagError('transaction readback lacks valid review status')
+        out[extra_field] = row[extra_field]
     out['amount'] = str(_amount(row['amount']).normalize())
     return out
 
@@ -74,10 +78,15 @@ def preview_metadata(read: Callable[[str], dict[str, Any]], transaction_id: str,
     return _preview(read, transaction_id, value, evidence, field, 'new_value')
 
 
+def preview_review_status(read, transaction_id, reviewed, evidence):
+    return _preview(read, transaction_id, reviewed, evidence, 'isReviewedByUser', 'reviewed')
+
+
 def _preview(read: Callable[[str], dict[str, Any]], transaction_id: str,
              target_id: str, evidence: str, field: str, proposal_field: str) -> dict[str, Any]:
-    if (not all(isinstance(s, str) and s.strip() for s in (transaction_id, evidence))
-            or not isinstance(target_id, str) or (field != 'note' and not target_id.strip())):
+    valid_target = (type(target_id) is bool if field == 'isReviewedByUser' else
+                    isinstance(target_id, str) and (field == 'note' or bool(target_id.strip())))
+    if not all(isinstance(s, str) and s.strip() for s in (transaction_id, evidence)) or not valid_target:
         raise RetagError('transaction ID, target ID and evidence are required')
     before = _identity(read(transaction_id), field)
     current_value = _note_text(before[field]) if field == 'note' else before[field]
@@ -111,6 +120,10 @@ def apply_merchant(read, send, save_receipt, proposal, digest):
     return _apply(read, send, save_receipt, proposal, digest, 'merchantName', 'new_value')
 
 
+def apply_review_status(read, send, save_receipt, proposal, digest):
+    return _apply(read, send, save_receipt, proposal, digest, 'isReviewedByUser', 'reviewed')
+
+
 def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]], dict[str, Any]],
            save_receipt: Callable[[dict[str, Any]], None], proposal: dict[str, Any], digest: str,
            field: str, proposal_field: str) -> dict[str, Any]:
@@ -134,7 +147,7 @@ def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]
         after = _identity(read(str(before['id'])), field)
         expected = dict(before, **{field: proposal[proposal_field]})
         field_matches = (_note_text(after[field]) == expected[field] if field == 'note' else
-                         after[field] == expected[field] if field == 'merchantName'
+                         after[field] == expected[field] if field in ('merchantName', 'isReviewedByUser')
                          else str(after[field]) == str(expected[field]))
         if not field_matches or any(after[k] != expected[k] for k in before if k != field):
             raise ValueError('transaction readback does not match the proposal')

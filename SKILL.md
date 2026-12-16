@@ -15,6 +15,8 @@ To locate an entry, `list_live_transactions` accepts a case-insensitive `text` s
 
 Use the optional `reviewed` and `document_uploaded` filters in live or saved searches to review Baselane's status flags. Unknown or absent status values stop a filtered search; older snapshots may need to be recaptured. A document flag alone does not establish whether a receipt is required.
 
+To change a posted transaction's review flag, use `prepare_live_transaction_review_status`, obtain approval of the exact proposal and digest, and submit them with `apply_live_transaction_review_status` and `confirm=true`. Verify the result and investigate shared mutation receipts before retrying an uncertain write. A review flag does not establish reconciliation.
+
 Use `prepare_live_tag_review` for a date-bounded review of transactions missing a property or category, or `prepare_tag_review` for caller-supplied rows without connecting. Supplied rows may be incomplete or stale. Review each candidate before preparing a retag; pending transactions and split parents are excluded by default.
 
 For a large rent invoice read over a known date range, use `list_live_rent_invoices_by_due_date` or `list_live_rent_invoices_by_payment_date`, depending on which date is relevant. These tools split oversized or count-truncated responses into smaller date windows and check returned counts, IDs, and dates. A single oversized or incomplete day still fails; narrow the query by lease or state. Invoices without the selected date are outside the range, and concurrent changes and server filtering can affect completeness. Payment-date filtering has been checked against a populated live date range; oversized payment-date responses have synthetic coverage only.

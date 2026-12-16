@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from baselane_mcp.retag import RetagError, ResponseTooLarge, apply, preview, apply_category, preview_category, preview_metadata, apply_note, apply_merchant
+from baselane_mcp.retag import preview_review_status, apply_review_status
 from baselane_mcp.batch_retag import apply_batch, preview_batch
 from baselane_mcp.splitting import apply_split, preview_split
 from baselane_mcp.manual_delete import apply_delete, preview_delete
@@ -183,6 +184,14 @@ class Connector:
             raise RetagError('transaction not found or metadata read response incomplete')
         return row
 
+    def read_review_status(self, transaction_id: str) -> dict[str, Any]:
+        query = 'query ReviewStatusRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + FIELDS + ' isReviewedByUser } }'
+        result = self._request({'operationName': 'ReviewStatusRead', 'query': query, 'variables': {}})
+        row = (result.get('data') or {}).get('transactionById')
+        if not isinstance(row, dict):
+            raise RetagError('transaction not found or review status read response incomplete')
+        return row
+
     def read_transactions_by_id(self, transaction_ids: list[str]) -> list[dict[str, Any]]:
         """Fetch requested transactions in order using bounded read-only batches."""
         if (not isinstance(transaction_ids, list) or not transaction_ids
@@ -264,6 +273,12 @@ class Connector:
 
     def preview_metadata(self, transaction_id: str, field: str, value: str, evidence: str) -> dict[str, Any]:
         return preview_metadata(self.read_metadata, transaction_id, field, value, evidence)
+
+    def preview_review_status(self, transaction_id: str, reviewed: bool, evidence: str) -> dict[str, Any]:
+        return preview_review_status(self.read_review_status, transaction_id, reviewed, evidence)
+
+    def apply_review_status(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        return self._apply_with_lock(proposal, digest, apply_review_status, self.read_review_status)
 
     def apply_metadata(self, proposal: dict[str, Any], digest: str, field: str) -> dict[str, Any]:
         if field not in ('note', 'merchantName'):
