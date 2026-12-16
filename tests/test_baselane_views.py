@@ -44,6 +44,15 @@ class BaselaneViewsTests(unittest.TestCase):
             return {'data': {'invoiceList': {'invoices': [], 'count': 0, 'amount': 0}}}
         self.assertEqual(invoices(request, lease_id='lease-1')['count'], 0)
         self.assertEqual(calls[0]['variables']['input'], {'dateType': 'DUE_DATE', 'leaseId': 'lease-1'})
+        invoices(request, state='PAYMENT_OUTSTANDING', start_date='2026-01-01', end_date='2026-01-31',
+                 date_type='PAYMENT_DATE')
+        self.assertEqual(calls[1]['variables']['input'], {'dateType': 'PAYMENT_DATE', 'state': 'PAYMENT_OUTSTANDING',
+                                                         'fromDate': '2026-01-01', 'toDate': '2026-01-31'})
+        for kwargs in ({'date_type': 'OTHER'}, {'start_date': '20260101'},
+                       {'start_date': '2026-02-01', 'end_date': '2026-01-01'}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                invoices(request, **kwargs)
+        self.assertEqual(len(calls), 2)
         with self.assertRaises(ValueError):
             invoices(request, invoice_id=' ')
         with self.assertRaises(RetagError):
