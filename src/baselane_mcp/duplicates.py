@@ -40,7 +40,9 @@ def review_duplicates(rows, start_date, end_date, include_pending=False, limit=1
         except ValueError as exc:
             raise InconsistentSnapshot('invalid transaction amount') from exc
         groups[(day, merchant, account, amount)].append(row)
-    matches = [group for group in groups.values() if len(group) > 1]
+    matches = [sorted(group, key=lambda row: str(row['id']))
+               for group in groups.values() if len(group) > 1]
+    matches.sort(key=lambda group: tuple(str(row['id']) for row in group))
     return {'start_date': start_date, 'end_date': end_date, 'include_pending': include_pending,
             'matched_groups': len(matches), 'offset': offset, 'truncated': offset + limit < len(matches),
             'groups': [{'transactions': group} for group in matches[offset:offset + limit]],

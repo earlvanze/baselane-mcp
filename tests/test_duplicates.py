@@ -33,6 +33,15 @@ class DuplicateReviewTests(unittest.TestCase):
                          limit=1, offset=1)['groups'][0]['transactions']], ['10', '11'])
         self.assertEqual(len(review_duplicates(rows, '2026-01-01', '2026-01-31', True)['groups'][0]['transactions']), 3)
 
+    def test_result_pages_are_stable_when_input_order_changes(self):
+        rows = [row('z'), row('y'), row('b', bankAccountId='b'), row('a', bankAccountId='b')]
+        for offset in (0, 1):
+            expected = review_duplicates(rows, '2026-01-01', '2026-01-31', limit=1, offset=offset)
+            reordered = review_duplicates(list(reversed(rows)), '2026-01-01', '2026-01-31',
+                                          limit=1, offset=offset)
+            self.assertEqual(expected, reordered)
+        self.assertEqual([item['id'] for item in expected['groups'][0]['transactions']], ['y', 'z'])
+
     def test_invalid_snapshots_and_cli(self):
         for rows in ([row('1'), row('1')], [row('1', amount='NaN')], [row('1', pending=None)]):
             with self.assertRaises(InconsistentSnapshot):
