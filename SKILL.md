@@ -25,6 +25,8 @@ Use `list_browser_statements` to inspect currently displayed rows in an existing
 
 For non-cash accruals and other manual accounting entries, use `prepare_manual_transaction`, get explicit approval of the exact proposal, then call `apply_manual_transaction` with its digest and `confirm=true`. Inspect `get_manual_transaction_receipt` and reconcile the ledger before any further action after an uncertain result.
 
+To remove an erroneous unsplit manual entry, use `prepare_manual_transaction_deletion`, obtain explicit approval of the exact proposal, then call `apply_manual_transaction_deletion` with its digest and `confirm=true`. Check `get_retag_receipts` and the ledger if the result is uncertain.
+
 To edit a transaction note or merchant name, use `prepare_live_transaction_metadata`, obtain approval of the exact proposal, then apply it with `apply_live_transaction_metadata`. Check the shared retag receipt and ledger after any uncertain result.
 
 For a P&L review, use `prepare_live_profit_loss` or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.
