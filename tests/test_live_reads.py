@@ -204,14 +204,14 @@ class LiveReadTests(unittest.TestCase):
         self.assertEqual(read_transactions(request), rows)
         self.assertEqual(calls, [(1, 500), (2, 500), (1, 250), (2, 250), (3, 250)])
 
-    def test_oversized_single_row_and_other_errors_are_not_retried_indefinitely(self):
+    def test_oversized_minimum_page_and_other_errors_are_not_retried_indefinitely(self):
         sizes = []
         def too_large(payload):
             sizes.append(payload['variables']['input']['pageLimit'])
             raise ResponseTooLarge('response exceeds limit')
         with self.assertRaises(ResponseTooLarge):
             read_transactions(too_large)
-        self.assertEqual(sizes, [500, 250, 125, 62, 31, 15, 7, 3, 1])
+        self.assertEqual(sizes, [500, 250, 125, 62, 31, 15, 10])
         with self.assertRaises(RetagError):
             read_transactions(lambda _: (_ for _ in ()).throw(RetagError('other error')))
 
