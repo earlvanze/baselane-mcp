@@ -509,6 +509,15 @@ def review_saved_rent_invoice_snapshot(name: str, limit: int = 100, offset: int 
 
 
 @mcp.tool()
+def review_saved_rent_invoice_aging(name: str, as_of_date: str, states: list[str], limit: int = 100,
+                                    offset: int = 0, property_id: str | None = None,
+                                    include_amounts: bool = False) -> dict[str, Any]:
+    """Review current invoice states in a saved due-date capture, without a live request."""
+    from baselane_mcp.saved_rent import review_aging
+    return review_aging(_local_state(), name, as_of_date, states, limit, offset, property_id, include_amounts)
+
+
+@mcp.tool()
 def list_saved_rent_invoice_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """List names of locally saved invoice captures."""
     from baselane_mcp.saved_rent import list_saved
