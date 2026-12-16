@@ -17,7 +17,7 @@ Use the optional `reviewed` and `document_uploaded` filters in live or saved sea
 
 Use `prepare_live_tag_review` for a date-bounded review of transactions missing a property or category, or `prepare_tag_review` for caller-supplied rows without connecting. Supplied rows may be incomplete or stale. Review each candidate before preparing a retag; pending transactions and split parents are excluded by default.
 
-For a large rent invoice read over a known due-date range, use `list_live_rent_invoices_by_due_date`; it splits oversized responses into smaller date windows. A single oversized day still fails, invoices without due dates are excluded, and concurrent changes and server filtering can affect completeness.
+For a large rent invoice read over a known date range, use `list_live_rent_invoices_by_due_date` or `list_live_rent_invoices_by_payment_date`, depending on which date is relevant. These tools split oversized or count-truncated responses into smaller date windows and check returned counts, IDs, and dates. A single oversized or incomplete day still fails; narrow the query by lease or state. Invoices without the selected date are outside the range, and concurrent changes and server filtering can affect completeness. Payment-date filtering has been checked against a populated live date range; oversized payment-date responses have synthetic coverage only.
 
 Use `suggest_live_transaction_tags`, `suggest_transaction_tags`, or the offline `baselane-workflows suggest-tags` command to see merchant-history counts for missing tags. Suggestions are review aids; verify the property and category independently before preparing a retag.
 
