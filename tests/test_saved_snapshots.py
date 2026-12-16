@@ -13,11 +13,27 @@ from baselane_mcp.connector import Connector
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_saved_tools_need_only_an_absolute_state_directory(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            save_snapshot(state, 'offline', lambda _: {'data': {'transactions': {'total': 0, 'data': []}}})
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True):
+                self.assertEqual(server.list_saved_transaction_snapshots()['snapshots'], ['offline'])
+                self.assertEqual(server.inspect_saved_transaction_snapshot('offline')['transaction_count'], 0)
+                self.assertEqual(server.search_saved_transaction_snapshot('offline')['matched'], 0)
+                self.assertEqual(server.compare_saved_transaction_snapshots('offline', 'offline')['counts'],
+                                 {'added': 0, 'removed': 0, 'changed': 0})
+                self.assertTrue(server.delete_saved_transaction_snapshot('offline', True)['deleted'])
+            for value in ('', 'relative'):
+                with patch.dict(os.environ, {'BASELANE_STATE_DIR': value}, clear=True), self.assertRaises(ValueError):
+                    server.list_saved_transaction_snapshots()
+
     def test_delete_requires_confirmation_and_preserves_other_snapshots(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
             connector._request = lambda _: {'data': {'transactions': {'total': 0, 'data': []}}}
-            with patch.object(server.Connector, 'from_environment', return_value=connector):
+            with patch.object(server.Connector, 'from_environment', return_value=connector), \
+                    patch.dict(os.environ, {'BASELANE_STATE_DIR': str(connector.state_dir)}):
                 server.save_live_transaction_snapshot('one')
                 server.save_live_transaction_snapshot('two')
                 for confirmation in (False, 1, 'true'):
@@ -69,6 +85,7 @@ class SavedSnapshotsTests(unittest.TestCase):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
             connector._request = lambda _: {'data': {'transactions': {'total': len(children), 'data': children}}}
             with patch.object(server.Connector, 'from_environment', return_value=connector), \
+                    patch.dict(os.environ, {'BASELANE_STATE_DIR': str(connector.state_dir)}), \
                     patch.object(connector, 'read_split_parents', return_value=[parent]) as read_parents:
                 with self.assertRaises(ValueError):
                     server.save_live_transaction_snapshot('badflag', 'yes')
@@ -106,7 +123,8 @@ class SavedSnapshotsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
             connector._request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
-            with patch.object(server.Connector, 'from_environment', return_value=connector):
+            with patch.object(server.Connector, 'from_environment', return_value=connector), \
+                    patch.dict(os.environ, {'BASELANE_STATE_DIR': str(connector.state_dir)}):
                 server.save_live_transaction_snapshot('before')
                 rows.append(row('4', '20', 'c', propertyId='p', tagId='t'))
                 server.save_live_transaction_snapshot('after')
@@ -124,7 +142,8 @@ class SavedSnapshotsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
             connector._request = lambda _: {'data': {'transactions': {'total': 1, 'data': [{'id': '1', 'merchantName': 'Shop'}]}}}
-            with patch.object(server.Connector, 'from_environment', return_value=connector):
+            with patch.object(server.Connector, 'from_environment', return_value=connector), \
+                    patch.dict(os.environ, {'BASELANE_STATE_DIR': str(connector.state_dir)}):
                 self.assertEqual(server.save_live_transaction_snapshot('test')['transactions'], 1)
                 connector._request = lambda _: self.fail('unexpected live request')
                 self.assertEqual(server.list_saved_transaction_snapshots()['snapshots'], ['test'])
@@ -136,7 +155,8 @@ class SavedSnapshotsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
             connector._request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
-            with patch.object(server.Connector, 'from_environment', return_value=connector):
+            with patch.object(server.Connector, 'from_environment', return_value=connector), \
+                    patch.dict(os.environ, {'BASELANE_STATE_DIR': str(connector.state_dir)}):
                 server.save_live_transaction_snapshot('review')
                 result = server.search_saved_transaction_snapshot('review', reviewed=False, document_uploaded=False)
                 self.assertEqual([row['id'] for row in result['transactions']], ['1'])

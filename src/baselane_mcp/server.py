@@ -1,6 +1,7 @@
 """Baselane MCP server: fail closed until a verified connector is configured."""
 from typing import Any
 import os
+from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
@@ -212,13 +213,20 @@ def save_live_transaction_snapshot(name: str, include_split_parents: bool = Fals
                           connector.read_split_parents if include_split_parents else None)
 
 
+def _snapshot_state() -> Path:
+    state = os.environ.get('BASELANE_STATE_DIR')
+    if not state or not Path(state).is_absolute():
+        raise ValueError('set BASELANE_STATE_DIR to a private absolute path')
+    return Path(state)
+
+
 @mcp.tool()
 def prepare_saved_profit_loss(name: str, classifications: dict[str, str], start_date: str, end_date: str,
                               currency: str, property_id: str | None = None, include_manual: bool = True,
                               include_pending: bool = False) -> dict[str, Any]:
     """Report a named local snapshot, checking split allocations without a live request."""
     _profit_loss([], classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
-    ledger = _load_snapshot_ledger(Connector.from_environment().state_dir, name)
+    ledger = _load_snapshot_ledger(_snapshot_state(), name)
     result = report_saved_snapshot(ledger, classifications, start_date, end_date, currency,
                                    property_id, include_manual, include_pending)
     result['snapshot_name'] = name
@@ -229,25 +237,25 @@ def prepare_saved_profit_loss(name: str, classifications: dict[str, str], start_
 @mcp.tool()
 def list_saved_transaction_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """List names of locally saved transaction snapshots."""
-    return _list_snapshots(Connector.from_environment().state_dir, limit, offset)
+    return _list_snapshots(_snapshot_state(), limit, offset)
 
 
 @mcp.tool()
 def inspect_saved_transaction_snapshot(name: str) -> dict[str, Any]:
     """Summarize a named snapshot and whether split parents were captured, without a live request."""
-    return _inspect_snapshot(Connector.from_environment().state_dir, name)
+    return _inspect_snapshot(_snapshot_state(), name)
 
 
 @mcp.tool()
 def delete_saved_transaction_snapshot(name: str, confirm: bool = False) -> dict[str, Any]:
     """Permanently delete a named local snapshot after explicit user approval."""
-    return _delete_snapshot(Connector.from_environment().state_dir, name, confirm)
+    return _delete_snapshot(_snapshot_state(), name, confirm)
 
 
 @mcp.tool()
 def search_saved_transaction_snapshot(name: str, start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None) -> dict[str, Any]:
     """Search one saved snapshot without connecting or returning the entire ledger."""
-    return _search_saved_snapshot(Connector.from_environment().state_dir, name, start_date=start_date,
+    return _search_saved_snapshot(_snapshot_state(), name, start_date=start_date,
         end_date=end_date, account_id=account_id, property_id=property_id, category_id=category_id,
         pending=pending, limit=limit, offset=offset, missing_property=missing_property,
         missing_category=missing_category, merchant=merchant, min_amount=min_amount, max_amount=max_amount,
@@ -255,7 +263,7 @@ def search_saved_transaction_snapshot(name: str, start_date: str | None = None, 
 
 
 def _saved_review(name, review, *args):
-    rows, = _load_snapshots(Connector.from_environment().state_dir, name)
+    rows, = _load_snapshots(_snapshot_state(), name)
     result = review(rows, *args)
     result['snapshot_name'] = name
     result['source'] = 'saved local snapshot; freshness and completeness are not independently verified'
@@ -296,7 +304,7 @@ def compare_saved_transaction_snapshots(before_name: str, after_name: str, limit
                                         offset: int = 0) -> dict[str, Any]:
     """Compare two locally saved snapshots; removal does not prove deletion."""
     from baselane_mcp.snapshot_diff import compare_snapshots
-    before, after = _load_snapshots(Connector.from_environment().state_dir, before_name, after_name)
+    before, after = _load_snapshots(_snapshot_state(), before_name, after_name)
     result = compare_snapshots(before, after, limit, offset)
     result.update({'before_name': before_name, 'after_name': after_name,
                    'source': 'saved local snapshots; freshness and completeness are not independently verified'})
