@@ -11,7 +11,7 @@ from baselane_mcp.statements import list_browser_statements as _list_statements,
 from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
@@ -247,6 +247,14 @@ def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: 
     plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
     _state_directory(connector.state_dir)
     return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=connector._request, state_path=connector.state_dir / 'transfers.json')
+
+
+@mcp.tool()
+def list_cash_transfer_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List local transfer receipts to recover confirmation tokens; does not query Baselane."""
+    connector = Connector.from_environment()
+    _state_directory(connector.state_dir)
+    return list_transfer_states(state_path=connector.state_dir / 'transfers.json', limit=limit, offset=offset)
 
 
 @mcp.tool()

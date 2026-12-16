@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, TransferError, TransferStateError, TransferValidationError
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, TransferError, TransferStateError, TransferValidationError
 
 
 def plan():
@@ -20,6 +20,26 @@ def accounts():
 
 
 class TransferTests(unittest.TestCase):
+    def test_receipt_discovery_is_paginated_and_does_not_change_state(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'transfers.json'
+            self.assertEqual(list_transfer_states(state_path=path)['total'], 0)
+            payload = {'transfers': {
+                'BASELANE-TRANSFER-b': {'status': 'submitting', 'plan': {'amount': '10.00'}},
+                'BASELANE-TRANSFER-a': {'status': 'submitted', 'receipt': {'transfer_id': 'example'}}}}
+            path.write_text(json.dumps(payload))
+            before = path.read_bytes()
+            first = list_transfer_states(state_path=path, limit=1)
+            second = list_transfer_states(state_path=path, limit=1, offset=1)
+            self.assertEqual((first['total'], first['truncated']), (2, True))
+            self.assertEqual(first['transfers'][0]['confirmation_token'], 'BASELANE-TRANSFER-a')
+            self.assertEqual(second['transfers'][0]['status'], 'submitting')
+            self.assertFalse(second['truncated'])
+            self.assertEqual(path.read_bytes(), before)
+            for arguments in ({'limit': 0}, {'offset': True}):
+                with self.assertRaises(TransferValidationError):
+                    list_transfer_states(state_path=path, **arguments)
+
     def test_incomplete_or_conflicting_account_response_stops_before_mutation(self):
         conflicting = accounts()
         conflicting['data']['bankAccounts'].append(
