@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, get_transfer_state, record_transfer_reconciliation, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge
 
 
 def plan():
@@ -130,6 +130,41 @@ class TransferTests(unittest.TestCase):
             with self.assertRaises(TransferStateError): execute_transfer(**kw)
             with self.assertRaises(TransferStateError): execute_transfer(**kw)
             self.assertEqual(len(calls), 1)
+
+    def test_reconciled_transfer_allows_separately_approved_identical_intent(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'; original = plan(); calls = []
+            def timeout(payload):
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                calls.append(payload); raise TimeoutError()
+            def execute(p, runner):
+                return execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=runner, state_path=path)
+            with self.assertRaises(TransferStateError): execute(original, timeout)
+            inputs = {k: v for k, v in original.items() if k not in ('confirmation_token', 'type')}
+            separate = build_transfer_plan(**inputs, intent_id='separate_action')
+            with self.assertRaisesRegex(TransferStateError, 'unresolved receipt'): execute(separate, timeout)
+            self.assertEqual(len(calls), 1)
+            for outcome, evidence, confirm in [('verified_not_submitted', 'checked', False),
+                                               ('unknown', 'checked', True), ('verified_submitted', '', True)]:
+                with self.assertRaises(TransferValidationError):
+                    record_transfer_reconciliation(confirmation_token=original['confirmation_token'], outcome=outcome,
+                                                   evidence=evidence, confirm=confirm, state_path=path)
+            record_transfer_reconciliation(confirmation_token=original['confirmation_token'], outcome='verified_not_submitted',
+                                           evidence='Checked bank transfer history', confirm=True, state_path=path)
+            receipt = get_transfer_state(confirmation_token=original['confirmation_token'], state_path=path)
+            self.assertEqual(receipt['reconciliation']['evidence'], 'Checked bank transfer history')
+            self.assertEqual(list_transfer_states(state_path=path)['transfers'][0]['reconciliation'], receipt['reconciliation'])
+            with self.assertRaises(TransferStateError): execute(original, timeout)
+            def success(payload):
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                calls.append(payload)
+                return {'data': {'createTransfer': {'id': 'new', 'fromTransferAccountId': 101,
+                    'toTransferAccountId': 102, 'amount': '10.00', 'type': 'INTERNAL_TRANSFER', 'transferDate': original['transfer_date']}}}
+            self.assertEqual(execute(separate, success)['status'], 'submitted')
+            self.assertNotIn('intent_id', calls[-1]['variables']['input'])
+            with self.assertRaises(TransferStateError):
+                record_transfer_reconciliation(confirmation_token=original['confirmation_token'], outcome='verified_submitted',
+                                               evidence='checked', confirm=True, state_path=path)
 
     def test_tampered_plan_and_insufficient_funds_block(self):
         with tempfile.TemporaryDirectory() as root:

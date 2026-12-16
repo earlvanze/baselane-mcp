@@ -15,7 +15,7 @@ from baselane_mcp.live_reads import search_transactions, search_transaction_snap
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.profit_loss import report_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, TransferAuthenticationRequired
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, TransferAuthenticationRequired
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
@@ -426,18 +426,18 @@ def list_transfer_accounts() -> dict[str, Any]:
 
 
 @mcp.tool()
-def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True) -> dict[str, Any]:
+def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True, intent_id: str | None = None) -> dict[str, Any]:
     """Prepare an internal cash transfer for explicit approval; no money moves."""
-    return build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
+    return build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day, intent_id=intent_id)
 
 
 @mcp.tool()
-def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, confirmation_token: str, same_day: bool = True, confirm: bool = False) -> dict[str, Any]:
+def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, confirmation_token: str, same_day: bool = True, confirm: bool = False, intent_id: str | None = None) -> dict[str, Any]:
     """Submit an explicitly approved exact preview for an internal cash transfer."""
     if confirm is not True:
         raise ValueError('explicit approval of this exact transfer is required')
     connector = Connector.from_environment()
-    plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
+    plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day, intent_id=intent_id)
     _state_directory(connector.state_dir)
     try:
         return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=connector._request, state_path=connector.state_dir / 'transfers.json')
@@ -452,6 +452,15 @@ def list_cash_transfer_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
     connector = Connector.from_environment()
     _state_directory(connector.state_dir)
     return list_transfer_states(state_path=connector.state_dir / 'transfers.json', limit=limit, offset=offset)
+
+
+@mcp.tool()
+def record_cash_transfer_reconciliation(confirmation_token: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an independently investigated uncertain transfer outcome locally."""
+    connector = Connector.from_environment()
+    _state_directory(connector.state_dir)
+    return record_transfer_reconciliation(confirmation_token=confirmation_token, outcome=outcome, evidence=evidence,
+                                          confirm=confirm, state_path=connector.state_dir / 'transfers.json')
 
 
 @mcp.tool()

@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from typing import Any, Callable, Iterator
@@ -187,10 +188,13 @@ def build_transfer_plan(
     tag_id: int | str,
     transfer_date: str | None = None,
     same_day: bool = True,
+    intent_id: str | None = None,
 ) -> dict[str, Any]:
     """Normalize a transfer request and derive its exact confirmation token."""
     if not isinstance(same_day, bool):
         raise TransferValidationError("same_day must be a boolean")
+    if intent_id is not None and (not isinstance(intent_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', intent_id)):
+        raise TransferValidationError("intent_id must contain 1 to 128 letters, digits, underscores or hyphens")
     if not isinstance(bookkeeping_note, str):
         raise TransferValidationError("bookkeeping_note must be a string")
     source_id = _parse_positive_id(from_transfer_account_id, "from_transfer_account_id")
@@ -222,6 +226,8 @@ def build_transfer_plan(
         "property_id": str(_parse_positive_id(property_id, "property_id")),
         "same_day": bool(same_day),
     }
+    if intent_id is not None:
+        plan['intent_id'] = intent_id
     canonical = json.dumps(plan, sort_keys=True, separators=(",", ":"))
     plan["confirmation_token"] = "BASELANE-TRANSFER-" + hashlib.sha256(
         canonical.encode("utf-8")
@@ -459,10 +465,37 @@ def list_transfer_states(*, state_path: Path, limit: int = 50, offset: int = 0) 
         for token in tokens[offset:offset + limit]:
             item = transfers[token]
             page.append({"confirmation_token": token, "status": item.get("status"),
-                         "plan": item.get("plan"), "receipt": item.get("receipt")})
+                         "plan": item.get("plan"), "receipt": item.get("receipt"),
+                         "reconciliation": item.get("reconciliation")})
     return {"transfers": page, "total": len(tokens), "offset": offset,
             "truncated": offset + limit < len(tokens),
             "note": "Local records only; verify uncertain transfers and settlement in Baselane."}
+
+
+def record_transfer_reconciliation(*, confirmation_token: str, outcome: str, evidence: str,
+                                   confirm: bool, state_path: Path) -> dict[str, Any]:
+    """Record an independent investigation without contacting Baselane."""
+    if confirm is not True:
+        raise TransferValidationError('explicit confirmation of this reconciliation is required')
+    if not isinstance(confirmation_token, str) or not re.fullmatch(r'BASELANE-TRANSFER-[0-9a-f]{64}', confirmation_token):
+        raise TransferValidationError('confirmation_token is invalid')
+    if outcome not in ('verified_submitted', 'verified_not_submitted'):
+        raise TransferValidationError('invalid reconciliation outcome')
+    if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 4000:
+        raise TransferValidationError('evidence must be a nonempty string of at most 4000 characters')
+    with _state_lock(state_path):
+        state = _load_state(state_path)
+        item = state['transfers'].get(confirmation_token)
+        if not isinstance(item, dict) or item.get('status') not in ('submitting', 'verification_failed'):
+            raise TransferStateError('matching uncertain transfer receipt not found')
+        from datetime import datetime, timezone
+        item['reconciliation'] = {'outcome': outcome, 'evidence': evidence.strip(),
+                                  'recorded_at': datetime.now(timezone.utc).isoformat()}
+        item['status'] = 'reconciled_submitted' if outcome == 'verified_submitted' else 'reconciled_not_submitted'
+        _write_state(state_path, state)
+    return {'confirmation_token': confirmation_token, 'status': item['status'],
+            'reconciliation': item['reconciliation'],
+            'note': 'This is a user assertion, not independent verification. The original plan remains closed.'}
 
 
 @contextmanager
@@ -511,7 +544,7 @@ def execute_transfer(
 ) -> dict[str, Any]:
     """Preflight and submit one exactly confirmed Baselane internal transfer."""
     expected_token = plan.get("confirmation_token")
-    checked = build_transfer_plan(from_transfer_account_id=plan.get("from_transfer_account_id"), to_transfer_account_id=plan.get("to_transfer_account_id"), amount=plan.get("amount"), bookkeeping_note=plan.get("bookkeeping_note"), property_id=plan.get("property_id"), tag_id=plan.get("tag_id"), transfer_date=plan.get("transfer_date"), same_day=plan.get("same_day"))
+    checked = build_transfer_plan(from_transfer_account_id=plan.get("from_transfer_account_id"), to_transfer_account_id=plan.get("to_transfer_account_id"), amount=plan.get("amount"), bookkeeping_note=plan.get("bookkeeping_note"), property_id=plan.get("property_id"), tag_id=plan.get("tag_id"), transfer_date=plan.get("transfer_date"), same_day=plan.get("same_day"), intent_id=plan.get('intent_id'))
     if checked != plan:
         raise TransferValidationError("transfer plan does not match its confirmation token")
     if not confirmation_token or confirmation_token != expected_token:
@@ -528,9 +561,9 @@ def execute_transfer(
                 "idempotent": True,
                 "receipt": prior.get("receipt"),
             }
-        if prior and prior.get("status") == "reconciled_not_submitted":
+        if prior and prior.get("status") in ("reconciled_not_submitted", "reconciled_submitted"):
             raise TransferStateError(
-                "this exact transfer plan was reconciled as not submitted and is permanently closed"
+                "this exact transfer plan was reconciled and is permanently closed"
             )
         if prior and prior.get("status") in {"submitting", "verification_failed"}:
             raise TransferStateError(
@@ -538,6 +571,18 @@ def execute_transfer(
             )
         if prior is not None:
             raise TransferStateError("unrecognized transfer state; reconcile before retrying")
+
+        def action_fields(value):
+            return {key: val for key, val in value.items() if key not in ('confirmation_token', 'intent_id')}
+        for item in state['transfers'].values():
+            if not isinstance(item, dict):
+                raise TransferStateError('invalid transfer state')
+            if item.get('status') in ('submitting', 'verification_failed'):
+                previous = item.get('plan')
+                if not isinstance(previous, dict):
+                    raise TransferStateError('unresolved transfer has an invalid plan')
+                if action_fields(previous) == action_fields(plan):
+                    raise TransferStateError('an identical transfer has an unresolved receipt; reconcile before further action')
 
         accounts = list_active_transfer_accounts(graphql_runner)
         source = _account_by_transfer_id(
