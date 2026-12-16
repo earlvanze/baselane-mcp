@@ -11,7 +11,7 @@ For an internal transfer, call `list_transfer_accounts` and use the selected acc
 
 Use `list_live_transactions` for a pagination-checked live snapshot, `find_live_transfer_candidates` to review possible ledger pairs within a date range, and `reconcile_cash_transfer` to find possible posted ledger legs for a local transfer. Use `get_live_transactions` to inspect candidate transaction IDs. Direct lookups may include hidden or deleted records. Candidate matches are not proof of settlement and do not clear uncertain submissions.
 
-To locate an entry, `list_live_transactions` accepts a case-insensitive merchant substring and inclusive signed decimal `min_amount` and `max_amount` filters, alongside its date, account and tag filters.
+To locate an entry, `list_live_transactions` accepts a case-insensitive `text` substring across merchant name, description, name and note, a merchant-only substring, and inclusive signed decimal `min_amount` and `max_amount` filters, alongside its date, account and tag filters. Supplied and saved snapshot searches support the same text filter; the offline CLI uses `--text`.
 
 Use the optional `reviewed` and `document_uploaded` filters in live or saved searches to review Baselane's status flags. Unknown or absent status values stop a filtered search; older snapshots may need to be recaptured. A document flag alone does not establish whether a receipt is required.
 

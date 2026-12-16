@@ -104,6 +104,17 @@ class LiveReadTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in result['transactions']], ['2', '3'])
         self.assertEqual(result['matched'], 4)
         self.assertEqual(search_snapshot_tool(rows, text='repair', merchant='shop')['matched'], 2)
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'ledger.json'
+            path.write_text(json.dumps({'transactions': rows}), encoding='utf-8')
+            output = io.StringIO()
+            args = ['baselane-workflows', 'search-transactions', '--ledger', str(path),
+                    '--text', 'REPAIR', '--merchant', 'shop', '--limit', '1', '--offset', '1']
+            with patch('sys.argv', args), patch('baselane_mcp.connector.Connector.from_environment', side_effect=AssertionError('network')), redirect_stdout(output):
+                main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(result['matched'], 2)
+            self.assertEqual([row['id'] for row in result['transactions']], ['4'])
         for invalid in ('', ' ', 7):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 search_transactions(lambda _: self.fail('unexpected request'), text=invalid)
