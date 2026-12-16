@@ -1,7 +1,7 @@
 """Read Baselane's native reports, tax form inventory, and rent collection views."""
 from typing import Any, Callable
 
-from baselane_mcp.retag import RetagError
+from baselane_mcp.retag import RetagError, ResponseTooLarge
 from baselane_mcp.graphql_mutation import prepare as prepare_mutation
 from baselane_mcp.operations import _date
 
@@ -143,6 +143,18 @@ def leases(request: Callable, states: list[str], page: int, page_size: int) -> d
 
 
 def all_leases(request: Callable, states: list[str], page_size: int = 100) -> dict[str, Any]:
+    if type(page_size) is not int or not 1 <= page_size <= 100:
+        raise ValueError('page_size must be between 1 and 100')
+    while True:
+        try:
+            return _collect_leases(request, states, page_size)
+        except ResponseTooLarge:
+            if page_size == 1:
+                raise
+            page_size = max(1, page_size // 2)
+
+
+def _collect_leases(request: Callable, states: list[str], page_size: int) -> dict[str, Any]:
     rows = []
     seen = set()
     total = None
@@ -168,7 +180,7 @@ def all_leases(request: Callable, states: list[str], page_size: int = 100) -> di
             seen.add(ident)
         rows.extend(batch)
         if len(rows) == total:
-            return {'leases': rows, 'total_count': total, 'pages_read': page,
+            return {'leases': rows, 'total_count': total, 'pages_read': page, 'page_size': page_size,
                     'note': 'Counts and IDs were checked, but concurrent changes may still go undetected.'}
         page += 1
 

@@ -4,7 +4,7 @@ from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases
 from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
-from baselane_mcp.retag import RetagError
+from baselane_mcp.retag import RetagError, ResponseTooLarge
 
 
 class BaselaneViewsTests(unittest.TestCase):
@@ -44,6 +44,24 @@ class BaselaneViewsTests(unittest.TestCase):
                        {'totalCount': 3, 'leases': [{}]}):
             with self.subTest(second=second), self.assertRaises(RetagError):
                 all_leases(responder([pages[0], second]), ['SCHEDULED'], 2)
+
+    def test_all_leases_restarts_with_smaller_pages_after_oversized_response(self):
+        calls = []
+        rows = [{'id': str(n)} for n in range(5)]
+        def request(payload):
+            data = payload['variables']['input']
+            page, size = data['page'], data['pageLimit']
+            calls.append((page, size))
+            if (page, size) == (2, 4):
+                raise ResponseTooLarge('too large')
+            start = (page - 1) * size
+            return {'data': {'leases': {'totalCount': len(rows), 'leases': rows[start:start + size]}}}
+        result = all_leases(request, ['SCHEDULED'], 4)
+        self.assertEqual(calls, [(1, 4), (2, 4), (1, 2), (2, 2), (3, 2)])
+        self.assertEqual(result['leases'], rows)
+        self.assertEqual(result['page_size'], 2)
+        with self.assertRaises(ResponseTooLarge):
+            all_leases(lambda _: (_ for _ in ()).throw(ResponseTooLarge('too large')), ['SCHEDULED'], 1)
 
     def test_invalid_filters_and_paging_do_not_issue_request(self):
         def request(_):
