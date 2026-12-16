@@ -94,7 +94,7 @@ def list_manual_transaction_receipts(limit: int = 50, offset: int = 0) -> dict[s
 
 @mcp.tool()
 def get_manual_transaction_receipt(proposal: dict[str, Any], sha256: str) -> dict[str, Any]:
-    """Inspect local submission status after a manual accounting entry attempt."""
+    """Inspect the exact manual entry attempt or its archived resolution."""
     return _manual_receipt(Connector.from_environment(), proposal, sha256)
 
 

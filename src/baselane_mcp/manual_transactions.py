@@ -213,11 +213,21 @@ def get_manual_receipt(connector, proposal, digest):
             if not path.exists() and not path.is_symlink():
                 return {'status': 'not_found'}
             _private_file(path)
-            with closing(sqlite3.connect(path)) as db:
-                row = db.execute('SELECT digest, status, transaction_id FROM receipts WHERE entry_key=?', (_key(proposal),)).fetchone()
-            if row is None:
-                return {'status': 'not_found'}
-            return {'sha256': row[0], 'status': row[1], 'transaction_id': row[2]}
+            key = _key(proposal)
+            with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                row = db.execute('SELECT digest, status, transaction_id FROM receipts WHERE entry_key=? AND digest=?', (key, digest)).fetchone()
+                if row is not None:
+                    return {'sha256': row[0], 'status': row[1], 'transaction_id': row[2]}
+                has_resolutions = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resolutions'").fetchone()
+                if has_resolutions:
+                    archived = db.execute('SELECT transaction_id, outcome, evidence, recorded_at FROM resolutions WHERE entry_key=? AND digest=?', (key, digest)).fetchone()
+                    if archived is not None:
+                        if archived[1] not in ('verified_created', 'verified_not_created'):
+                            raise RetagError('invalid stored manual resolution')
+                        status = 'resolved_created' if archived[1] == 'verified_created' else 'resolved_not_created'
+                        return {'sha256': digest, 'status': status, 'transaction_id': archived[0],
+                                'outcome': archived[1], 'evidence': archived[2], 'recorded_at': archived[3]}
+            return {'status': 'not_found'}
     finally:
         os.close(lock_fd)
 

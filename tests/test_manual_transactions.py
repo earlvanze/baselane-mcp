@@ -103,6 +103,12 @@ class ManualTests(unittest.TestCase):
         later = preview_manual_transaction('Example expense', '-10.50', '2026-01-31', 'property', 'category', 'Accrual', 'newly reviewed invoice')
         self.connector._request = original_request
         self.assertEqual(apply_manual_transaction(self.connector, later['proposal'], later['sha256'])['status'], 'verified')
+        old_receipt = get_manual_receipt(self.connector, p['proposal'], p['sha256'])
+        self.assertEqual((old_receipt['sha256'], old_receipt['status'], old_receipt['evidence']),
+                         (p['sha256'], 'resolved_not_created', 'Checked ledger'))
+        self.assertEqual(get_manual_receipt(self.connector, later['proposal'], later['sha256'])['status'], 'verified')
+        unattempted = preview('another note')
+        self.assertEqual(get_manual_receipt(self.connector, unattempted['proposal'], unattempted['sha256'])['status'], 'not_found')
         resolution = list_manual_resolutions(self.connector)['resolutions'][0]
         self.assertEqual((resolution['proposal'], resolution['evidence']), (p['proposal'], 'Checked ledger'))
         with self.assertRaises(RetagError):
