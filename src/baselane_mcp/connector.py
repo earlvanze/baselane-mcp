@@ -136,13 +136,33 @@ class Connector:
         return row
 
     def read_split_parent(self, transaction_id: str) -> dict[str, Any]:
-        fields = FIELDS + ' merchantName note parentId isSplit splitTransactions { id amount date merchantName propertyId tagId parentId isDeleted }'
+        fields = FIELDS + ' isManual merchantName note parentId isSplit splitTransactions { id amount date merchantName propertyId tagId parentId isDeleted }'
         query = 'query SplitRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + fields + ' } }'
         result = self._request({'operationName': 'SplitRead', 'query': query, 'variables': {}})
         row = (result.get('data') or {}).get('transactionById')
         if not isinstance(row, dict):
             raise RetagError('transaction not found or split read response incomplete')
         return row
+
+    def read_split_parents(self, transaction_ids: list[str]) -> list[dict[str, Any]]:
+        """Fetch split parents in bounded read-only GraphQL batches."""
+        fields = FIELDS + ' isManual parentId isSplit splitTransactions { id amount date propertyId tagId parentId isDeleted }'
+        rows = []
+        for start in range(0, len(transaction_ids), 5):
+            batch = transaction_ids[start:start + 5]
+            selections = ' '.join('p' + str(i) + ': transactionById(id: ' + json.dumps(ident) + ') { ' + fields + ' }'
+                                  for i, ident in enumerate(batch))
+            result = self._request({'operationName': 'SplitReportReads',
+                                    'query': 'query SplitReportReads { ' + selections + ' }', 'variables': {}})
+            data = result.get('data')
+            if not isinstance(data, dict):
+                raise RetagError('split parent batch response incomplete')
+            for i in range(len(batch)):
+                row = data.get('p' + str(i))
+                if not isinstance(row, dict):
+                    raise RetagError('split parent batch response incomplete')
+                rows.append(row)
+        return rows
 
     def preview(self, transaction_id: str, property_id: str, evidence: str) -> dict[str, Any]:
         return preview(self.read, transaction_id, property_id, evidence)

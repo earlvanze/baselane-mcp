@@ -7,7 +7,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.profit_loss import profit_loss
+from baselane_mcp.profit_loss import profit_loss, reconcile_live_split_parents
+from baselane_mcp.connector import Connector
 from baselane_mcp.retag import RetagError
 from baselane_mcp.server import prepare_live_profit_loss
 from baselane_mcp.cli import main
@@ -26,6 +27,30 @@ def report(rows, **kwargs):
 
 
 class ProfitLossTests(unittest.TestCase):
+    def test_split_parent_queries_are_bounded_and_require_every_result(self):
+        connector = Connector(Path.cwd() / 'headers', Path.cwd() / 'state')
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            count = payload['query'].count(': transactionById(')
+            return {'data': {'p' + str(i): {'id': str(len(calls))} for i in range(count)}}
+        with patch.object(connector, '_request', side_effect=request):
+            self.assertEqual(len(connector.read_split_parents([str(i) for i in range(6)])), 6)
+        self.assertEqual([call['query'].count(': transactionById(') for call in calls], [5, 1])
+        with patch.object(connector, '_request', return_value={'data': {}}):
+            with self.assertRaises(RetagError):
+                connector.read_split_parents(['missing'])
+
+    def test_live_missing_parent_is_verified_without_counting_it(self):
+        children = [row('a', '-60', 'repair', parentId='p'), row('b', '-40', 'repair', parentId='p')]
+        parent = row('p', '-100', None, isSplit=True, splitTransactions=copy.deepcopy(children))
+        reconciled = reconcile_live_split_parents(children, lambda _: [parent])
+        self.assertEqual(report(reconciled)['expenses_signed'], '-100.00')
+        self.assertEqual(len(children), 2)
+        for altered in ([children[0]], [children[0], dict(children[1], amount='-39')]):
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                reconcile_live_split_parents(altered, lambda _: [parent])
+
     def test_ledger_timestamps_are_validated_and_use_the_stated_calendar_date(self):
         rows = [row('1', '10', 'rent', date='2026-01-31T23:30:00-05:00'),
                 row('2', '20', 'rent', date='2026-02-01T00:00:00Z')]
@@ -68,6 +93,19 @@ class ProfitLossTests(unittest.TestCase):
         self.assertEqual(filtered['expenses_signed'], '-60.00')
         self.assertEqual(filtered['skipped_counts']['split_parents'], 1)
 
+    def test_split_allocations_use_their_own_dates(self):
+        rows = [row('p', '-100', None, isSplit=True, date='2026-02-01'),
+                row('a', '-60', 'repair', parentId='p'),
+                row('b', '-40', 'repair', parentId='p', date='2026-02-01')]
+        self.assertEqual(report(rows)['expenses_signed'], '-60.00')
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'transactions': {'total': 3, 'data': rows}}}
+            result = prepare_live_profit_loss({'repair': 'expense'}, '2026-01-01', '2026-01-31', 'USD')
+            factory.return_value.read_split_parents.assert_not_called()
+        self.assertEqual(result['expenses_signed'], '-60.00')
+        self.assertEqual(result['skipped_counts']['outside_period'], 2)
+        self.assertEqual(result['source_rows'], 3)
+
     def test_missing_or_unbalanced_split_rejected(self):
         parent = row('p', '-100', None, isSplit=True)
         a = row('a', '-60', 'repair', parentId='p')
@@ -76,12 +114,31 @@ class ProfitLossTests(unittest.TestCase):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 report(rows)
 
+    def test_single_allocation_must_equal_its_parent(self):
+        parent = row('p', '-100', None, isSplit=True)
+        child = row('a', '-100', 'repair', parentId='p')
+        self.assertEqual(report([parent, child])['expenses_signed'], '-100.00')
+        with self.assertRaises(ValueError):
+            report([parent, dict(child, amount='-99')])
+
     def test_manual_and_pending_filters_and_signs(self):
         rows = [row('a', '-10', 'rent', isManual=True), row('b', '3', 'repair', pending=True)]
         result = report(rows, include_manual=False, include_pending=True)
         self.assertEqual(result['classified_net'], '3.00')
         self.assertEqual(result['skipped_counts']['manual'], 1)
         self.assertEqual(report(rows, include_pending=True)['classified_net'], '-7.00')
+
+    def test_manual_filter_uses_split_parent_source(self):
+        parent = row('p', '-100', None, isSplit=True)
+        children = [row('a', '-60', 'repair', parentId='p', isManual=True),
+                    row('b', '-40', 'repair', parentId='p', isManual=True)]
+        self.assertEqual(report([parent, *children], include_manual=False)['expenses_signed'], '-100.00')
+        parent['isManual'] = True
+        for child in children:
+            child['isManual'] = False
+        result = report([parent, *children], include_manual=False)
+        self.assertEqual(result['expenses_signed'], '0.00')
+        self.assertEqual(result['skipped_counts']['manual'], 2)
 
     def test_invalid_inputs_and_duplicate_ids_rejected(self):
         sample = row('1', '1', 'rent')
@@ -105,3 +162,19 @@ class ProfitLossTests(unittest.TestCase):
             result = prepare_live_profit_loss({'rent': 'income'}, '2026-01-01', '2026-01-31', 'USD')
         self.assertEqual(result['classified_net'], '12.00')
         self.assertIn('excludes hidden', result['source'])
+
+    def test_live_report_ignores_unrelated_historical_split_but_not_current_split(self):
+        historic = row('old', '-10', 'repair', date='2025-01-15', parentId='missing')
+        current = row('current', '12', 'rent')
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'transactions': {'total': 2, 'data': [historic, current]}}}
+            result = prepare_live_profit_loss({'rent': 'income'}, '2026-01-01', '2026-01-31', 'USD')
+            factory.return_value.read_split_parents.assert_not_called()
+        self.assertEqual(result['income'], '12.00')
+        self.assertEqual(result['source_rows'], 2)
+        self.assertEqual(result['skipped_counts']['outside_period'], 1)
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'transactions': {'total': 1, 'data': [dict(historic, date='2026-01-15')]}}}
+            factory.return_value.read_split_parents.return_value = []
+            with self.assertRaises(ValueError):
+                prepare_live_profit_loss({}, '2026-01-01', '2026-01-31', 'USD')
