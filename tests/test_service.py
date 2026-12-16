@@ -11,6 +11,13 @@ class PaginationTests(unittest.TestCase):
         pages = {1: ([{'id': 'a'}, {'id': 'b'}], 3), 2: ([{'id': 'c'}], 3)}
         self.assertEqual(len(collect_transactions(lambda page, size: pages[page], 2)), 3)
 
+    def test_equal_totals_and_unique_ids_cannot_prove_a_stable_snapshot(self):
+        # A concurrent insertion and deletion can shift page boundaries while
+        # preserving both the total and unique IDs in the collected pages.
+        pages = {1: ([{'id': '5'}, {'id': '4'}], 4), 2: ([{'id': '2'}, {'id': '1'}], 4)}
+        result = collect_transactions(lambda page, size: pages[page], 2)
+        self.assertEqual([row['id'] for row in result], ['5', '4', '2', '1'])
+
     def test_empty_snapshot(self):
         self.assertEqual(collect_transactions(lambda page, size: ([], 0)), [])
 

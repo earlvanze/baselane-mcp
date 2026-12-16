@@ -19,7 +19,7 @@ Use `prepare_live_tag_review` for a date-bounded review of transactions missing 
 
 Use `suggest_live_transaction_tags`, `suggest_transaction_tags`, or the offline `baselane-workflows suggest-tags` command to see merchant-history counts for missing tags. Suggestions are review aids; verify the property and category independently before preparing a retag.
 
-For a complete visible ledger file, the local `baselane-workflows export-transactions` command saves a pagination-checked JSON snapshot to a new file in a private directory. The file contains private financial records.
+To save the visible ledger, the local `baselane-workflows export-transactions` command writes a pagination-checked JSON snapshot to a new file in a private directory. Concurrent changes may go undetected, so completeness and point-in-time consistency are not guaranteed. The file contains private financial records.
 
 Use `baselane-workflows review-transfers` to page through possible transfer pairs from a saved snapshot without connecting or sending the ledger through MCP. Check source completeness and verify each proposed match independently.
 

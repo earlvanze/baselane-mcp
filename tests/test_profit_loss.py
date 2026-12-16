@@ -202,6 +202,7 @@ class ProfitLossTests(unittest.TestCase):
             result = prepare_live_profit_loss({'rent': 'income'}, '2026-01-01', '2026-01-31', 'USD')
         self.assertEqual(result['classified_net'], '12.00')
         self.assertIn('excludes hidden', result['source'])
+        self.assertIn('cannot guarantee', result['snapshot_note'])
 
     def test_live_report_ignores_unrelated_historical_split_but_not_current_split(self):
         historic = row('old', '-10', 'repair', date='2025-01-15', parentId='missing')

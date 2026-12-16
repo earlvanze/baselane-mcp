@@ -4,13 +4,13 @@ from decimal import Decimal, InvalidOperation
 
 from baselane_mcp.operations import transactions_query, transfer_candidates, _date
 from baselane_mcp.retag import ResponseTooLarge
-from baselane_mcp.service import collect_transactions, InconsistentSnapshot, transaction_date as _transaction_date
+from baselane_mcp.service import SNAPSHOT_LIMITATION, collect_transactions, InconsistentSnapshot, transaction_date as _transaction_date
 from baselane_mcp.transfers import get_transfer_state, list_active_transfer_accounts
 from baselane_mcp.workflows import _amount
 
 
 def read_transactions(graphql, max_rows=None):
-    """Fetch all visible transactions, or fail if the snapshot is incomplete."""
+    """Fetch visible transactions and reject detectable pagination inconsistencies."""
     if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1):
         raise ValueError('max_rows must be a positive integer or null')
     def page(number, size):
@@ -36,7 +36,9 @@ def read_transactions(graphql, max_rows=None):
 
 
 def search_transactions(graphql, *args, **kwargs):
-    return _search_transactions(lambda: read_transactions(graphql), *args, **kwargs)
+    result = _search_transactions(lambda: read_transactions(graphql), *args, **kwargs)
+    result['snapshot_note'] = SNAPSHOT_LIMITATION
+    return result
 
 
 def search_transaction_snapshot(rows, *args, **kwargs):
