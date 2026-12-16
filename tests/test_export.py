@@ -60,6 +60,15 @@ class ExportTests(unittest.TestCase):
                 snapshot_to_csv([{'id': 'x', 'amount': '=1+1'}], Path(root) / 'bad.csv')
             self.assertFalse((Path(root) / 'bad.csv').exists())
 
+    def test_csv_late_invalid_row_removes_partial_output(self):
+        rows = [{'id': str(i), 'amount': '1.00'} for i in range(1000)]
+        rows.append({'id': 'invalid', 'amount': 'not a number'})
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            path = Path(root) / 'partial.csv'
+            with self.assertRaises(ValueError):
+                snapshot_to_csv(rows, path)
+            self.assertFalse(path.exists())
+
     def test_optional_split_parent_data_is_kept_separate(self):
         rows = [{'id': 'a', 'parentId': 'p'}, {'id': 'b', 'parentId': 'p'}]
         def request(_):
