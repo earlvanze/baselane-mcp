@@ -10,6 +10,32 @@ from datetime import date
 
 
 class LiveReadTests(unittest.TestCase):
+    def test_missing_tag_filters_and_pagination(self):
+        rows = [
+            {'id': '1', 'propertyId': None, 'tagId': 'category'},
+            {'id': '2', 'propertyId': 'property', 'tagId': ''},
+            {'id': '3', 'propertyId': ' ', 'tagId': None},
+            {'id': '4', 'propertyId': 'property', 'tagId': 'category'},
+        ]
+        request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+        result = search_transactions(request, missing_property=True, limit=1, offset=1)
+        self.assertEqual(([r['id'] for r in result['transactions']], result['matched'], result['truncated']), (['3'], 2, False))
+        result = search_transactions(request, missing_category=True)
+        self.assertEqual([r['id'] for r in result['transactions']], ['2', '3'])
+        result = search_transactions(request, missing_property=True, missing_category=True)
+        self.assertEqual([r['id'] for r in result['transactions']], ['3'])
+
+    def test_missing_tag_filters_reject_conflicts_and_incomplete_data(self):
+        def unexpected(_):
+            self.fail('invalid filter must not query the network')
+        for kwargs in ({'missing_property': True, 'property_id': 'p'},
+                       {'missing_category': True, 'category_id': 'c'}, {'missing_property': 'true'}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                search_transactions(unexpected, **kwargs)
+        request = lambda _: {'data': {'transactions': {'total': 1, 'data': [{'id': '1'}]}}}
+        with self.assertRaises(InconsistentSnapshot):
+            search_transactions(request, missing_property=True)
+
     def test_search_filters_and_reports_truncation(self):
         rows = [{'id': str(i), 'date': '2026-01-02', 'bankAccountId': 'one', 'pending': False} for i in range(3)]
         result = search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}}, account_id='one', limit=2)

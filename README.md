@@ -119,6 +119,8 @@ If a confirmation token is lost, `list_cash_transfer_receipts` lists local plans
 
 `list_live_transactions` fetches a complete visible transaction snapshot, checks pagination and IDs, then filters locally by date, account, property, category and pending status. For timestamps, date filters use the calendar date shown in the ledger value without timezone conversion. It returns at most the requested limit and reports truncation. An offset retrieves later matches with a fresh snapshot, which may have changed between calls. There is no fixed transaction count ceiling; large snapshots require more requests and memory. Financial records appear in the tool response; handle them as private data.
 
+Set `missing_property=true` or `missing_category=true` to find rows with an empty or null tag. Set both to find rows missing both tags; use separate calls to find rows missing either one. A missing-tag filter cannot be combined with the corresponding specific ID. Untagged rows are review candidates, not necessarily errors; split parents and children may both appear.
+
 To save the full visible snapshot without paging through MCP responses, configure the same live session and run:
 
 ```sh

@@ -45,13 +45,18 @@ def read_transactions(graphql, max_rows=None):
 
 
 def search_transactions(graphql, start_date=None, end_date=None, account_id=None,
-                        property_id=None, category_id=None, pending=None, limit=100, offset=0):
+                        property_id=None, category_id=None, pending=None, limit=100, offset=0,
+                        missing_property=False, missing_category=False):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError('limit must be from 1 to 500')
     if pending is not None and not isinstance(pending, bool):
         raise ValueError('pending must be a boolean or null')
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError('offset must be a nonnegative integer')
+    if not isinstance(missing_property, bool) or not isinstance(missing_category, bool):
+        raise ValueError('missing_property and missing_category must be booleans')
+    if (missing_property and property_id is not None) or (missing_category and category_id is not None):
+        raise ValueError('a missing-tag filter cannot be combined with its corresponding ID filter')
     def parse(value):
         if not isinstance(value, str):
             raise ValueError('dates must use YYYY-MM-DD')
@@ -63,9 +68,14 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
     end = parse(end_date) if end_date else None
     if start and end and start > end:
         raise ValueError('start_date must not follow end_date')
+    def missing(value):
+        return value is None or (isinstance(value, str) and not value.strip())
     rows = read_transactions(graphql)
     matches = []
     for row in rows:
+        for enabled, field in ((missing_property, 'propertyId'), (missing_category, 'tagId')):
+            if enabled and field not in row:
+                raise InconsistentSnapshot('transaction response lacks a requested tag field')
         day = _transaction_date(row.get('date')) if start or end else None
         if (start and day < start) or (end and day > end):
             continue
@@ -73,6 +83,10 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
                for field, value in [('bankAccountId', account_id), ('propertyId', property_id), ('tagId', category_id)]):
             continue
         if pending is not None and row.get('pending') is not pending:
+            continue
+        if missing_property and not missing(row['propertyId']):
+            continue
+        if missing_category and not missing(row['tagId']):
             continue
         matches.append(row)
     return {'transactions': matches[offset:offset + limit], 'matched': len(matches), 'offset': offset,
