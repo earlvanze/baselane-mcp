@@ -21,6 +21,7 @@ from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
+from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -198,6 +199,28 @@ def list_live_transactions(start_date: str | None = None, end_date: str | None =
 def search_transaction_snapshot(rows: list[dict[str, Any]], start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None) -> dict[str, Any]:
     """Search supplied transaction rows without contacting Baselane."""
     return _search_transaction_snapshot(rows, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount)
+
+
+@mcp.tool()
+def save_live_transaction_snapshot(name: str) -> dict[str, Any]:
+    """Save a checked live transaction snapshot under a new private local name."""
+    connector = Connector.from_environment()
+    return _save_snapshot(connector.state_dir, name, connector._request)
+
+
+@mcp.tool()
+def list_saved_transaction_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """List names of locally saved transaction snapshots."""
+    return _list_snapshots(Connector.from_environment().state_dir, limit, offset)
+
+
+@mcp.tool()
+def search_saved_transaction_snapshot(name: str, start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None) -> dict[str, Any]:
+    """Search one saved snapshot without connecting or returning the entire ledger."""
+    return _search_saved_snapshot(Connector.from_environment().state_dir, name, start_date=start_date,
+        end_date=end_date, account_id=account_id, property_id=property_id, category_id=category_id,
+        pending=pending, limit=limit, offset=offset, missing_property=missing_property,
+        missing_category=missing_category, merchant=merchant, min_amount=min_amount, max_amount=max_amount)
 
 
 @mcp.tool()

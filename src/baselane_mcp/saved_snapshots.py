@@ -1,0 +1,73 @@
+"""Private named snapshots for stable, paginated MCP searches."""
+from contextlib import contextmanager
+import json
+import os
+import re
+
+from baselane_mcp.connector import _private_file, _state_directory
+from baselane_mcp.export import export_transactions
+from baselane_mcp.live_reads import search_transaction_snapshot
+from baselane_mcp.platform_support import locked
+
+
+def _name(name):
+    reserved = {'CON', 'PRN', 'AUX', 'NUL'} | {f'{prefix}{i}' for prefix in ('COM', 'LPT') for i in range(1, 10)}
+    if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', name) or name.upper() in reserved:
+        raise ValueError('snapshot name must contain 1 to 100 letters, digits, underscores or hyphens and not be a reserved filename')
+    return name
+
+
+@contextmanager
+def _snapshots(state):
+    _state_directory(state)
+    directory = state / 'snapshots'
+    _state_directory(directory)
+    lock_path = state / 'snapshots.lock'
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        _private_file(lock_path)
+        with locked(fd):
+            yield directory
+    finally:
+        os.close(fd)
+
+
+def save_snapshot(state, name, request):
+    name = _name(name)
+    with _snapshots(state) as directory:
+        count = export_transactions(request, directory / (name + '.json'))
+    return {'name': name, 'transactions': count, 'source': 'visible non-deleted Baselane transactions',
+            'note': 'The saved snapshot contains private financial data and may become stale.'}
+
+
+def search_saved_snapshot(state, name, **filters):
+    name = _name(name)
+    with _snapshots(state) as directory:
+        path = directory / (name + '.json')
+        _private_file(path)
+        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        with os.fdopen(fd, 'r', encoding='utf-8') as handle:
+            ledger = json.load(handle)
+    if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
+        raise ValueError('invalid saved transaction snapshot')
+    result = search_transaction_snapshot(ledger['transactions'], **filters)
+    result['source'] = 'saved local snapshot; freshness and completeness are not independently verified'
+    result['snapshot_name'] = name
+    return result
+
+
+def list_snapshots(state, limit=100, offset=0):
+    if type(limit) is not int or not 1 <= limit <= 500 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
+    with _snapshots(state) as directory:
+        names = []
+        for path in directory.iterdir():
+            if path.suffix != '.json' or path.is_symlink() or not path.is_file():
+                continue
+            try:
+                names.append(_name(path.stem))
+            except ValueError:
+                continue
+    names.sort()
+    return {'snapshots': names[offset:offset + limit], 'total': len(names), 'offset': offset,
+            'truncated': offset + limit < len(names)}
