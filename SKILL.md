@@ -51,7 +51,7 @@ For a separately approved later action with an identical GraphQL payload, indepe
 
 For stable pagination over a large ledger, export once with `baselane-workflows export-transactions` and search the saved file using `baselane-workflows search-transactions`; `search_transaction_snapshot` also searches supplied rows offline. A saved snapshot may be incomplete or stale and contains private financial data.
 
-MCP clients can alternatively call `save_live_transaction_snapshot` with a new name, list names using `list_saved_transaction_snapshots`, and page through it with `search_saved_transaction_snapshot`. These files live in the private state directory and may become stale. Set `include_split_parents=true` when saving a snapshot intended for P&L so omitted split parents can be checked offline.
+MCP clients can alternatively call `save_live_transaction_snapshot` with a new name, list names using `list_saved_transaction_snapshots`, inspect counts and split-parent capture with `inspect_saved_transaction_snapshot`, and page through it with `search_saved_transaction_snapshot`. These files live in the private state directory and may become stale. Set `include_split_parents=true` when saving a snapshot intended for P&L so omitted split parents can be checked offline.
 
 Review named snapshots using `review_saved_transaction_tags`, `suggest_saved_transaction_tags`, `review_saved_duplicate_transactions`, and `find_saved_transfer_candidates`. Compare two names with `compare_saved_transaction_snapshots`; a missing row does not establish deletion. These reviews are offline and do not authorize changes.
 

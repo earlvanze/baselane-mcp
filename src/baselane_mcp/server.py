@@ -21,7 +21,7 @@ from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
-from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger
+from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -229,6 +229,12 @@ def prepare_saved_profit_loss(name: str, classifications: dict[str, str], start_
 def list_saved_transaction_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """List names of locally saved transaction snapshots."""
     return _list_snapshots(Connector.from_environment().state_dir, limit, offset)
+
+
+@mcp.tool()
+def inspect_saved_transaction_snapshot(name: str) -> dict[str, Any]:
+    """Summarize a named snapshot and whether split parents were captured, without a live request."""
+    return _inspect_snapshot(Connector.from_environment().state_dir, name)
 
 
 @mcp.tool()

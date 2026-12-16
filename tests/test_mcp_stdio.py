@@ -14,7 +14,8 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 await session.initialize()
                 tools = await session.list_tools()
                 names = {tool.name for tool in tools.tools}
-                self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer'} <= names)
+                self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer',
+                                 'inspect_saved_transaction_snapshot', 'prepare_saved_profit_loss'} <= names)
                 result = await session.call_tool('review_ledger', {'rows': []})
                 self.assertFalse(result.isError)
                 self.assertEqual(result.structuredContent['rows_reviewed'], 0)

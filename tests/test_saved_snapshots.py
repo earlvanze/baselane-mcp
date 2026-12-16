@@ -38,6 +38,10 @@ class SavedSnapshotsTests(unittest.TestCase):
                 server.save_live_transaction_snapshot('changed', include_split_parents=True)
                 connector._request = lambda _: self.fail('unexpected live request')
                 read_parents.side_effect = AssertionError('unexpected parent request')
+                without = server.inspect_saved_transaction_snapshot('without')
+                with_parents = server.inspect_saved_transaction_snapshot('with')
+                self.assertEqual((without['transaction_count'], without['split_parents_captured'], without['split_parent_count']), (2, False, None))
+                self.assertEqual((with_parents['transaction_count'], with_parents['split_parents_captured'], with_parents['split_parent_count']), (2, True, 1))
                 with self.assertRaisesRegex(ValueError, 'lacks split parent'):
                     server.prepare_saved_profit_loss('without', *arguments)
                 with self.assertRaisesRegex(ValueError, 'changed since'):
