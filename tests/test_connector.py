@@ -14,6 +14,24 @@ from baselane_mcp.transfers import BankOtpChallenge
 
 
 class ConnectorTests(unittest.TestCase):
+    def test_metadata_uncertain_write_blocks_retag(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            connector = Connector(headers, base / 'state')
+            live = {'id': 'a', 'date': '2026-02-01', 'amount': '-10', 'bankAccountId': 'one',
+                    'propertyId': None, 'tagId': 'tag', 'pending': False, 'isDeleted': False,
+                    'note': 'before', 'merchantName': 'merchant'}
+            connector.read_metadata = lambda _: dict(live)
+            connector.read = lambda _: dict(live)
+            connector._request = lambda _: (_ for _ in ()).throw(TimeoutError())
+            proposal = connector.preview_metadata('a', 'note', 'after', 'evidence')
+            with self.assertRaises(UncertainWrite):
+                connector.apply_metadata(proposal['proposal'], proposal['sha256'], 'note')
+            retag = connector.preview('a', 'property', 'evidence')
+            with self.assertRaises(RetagError):
+                connector.apply(retag['proposal'], retag['sha256'])
+            self.assertEqual(connector.retag_receipts(['a'])['receipts'][0]['status'], 'applying')
+
     def test_structured_transfer_otp_challenge_is_propagated_without_server_message(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
