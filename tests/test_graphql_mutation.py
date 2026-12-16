@@ -1,5 +1,7 @@
 import tempfile
+import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -183,6 +185,22 @@ class GraphqlMutationTests(unittest.TestCase):
         for invalid in ('', 'contains spaces', 'a' * 129, 1):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 prepare('mutation { x }', intent_id=invalid)
+
+    def test_damaged_receipts_block_other_submissions(self):
+        repeated = prepare(self.preview['proposal']['query'], self.preview['proposal']['variables'], 'new_action')
+        for column, value in (('status', 'unknown'), ('proposal', '{}'),
+                              ('proposal', '{broken'), ('digest', '0' * 64)):
+            with self.subTest(column=column, value=value), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                with self.assertRaises(RuntimeError):
+                    submit(lambda _: (_ for _ in ()).throw(TimeoutError()), state, **{
+                        'proposal': self.preview['proposal'], 'sha256': self.preview['sha256'], 'confirm': True})
+                with closing(sqlite3.connect(state / 'graphql-mutations.sqlite3')) as db:
+                    with db:
+                        db.execute(f'UPDATE receipts SET {column} = ?', (value,))
+                with self.assertRaisesRegex(ValueError, 'receipt.*(unknown|invalid)'):
+                    submit(lambda _: self.fail('unexpected request'), state, repeated['proposal'],
+                           repeated['sha256'], True)
 
     def test_query_formatting_cannot_bypass_uncertain_request(self):
         with self.assertRaises(RuntimeError):

@@ -147,10 +147,26 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
         payload = {key: value for key, value in reviewed['proposal'].items() if key != 'intent_id'}
         fingerprint = _request_fingerprint(payload)
-        for (prior,) in db.execute('SELECT proposal FROM receipts WHERE status = ? AND digest NOT IN (SELECT digest FROM resolutions)', ('applying',)):
-            previous = json.loads(prior)
-            previous.pop('intent_id', None)
-            if _request_fingerprint(previous) == fingerprint:
+        rows = db.execute('SELECT r.digest, r.proposal, r.status, s.digest FROM receipts r '
+                          'LEFT JOIN resolutions s ON r.digest = s.digest')
+        for prior_digest, prior, status, resolution in rows:
+            if status not in ('applying', 'submitted'):
+                raise ValueError('mutation receipt has an unknown status; investigate before submitting')
+            if status != 'applying' or resolution is not None:
+                continue
+            try:
+                previous = json.loads(prior)
+                if not isinstance(previous, dict):
+                    raise ValueError('invalid proposal')
+                checked = prepare(previous.get('query'), previous.get('variables'), previous.get('intent_id'))
+                if (previous != checked['proposal'] or not isinstance(prior_digest, str)
+                        or prior_digest != checked['sha256']):
+                    raise ValueError('invalid proposal or digest')
+                previous_payload = {key: value for key, value in previous.items() if key != 'intent_id'}
+                previous_fingerprint = _request_fingerprint(previous_payload)
+            except (ValueError, TypeError, RecursionError) as exc:
+                raise ValueError('unresolved mutation receipt is invalid; investigate before submitting') from exc
+            if previous_fingerprint == fingerprint:
                 raise ValueError('an identical request has an unresolved receipt; investigate before any retry')
         db.execute('INSERT INTO receipts VALUES (?, ?, ?)', (sha256, _json(reviewed['proposal']), 'applying'))
         db.commit()
