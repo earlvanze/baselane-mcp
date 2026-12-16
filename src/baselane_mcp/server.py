@@ -8,7 +8,8 @@ from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
-from baselane_mcp.live_reads import search_transactions, reconcile_transfer
+from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
+from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
@@ -80,6 +81,25 @@ def review_ledger(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def preview_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], month: str) -> dict[str, Any]:
     """Preview recurring accounting accruals against supplied ledger rows; no writes."""
     return _plan(config, rows, month)
+
+
+@mcp.tool()
+def prepare_profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], start_date: str, end_date: str,
+                        currency: str, property_id: str | None = None, include_manual: bool = True,
+                        include_pending: bool = False) -> dict[str, Any]:
+    """Report supplied transactions using explicitly classified category IDs; no writes."""
+    return _profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
+
+
+@mcp.tool()
+def prepare_live_profit_loss(classifications: dict[str, str], start_date: str, end_date: str, currency: str,
+                             property_id: str | None = None, include_manual: bool = True,
+                             include_pending: bool = False) -> dict[str, Any]:
+    """Report a bounded visible live transaction snapshot using caller-supplied classifications."""
+    rows = read_transactions(Connector.from_environment()._request)
+    result = _profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
+    result['source'] = 'visible live transaction snapshot; excludes hidden and deleted rows'
+    return result
 
 
 @mcp.tool()

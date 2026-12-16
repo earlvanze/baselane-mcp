@@ -12,3 +12,5 @@ Use `list_live_transactions` for a bounded, pagination-checked live snapshot and
 Use `list_browser_statements` to inspect currently displayed rows in an existing local Baselane statements tab. After the user approves a specific row, `download_browser_statement` requests its download using the returned fingerprint and `confirm=true`. Check the browser for the file; the tool cannot confirm completion.
 
 For non-cash accruals and other manual accounting entries, use `prepare_manual_transaction`, get explicit approval of the exact proposal, then call `apply_manual_transaction` with its digest and `confirm=true`. Inspect `get_manual_transaction_receipt` and reconcile the ledger before any further action after an uncertain result.
+
+For a P&L review, use `prepare_live_profit_loss` or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.

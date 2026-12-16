@@ -1,0 +1,73 @@
+import copy
+import unittest
+from unittest.mock import patch
+
+from baselane_mcp.profit_loss import profit_loss
+from baselane_mcp.retag import RetagError
+from baselane_mcp.server import prepare_live_profit_loss
+
+
+def row(ident, amount, category, **overrides):
+    value = {'id': ident, 'amount': amount, 'date': '2026-01-15', 'propertyId': 'home', 'tagId': category,
+             'pending': False, 'isDeleted': False, 'isManual': False, 'isSplit': False, 'parentId': None}
+    value.update(overrides)
+    return value
+
+
+def report(rows, **kwargs):
+    return profit_loss(rows, {'rent': 'income', 'repair': 'expense', 'transfer': 'exclude'},
+                       '2026-01-01', '2026-01-31', 'USD', **kwargs)
+
+
+class ProfitLossTests(unittest.TestCase):
+    def test_income_expense_exclusion_and_unclassified(self):
+        rows = [row('1', '100.00', 'rent'), row('2', '-20.25', 'repair'), row('3', '500', 'transfer'),
+                row('4', '-3.00', None), row('5', '20', 'rent', pending=True),
+                row('6', '-4', 'repair', date='2026-02-01')]
+        result = report(rows)
+        self.assertEqual((result['income'], result['expenses_signed'], result['classified_net']), ('100.00', '-20.25', '79.75'))
+        self.assertEqual((result['excluded_signed'], result['unclassified_signed'], result['unclassified_count']), ('500.00', '-3.00', 1))
+        self.assertEqual(result['status'], 'review_required')
+        self.assertEqual(result['skipped_counts']['pending'], 1)
+        self.assertEqual(result['skipped_counts']['outside_period'], 1)
+        self.assertEqual(next(x for x in result['lines'] if x['classification'] == 'unclassified')['transaction_ids'], ['4'])
+
+    def test_split_parent_is_not_counted_and_property_filter_applies_to_children(self):
+        rows = [row('p', '-100', None, isSplit=True), row('a', '-60', 'repair', parentId='p'),
+                row('b', '-40', 'repair', parentId='p', propertyId='other')]
+        self.assertEqual(report(rows)['expenses_signed'], '-100.00')
+        filtered = report(rows, property_id='home')
+        self.assertEqual(filtered['expenses_signed'], '-60.00')
+        self.assertEqual(filtered['skipped_counts']['split_parents'], 1)
+
+    def test_missing_or_unbalanced_split_rejected(self):
+        parent = row('p', '-100', None, isSplit=True)
+        a = row('a', '-60', 'repair', parentId='p')
+        b = row('b', '-39', 'repair', parentId='p')
+        for rows in ([parent, a], [parent, a, b], [a], [parent, a, dict(b, amount='-40', pending=True)]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                report(rows)
+
+    def test_manual_and_pending_filters_and_signs(self):
+        rows = [row('a', '-10', 'rent', isManual=True), row('b', '3', 'repair', pending=True)]
+        result = report(rows, include_manual=False, include_pending=True)
+        self.assertEqual(result['classified_net'], '3.00')
+        self.assertEqual(result['skipped_counts']['manual'], 1)
+        self.assertEqual(report(rows, include_pending=True)['classified_net'], '-7.00')
+
+    def test_invalid_inputs_and_duplicate_ids_rejected(self):
+        sample = row('1', '1', 'rent')
+        for rows in ([sample, copy.copy(sample)], [dict(sample, pending=None)], [dict(sample, amount='1.001')], [dict(sample, parentId='missing')]):
+            with self.subTest(rows=rows), self.assertRaises((ValueError, RetagError)):
+                report(rows)
+        with self.assertRaises(ValueError):
+            profit_loss([], {'rent': 'maybe'}, '2026-01-01', '2026-01-31', 'USD')
+
+    def test_live_tool_uses_visible_snapshot(self):
+        rows = [row('1', '12', 'rent')]
+        response = {'data': {'transactions': {'total': 1, 'data': rows}}}
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = response
+            result = prepare_live_profit_loss({'rent': 'income'}, '2026-01-01', '2026-01-31', 'USD')
+        self.assertEqual(result['classified_net'], '12.00')
+        self.assertIn('excludes hidden', result['source'])

@@ -75,6 +75,12 @@ The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use 
 
 The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The retag workflow has synthetic tests but has not been validated against a live account in this release. Retagging does not move cash.
 
+### Profit and loss review
+
+`prepare_live_profit_loss` reads up to 5,000 visible, non-deleted transactions; `prepare_profit_loss` accepts caller-supplied rows in the same Baselane GraphQL format. Supply inclusive start and end dates, an assumed three-letter currency, and a mapping from category IDs to `income`, `expense`, or `exclude`. Use `list_live_categories` to discover IDs and review the classification of transfers, principal, and other non-operating activity. A property ID is optional. Manual entries are included and pending transactions excluded by default; both choices are configurable.
+
+Amounts retain their ledger signs, so income plus signed expenses is the classified net. Excluded and unclassified amounts are displayed separately with transaction IDs; any unclassified rows require review even when their net is zero. Split parents are omitted only when all visible children are present, match parent date and status, and sum to the parent. Incomplete splits stop the report instead of guessing. Live reports can stop if Baselane hides part of a split. The source query excludes hidden and deleted rows, has a 5,000-row limit, and pagination checks cannot guarantee a point-in-time snapshot. The currency and classification are user assertions, not verified account properties. Reconcile results against Baselane and your accounting policy; this is a review aid, not a financial statement. Live behavior has not been validated against an account.
+
 ### Manual accounting entries
 
 `prepare_manual_transaction` creates an exact preview of a non-cash manual entry, such as an accrual. Supply a signed decimal amount, date, property and category IDs, merchant name, note, and supporting evidence. Review the proposal and approve it explicitly before calling `apply_manual_transaction` with the unchanged proposal, digest, and `confirm=true`. The bank account is always unset; this does not transfer money.
