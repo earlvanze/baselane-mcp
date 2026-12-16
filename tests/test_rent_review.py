@@ -40,6 +40,30 @@ class RentReviewTests(unittest.TestCase):
             {'property_id': '7', 'matched': 2, 'bucket_counts': {'1_30': 1, '31_60': 0, '61_90': 1, 'over_90': 0}},
             {'property_id': None, 'matched': 2, 'bucket_counts': {'1_30': 1, '31_60': 1, '61_90': 0, 'over_90': 0}},
         ])
+        selected = review_invoice_aging(rows, '2026-03-31', ['OPEN'], property_id='7', limit=1, offset=1)
+        self.assertEqual((selected['property_id'], selected['source_rows'], selected['matched']), ('7', 5, 2))
+        self.assertEqual(len(selected['invoices']), 1)
+        self.assertEqual(selected['property_breakdown'], result['property_breakdown'][:1])
+        self.assertEqual(review_invoice_aging(rows, '2026-03-31', ['OPEN'], property_id='missing')['matched'], 0)
+        with self.assertRaises(ValueError):
+            review_invoice_aging(rows, '2026-03-31', ['OPEN'], property_id=' ')
+
+    def test_live_property_filter_is_local_and_checked_before_request(self):
+        rows = [{'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01', 'propertyUnit': {'propertyId': 7}},
+                {'id': 'b', 'state': 'OPEN', 'dueDate': '2026-01-01', 'propertyUnit': None}]
+        response = {'invoices': rows, 'count': 2, 'windows_read': 1, 'note': 'Window note.'}
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, \
+             patch('baselane_mcp.server._invoices', return_value=response) as direct, \
+             patch('baselane_mcp.server._invoices_by_due_date', return_value=response) as windowed:
+            for start in (None, '2026-01-01'):
+                result = review_live_rent_invoice_aging('2026-03-31', 'OPEN', due_date_start=start, property_id='7')
+                self.assertEqual((result['baselane_count'], result['source_rows'], result['matched']), (2, 2, 1))
+            direct.assert_called_once_with(connector.return_value._request, state='OPEN')
+            windowed.assert_called_once_with(connector.return_value._request, '2026-01-01', '2026-03-31', state='OPEN')
+            connector.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_rent_invoice_aging('2026-03-31', 'OPEN', property_id=' ')
+            connector.assert_not_called()
 
     def test_live_wrapper_reports_upstream_count_and_validates_before_request(self):
         row = {'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'}

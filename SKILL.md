@@ -67,6 +67,8 @@ Pass `lease_id` to the live aging review when reviewing a single lease or narrow
 
 The aging review's `property_breakdown` counts all matched invoices by property and age bucket, regardless of the detail page. A `null` property ID groups invoices without a usable property ID. These counts are not balances owed.
 
+Pass `property_id` to either aging review to page through one property's invoices and counts. Filtering happens locally after the live read, so it does not reduce the source response size; invoices without usable property IDs are excluded.
+
 For external-account tax mappings, review current accounts and entities, then call `prepare_tax_account_mappings` with the selected numeric account and entity IDs and the entity's `BASELANE` or `CUSTOM` type. Obtain explicit approval of the entire returned proposal and digest before submitting it unchanged with `apply_live_graphql_mutation` and `confirm=true`. The preview does not verify selections, and this mutation has not been submitted to a live account. Investigate uncertain results before any further action.
 
 To request a receipts package, first identify and review the transaction IDs, date range, and optional entity IDs with the user. Call `prepare_tax_receipts_package`, obtain explicit approval of the entire returned proposal and digest, then submit it unchanged through `apply_live_graphql_mutation` with `confirm=true`. Treat any returned package URL as private; the response does not verify its contents or download. This mutation has not been submitted to a live account. If the result is uncertain, investigate the receipt and Baselane state before any further action.
