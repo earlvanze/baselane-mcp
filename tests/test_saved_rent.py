@@ -89,6 +89,11 @@ class SavedRentTests(unittest.TestCase):
                 self.assertEqual(first['baselane_filter_state'], 'OPEN')
                 self.assertIsNotNone(first['capture_started_at'])
                 self.assertEqual(server.list_saved_rent_invoice_snapshots()['snapshots'], ['january'])
+                info = server.inspect_saved_rent_invoice_snapshot('january')
+                self.assertEqual((info['invoice_count'], info['date_type'], info['baselane_filter_state']), (2, 'DUE_DATE', 'OPEN'))
+                self.assertEqual((info['start_date'], info['end_date'], info['lease_id'], info['windows_read']),
+                                 ('2026-01-01', '2026-01-31', '2', 2))
+                self.assertNotIn('invoices', info)
                 with self.assertRaises(ValueError):
                     server.delete_saved_rent_invoice_snapshot('january')
                 self.assertTrue(server.delete_saved_rent_invoice_snapshot('january', confirm=True)['deleted'])
@@ -100,6 +105,7 @@ class SavedRentTests(unittest.TestCase):
             with patch('baselane_mcp.saved_rent.invoices_by_payment_date', return_value=source) as collector:
                 saved_rent.save(state, 'paid', object(), 'PAYMENT_DATE', '2026-02-01', '2026-02-28')
                 self.assertEqual(saved_rent.review(state, 'paid')['matched'], 1)
+                self.assertEqual(saved_rent.inspect(state, 'paid')['date_type'], 'PAYMENT_DATE')
                 with self.assertRaisesRegex(ValueError, 'due-date'):
                     saved_rent.review_aging(state, 'paid', '2026-02-28', ['PAID'])
                 with self.assertRaises(ValueError):

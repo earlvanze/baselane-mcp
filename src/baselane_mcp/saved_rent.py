@@ -124,6 +124,20 @@ def review(state, name, limit=100, offset=0, property_id=None, include_amounts=F
     return _capture_context(result, name, capture)
 
 
+def inspect(state, name):
+    """Describe a named capture without exposing invoice records."""
+    capture = _load(state, name)
+    reviewer = _reviewer(capture.get('date_type'))
+    result = reviewer(capture.get('invoices'), capture.get('start_date'), capture.get('end_date'), limit=1)
+    return {'name': name, 'date_type': capture['date_type'],
+            'start_date': capture['start_date'], 'end_date': capture['end_date'],
+            'lease_id': capture.get('lease_id'), 'baselane_filter_state': capture.get('state_filter'),
+            'invoice_count': result['source_rows'], 'windows_read': capture.get('windows_read'),
+            'capture_started_at': capture.get('capture_started_at'),
+            'capture_finished_at': capture.get('capture_finished_at'),
+            'note': 'Private local capture may be stale or incomplete; collection is not point-in-time.'}
+
+
 def review_aging(state, name, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False):
     # Validate request arguments before accessing the capture.
     review_invoice_aging([], as_of_date, states, limit, offset, property_id, include_amounts)
