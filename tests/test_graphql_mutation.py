@@ -1,12 +1,16 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from baselane_mcp.graphql_mutation import prepare, receipts, submit
 
 
 class GraphqlMutationTests(unittest.TestCase):
     def setUp(self):
+        private_acl = patch('baselane_mcp.connector.windows_private', return_value=True)
+        private_acl.start()
+        self.addCleanup(private_acl.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name)
