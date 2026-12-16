@@ -26,6 +26,14 @@ def report(rows, **kwargs):
 
 
 class ProfitLossTests(unittest.TestCase):
+    def test_ledger_timestamps_are_validated_and_use_the_stated_calendar_date(self):
+        rows = [row('1', '10', 'rent', date='2026-01-31T23:30:00-05:00'),
+                row('2', '20', 'rent', date='2026-02-01T00:00:00Z')]
+        self.assertEqual(report(rows)['income'], '10.00')
+        for invalid in ('2026-01-15Tinvalid', '2026-01-15T25:00:00', '2026-01-15 trailing'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                report([row('1', '10', 'rent', date=invalid)])
+
     def test_cli_reports_export_without_network(self):
         with tempfile.TemporaryDirectory() as root:
             ledger, classifications = Path(root) / 'ledger.json', Path(root) / 'classifications.json'
