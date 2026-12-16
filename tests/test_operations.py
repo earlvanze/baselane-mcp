@@ -78,6 +78,9 @@ class OperationTests(unittest.TestCase):
             transactions_query(0)
         with self.assertRaises(ValueError):
             transactions_query(1, 501)
+        with self.assertRaises(ValueError):
+            transactions_query(1, 9)
+        self.assertEqual(transactions_query(1, 10)['variables']['input']['pageLimit'], 10)
 
 
 if __name__ == '__main__':

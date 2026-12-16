@@ -127,10 +127,13 @@ def preview_retag(row: dict[str, Any], new_property_id: str, evidence: str) -> d
     return {'status': 'preview_only', 'proposal': proposal, 'sha256': digest}
 
 
+MIN_TRANSACTION_PAGE_SIZE = 10
+
+
 def transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
     """Construct the fixed read-only GraphQL transaction query used by the core client."""
-    if any(isinstance(v, bool) or not isinstance(v, int) for v in (page, page_size)) or page < 1 or not 1 <= page_size <= 500:
-        raise ValueError('page must be positive and page_size must be 1 to 500')
+    if any(isinstance(v, bool) or not isinstance(v, int) for v in (page, page_size)) or page < 1 or not MIN_TRANSACTION_PAGE_SIZE <= page_size <= 500:
+        raise ValueError('page must be positive and page_size must be 10 to 500')
     fields = ('id amount date time merchantName description name pending propertyId tagId unitId note bankAccountId isManual '
               'tagIdSource propertyTagIdSource tagRuleId propertyRuleId isSplit parentId hidden isDeleted isExternal '
               'isReviewedByUser originalTransaction isDocumentUploaded linkedAssetId linkedLoanId')
