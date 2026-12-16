@@ -28,6 +28,7 @@ def main() -> None:
     search.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     for option in ('start-date', 'end-date', 'account-id', 'property-id', 'category-id', 'merchant', 'min-amount', 'max-amount'):
         search.add_argument('--' + option)
+    search.add_argument('--text', help='Case-insensitive substring in merchant, description, name or note')
     status = search.add_mutually_exclusive_group()
     status.add_argument('--pending', dest='pending', action='store_const', const=True, default=None)
     status.add_argument('--posted', dest='pending', action='store_const', const=False)
@@ -141,7 +142,7 @@ def main() -> None:
                 result = search_transaction_snapshot(ledger['transactions'], args.start_date, args.end_date,
                     args.account_id, args.property_id, args.category_id, args.pending, args.limit, args.offset,
                     args.missing_property, args.missing_category, args.merchant, args.min_amount, args.max_amount,
-                    args.reviewed, args.document_uploaded)
+                    args.reviewed, args.document_uploaded, args.text)
             elif args.command == 'suggest-tags':
                 from baselane_mcp.tag_suggestions import suggest_tags
                 result = suggest_tags(ledger['transactions'], args.start_date, args.end_date, args.limit, args.offset)
