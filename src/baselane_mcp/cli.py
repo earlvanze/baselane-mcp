@@ -20,6 +20,7 @@ def main() -> None:
     accrual.add_argument('--month', required=True, help='YYYY-MM')
     export = sub.add_parser('export-transactions', help='Export a checked live transaction snapshot to private JSON')
     export.add_argument('--output', required=True, help='Absolute path to a new file in a private directory')
+    export.add_argument('--include-split-parents', action='store_true', help='Include omitted parents for offline P&L reconciliation')
     report = sub.add_parser('profit-loss', help='Report on an exported transaction snapshot')
     report.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     report.add_argument('--classifications', required=True, help='JSON object mapping category IDs to income, expense, or exclude')
@@ -41,19 +42,32 @@ def main() -> None:
         if args.command == 'export-transactions':
             from baselane_mcp.connector import Connector
             from baselane_mcp.export import export_transactions
-            count = export_transactions(Connector.from_environment()._request, Path(args.output))
+            connector = Connector.from_environment()
+            count = export_transactions(connector._request, Path(args.output),
+                                        connector.read_split_parents if args.include_split_parents else None)
             print(json.dumps({'status': 'exported', 'transactions': count, 'path': args.output}))
             return
         if args.command == 'profit-loss':
-            from baselane_mcp.profit_loss import profit_loss
+            from baselane_mcp.profit_loss import report_snapshot, _id
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
                 raise ValueError('ledger JSON must contain a transactions array')
             with open(args.classifications, encoding='utf-8-sig') as handle:
                 classifications = json.load(handle)
-            result = profit_loss(ledger['transactions'], classifications, args.start_date, args.end_date,
-                                 args.currency, args.property_id, not args.exclude_manual, args.include_pending)
+            parents = ledger.get('split_parents', [])
+            if not isinstance(parents, list) or any(not isinstance(parent, dict) for parent in parents):
+                raise ValueError('split_parents must be an array of objects')
+            indexed = {_id(parent.get('id')): parent for parent in parents}
+            if len(indexed) != len(parents):
+                raise ValueError('duplicate split parent ID')
+            def read_parents(ids):
+                if any(ident not in indexed for ident in ids):
+                    raise ValueError('export lacks split parent data; export again with --include-split-parents')
+                return [indexed[ident] for ident in ids]
+            result = report_snapshot(ledger['transactions'], read_parents, classifications, args.start_date,
+                                     args.end_date, args.currency, args.property_id,
+                                     not args.exclude_manual, args.include_pending)
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return

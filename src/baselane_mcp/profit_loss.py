@@ -77,6 +77,29 @@ def reconcile_live_split_parents(rows, read_parents):
     return rows + parents
 
 
+def report_snapshot(snapshot, read_parents, classifications, start_date, end_date, currency,
+                    property_id=None, include_manual=True, include_pending=False):
+    """Report splits touching a period, using a supplied parent reader."""
+    profit_loss([], classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
+    if not isinstance(snapshot, list) or any(not isinstance(row, dict) for row in snapshot):
+        raise ValueError('snapshot must be a list of transactions')
+    in_period = [row for row in snapshot if start_date <= _date(row.get('date'), row=True) <= end_date]
+    split_ids = {_id(row['parentId']) for row in in_period if row.get('parentId') is not None}
+    split_ids.update(_id(row.get('id')) for row in in_period if row.get('isSplit') is True)
+    rows = [row for row in snapshot if start_date <= _date(row.get('date'), row=True) <= end_date
+            or _id(row.get('id')) in split_ids
+            or (row.get('parentId') is not None and _id(row['parentId']) in split_ids)]
+    original_rows = len(rows)
+    rows = reconcile_live_split_parents(rows, read_parents)
+    result = profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
+    result['source_rows'] = len(snapshot)
+    result['reconciled_parent_count'] = len(rows) - original_rows
+    outside_period = len(snapshot) - len(in_period)
+    if outside_period:
+        result['skipped_counts']['outside_period'] = outside_period
+    return result
+
+
 def profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], start_date: str, end_date: str,
                 currency: str, property_id: str | None = None, include_manual: bool = True,
                 include_pending: bool = False) -> dict[str, Any]:

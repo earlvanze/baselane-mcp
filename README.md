@@ -145,7 +145,9 @@ To save the full visible snapshot without paging through MCP responses, configur
 baselane-workflows export-transactions --output /absolute/path/to/private-directory/ledger.json
 ```
 
-The command creates a new private JSON file and refuses to overwrite an existing path. The destination directory must be private under the same ownership and ACL rules as the state directory. Values are preserved as returned by the API; the JSON includes sensitive financial records, not credentials. The snapshot excludes hidden and deleted transactions. Pagination checks cannot guarantee a point-in-time snapshot while the ledger changes. This export uses the unofficial API and has synthetic tests but has not been validated live.
+The command creates a new private JSON file and refuses to overwrite an existing path. The destination directory must be private under the same ownership and ACL rules as the state directory. Values are preserved as returned by the API; the JSON includes sensitive financial records, not credentials. The snapshot excludes hidden and deleted transactions. Pagination checks cannot guarantee a point-in-time snapshot while the ledger changes. This export uses the unofficial API. An export and offline report have been exercised against a live account, but the API may change.
+
+For offline P&L, add `--include-split-parents` to include separately stored parent records for split children whose parents are omitted from the visible snapshot. This makes additional read-only API requests and can take time on large ledgers. Parent records can contain metadata for hidden or deleted allocations. The report checks the saved parents against their children and fails if relevant records are inconsistent. Older exports without parent records can still be reviewed, but a P&L that needs an omitted parent requires a new export with this option.
 
 Review missing tags from the saved snapshot without connecting or sending the ledger through MCP:
 
