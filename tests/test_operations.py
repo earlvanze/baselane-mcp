@@ -69,6 +69,11 @@ class OperationTests(unittest.TestCase):
         payload = transactions_query(1, 200)
         self.assertTrue(payload['query'].startswith('query Transactions'))
         self.assertEqual(payload['variables']['input']['pageLimit'], 200)
+        from graphql import parse
+        data = parse(payload['query']).definitions[0].selection_set.selections[0].selection_set.selections[1]
+        fields = {field.name.value for field in data.selection_set.selections}
+        self.assertTrue({'time', 'isExternal', 'isReviewedByUser', 'tagRuleId', 'propertyRuleId',
+                         'originalTransaction', 'isDocumentUploaded', 'linkedAssetId', 'linkedLoanId'} <= fields)
         with self.assertRaises(ValueError):
             transactions_query(0)
         with self.assertRaises(ValueError):

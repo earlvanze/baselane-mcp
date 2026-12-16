@@ -227,7 +227,7 @@ To save the full visible snapshot without paging through MCP responses, configur
 baselane-workflows export-transactions --output /absolute/path/to/private-directory/ledger.json
 ```
 
-The command creates a new private JSON file and refuses to overwrite an existing path. The destination directory must be private under the same ownership and ACL rules as the state directory. Values are preserved as returned by the API; the JSON includes sensitive financial records, not credentials. The snapshot excludes hidden and deleted transactions. Pagination checks cannot guarantee a point-in-time snapshot while the ledger changes. This export uses the unofficial API. An export and offline report have been exercised against a live account, but the API may change.
+The command creates a new private JSON file and refuses to overwrite an existing path. The destination directory must be private under the same ownership and ACL rules as the state directory. Values are preserved as returned by the API; transaction fields include review and document-upload status, tagging rule IDs, linked asset and loan IDs, and original transaction details where available. The JSON includes sensitive financial records, not credentials. The snapshot excludes hidden and deleted transactions. Pagination checks cannot guarantee a point-in-time snapshot while the ledger changes. This export uses the unofficial API. An earlier export and offline report have been exercised against a live account; the expanded field selection has synthetic coverage and the API may change.
 
 Search and page through the same saved snapshot without refetching the ledger:
 
