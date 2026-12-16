@@ -31,6 +31,12 @@ def main() -> None:
     status = search.add_mutually_exclusive_group()
     status.add_argument('--pending', dest='pending', action='store_const', const=True, default=None)
     status.add_argument('--posted', dest='pending', action='store_const', const=False)
+    review_status = search.add_mutually_exclusive_group()
+    review_status.add_argument('--reviewed', dest='reviewed', action='store_const', const=True, default=None)
+    review_status.add_argument('--unreviewed', dest='reviewed', action='store_const', const=False)
+    document_status = search.add_mutually_exclusive_group()
+    document_status.add_argument('--document-uploaded', dest='document_uploaded', action='store_const', const=True, default=None)
+    document_status.add_argument('--no-document', dest='document_uploaded', action='store_const', const=False)
     search.add_argument('--missing-property', action='store_true')
     search.add_argument('--missing-category', action='store_true')
     search.add_argument('--limit', type=int, default=100, help='Maximum results per page (1–500)')
@@ -134,7 +140,8 @@ def main() -> None:
                 from baselane_mcp.live_reads import search_transaction_snapshot
                 result = search_transaction_snapshot(ledger['transactions'], args.start_date, args.end_date,
                     args.account_id, args.property_id, args.category_id, args.pending, args.limit, args.offset,
-                    args.missing_property, args.missing_category, args.merchant, args.min_amount, args.max_amount)
+                    args.missing_property, args.missing_category, args.merchant, args.min_amount, args.max_amount,
+                    args.reviewed, args.document_uploaded)
             elif args.command == 'suggest-tags':
                 from baselane_mcp.tag_suggestions import suggest_tags
                 result = suggest_tags(ledger['transactions'], args.start_date, args.end_date, args.limit, args.offset)

@@ -59,11 +59,13 @@ def search_transaction_snapshot(rows, *args, **kwargs):
 def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=None,
                         property_id=None, category_id=None, pending=None, limit=100, offset=0,
                         missing_property=False, missing_category=False, merchant=None,
-                        min_amount=None, max_amount=None):
+                        min_amount=None, max_amount=None, reviewed=None, document_uploaded=None):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError('limit must be from 1 to 500')
     if pending is not None and not isinstance(pending, bool):
         raise ValueError('pending must be a boolean or null')
+    if any(value is not None and type(value) is not bool for value in (reviewed, document_uploaded)):
+        raise ValueError('reviewed and document_uploaded must be booleans or null')
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError('offset must be a nonnegative integer')
     if not isinstance(missing_property, bool) or not isinstance(missing_category, bool):
@@ -107,6 +109,9 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
                 raise InconsistentSnapshot('transaction response lacks a valid requested identifier field')
         if pending is not None and type(row.get('pending')) is not bool:
             raise InconsistentSnapshot('transaction response lacks a valid pending status')
+        for value, field in ((reviewed, 'isReviewedByUser'), (document_uploaded, 'isDocumentUploaded')):
+            if value is not None and type(row.get(field)) is not bool:
+                raise InconsistentSnapshot('transaction response lacks a valid requested review or document status')
         if merchant is not None and ('merchantName' not in row or not isinstance(row['merchantName'], (str, type(None)))):
             raise InconsistentSnapshot('transaction response lacks a valid merchant name')
         amount = None
@@ -122,6 +127,10 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
                for field, value in [('bankAccountId', account_id), ('propertyId', property_id), ('tagId', category_id)]):
             continue
         if pending is not None and row.get('pending') is not pending:
+            continue
+        if reviewed is not None and row['isReviewedByUser'] is not reviewed:
+            continue
+        if document_uploaded is not None and row['isDocumentUploaded'] is not document_uploaded:
             continue
         if merchant is not None and merchant.casefold() not in (row['merchantName'] or '').casefold():
             continue

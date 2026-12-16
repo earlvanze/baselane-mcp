@@ -16,6 +16,31 @@ from datetime import date
 
 
 class LiveReadTests(unittest.TestCase):
+    def test_review_and_document_filters_across_live_saved_and_cli_search(self):
+        rows = [{'id': '1', 'isReviewedByUser': False, 'isDocumentUploaded': False},
+                {'id': '2', 'isReviewedByUser': True, 'isDocumentUploaded': False},
+                {'id': '3', 'isReviewedByUser': False, 'isDocumentUploaded': True}]
+        request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+        result = search_transactions(request, reviewed=False, document_uploaded=False)
+        self.assertEqual([row['id'] for row in result['transactions']], ['1'])
+        self.assertEqual(search_transaction_snapshot(rows, reviewed=True)['transactions'][0]['id'], '2')
+        self.assertEqual(search_snapshot_tool(rows, document_uploaded=True)['transactions'][0]['id'], '3')
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'ledger.json'
+            path.write_text(json.dumps({'transactions': rows}), encoding='utf-8')
+            output = io.StringIO()
+            with patch('sys.argv', ['baselane-workflows', 'search-transactions', '--ledger', str(path),
+                                    '--unreviewed', '--no-document']), redirect_stdout(output):
+                main()
+            self.assertEqual(json.loads(output.getvalue())['transactions'][0]['id'], '1')
+        for field in ('reviewed', 'document_uploaded'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                search_transactions(lambda _: self.fail('unexpected request'), **{field: 'false'})
+            for bad in (None, 'false', 0):
+                row = dict(rows[0], **{('isReviewedByUser' if field == 'reviewed' else 'isDocumentUploaded'): bad})
+                with self.subTest(field=field, bad=bad), self.assertRaises(InconsistentSnapshot):
+                    search_transaction_snapshot([row], **{field: False})
+
     def test_saved_snapshot_search_pages_large_ledger_without_network(self):
         rows = [{'id': str(i), 'merchantName': 'Example', 'amount': '-10', 'pending': False} for i in range(5101)]
         with tempfile.TemporaryDirectory() as root:
