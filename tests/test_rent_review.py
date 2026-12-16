@@ -29,9 +29,9 @@ class RentReviewTests(unittest.TestCase):
     def test_live_wrapper_reports_upstream_count_and_validates_before_request(self):
         row = {'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'}
         with patch('baselane_mcp.server.Connector.from_environment') as connector, \
-             patch('baselane_mcp.server._invoices', return_value={'invoices': [row], 'count': 2}) as query:
+             patch('baselane_mcp.server._invoices', return_value={'invoices': [row], 'count': 1}) as query:
             result = review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING')
-            self.assertEqual(result['baselane_count'], 2)
+            self.assertEqual(result['baselane_count'], 1)
             self.assertEqual(result['matched'], 1)
             self.assertEqual(result['states'], ['AWAITING_VERIFICATION'])
             self.assertEqual(result['baselane_filter_state'], 'PAYMENT_OUTSTANDING')
@@ -41,6 +41,18 @@ class RentReviewTests(unittest.TestCase):
             self.assertEqual(query.call_count, 1)
             query.return_value = {'invoices': [], 'count': 0}
             self.assertEqual(review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING')['states'], [])
+
+    def test_live_aging_rejects_mismatched_counts(self):
+        row = {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01'}
+        with patch('baselane_mcp.server.Connector.from_environment'), \
+             patch('baselane_mcp.server._invoices') as direct, \
+             patch('baselane_mcp.server._invoices_by_due_date') as windowed:
+            for start, query in ((None, direct), ('2026-01-01', windowed)):
+                for count in (-1, 0, 2):
+                    with self.subTest(start=start, count=count):
+                        query.return_value = {'invoices': [row], 'count': count}
+                        with self.assertRaisesRegex(ValueError, 'invoice count does not match'):
+                            review_live_rent_invoice_aging('2026-03-31', 'OPEN', due_date_start=start)
 
     def test_live_aging_uses_checked_windows_when_start_date_is_supplied(self):
         rows = [{'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'},

@@ -283,6 +283,8 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100
         source = _invoices(request, state=state, **lease_filter)
     else:
         source = _invoices_by_due_date(request, due_date_start, as_of_date, state=state, **lease_filter)
+    if source['count'] < 0 or source['count'] != len(source['invoices']):
+        raise ValueError('invoice count does not match returned records; aging review cannot be completed')
     # The server filter is a summary group, not necessarily an invoice's state.
     # Review every returned invoice using the actual states in the response.
     actual_states = set()
