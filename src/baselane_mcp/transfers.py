@@ -5,7 +5,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal, InvalidOperation
-import fcntl
 import hashlib
 import json
 import os
@@ -13,6 +12,7 @@ from pathlib import Path
 import tempfile
 from typing import Any, Callable, Iterator
 import uuid
+from baselane_mcp.platform_support import locked
 
 
 TRANSFER_ACCOUNTS_QUERY = """
@@ -353,11 +353,12 @@ def _write_state(path: Path, payload: dict[str, Any]) -> None:
         os.fsync(handle.fileno())
         temporary_path = Path(handle.name)
     os.replace(temporary_path, path)
-    dir_fd = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(dir_fd)
-    finally:
-        os.close(dir_fd)
+    if os.name != 'nt':
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
 
 
 def get_transfer_state(
@@ -394,11 +395,8 @@ def _state_lock(path: Path) -> Iterator[None]:
     lock_path = path.with_suffix(path.suffix + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a", encoding="utf-8") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        try:
+        with locked(handle.fileno()):
             yield
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _account_by_transfer_id(
