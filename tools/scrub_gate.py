@@ -3,8 +3,8 @@
 
 Generic rules always run. Operator-specific terms (property names, entity names, account handles) come from a
 denylist file kept OUTSIDE this repository (--denylist FILE or SCRUB_DENYLIST_FILE): a committed denylist would
-itself disclose the names. A line is exempt when it is clearly synthetic (example/sample/placeholder words) or ends
-with `scrub: allow (<reason>)`. File names are scanned too.
+itself disclose the names. Synthetic labels exempt ordinary generic identifiers, but not secret-shaped values.
+An explicit `scrub: allow (<reason>)` exempts a line. File names are scanned too. Matched values are redacted.
 
 Exit 0 clean, 1 findings, 2 usage/config error.
 """
@@ -29,6 +29,8 @@ ALLOW_MARK = re.compile(r'scrub: allow \(.+\)')
 # Fixtures that must look like identifiers. Exempt from the generic rules only; the operator denylist always applies.
 EXEMPT_PATHS = {'tests/test_scrub_gate.py', 'tests/test_har_scrub.py'}
 SKIP_SUFFIX = {'.lock', '.png', '.jpg', '.jpeg', '.gif', '.pdf', '.ico', '.zip', '.gz'}
+# Example labels do not make a credential safe to publish.
+SECRET_RULES = {'jwt', 'bearer', 'cookie_value', 'secret_shape'}
 
 
 def tracked_files(root):
@@ -44,7 +46,7 @@ def load_denylist(path):
         line = line.strip()
         if line and not line.startswith('#'):
             if len(line) < 3:
-                raise ValueError(f'denylist term too short to match safely: {line!r}')
+                raise ValueError('denylist contains a term too short to match safely')
             terms.append(re.compile(r'(?<![A-Za-z0-9])' + re.escape(line) + r'(?![A-Za-z0-9])', re.IGNORECASE))
     return terms
 
@@ -59,12 +61,12 @@ def scan_text(name, text, denylist=(), generic=True):
         allowed = bool(ALLOW_MARK.search(line))
         for term in denylist:
             if not allowed and (m := term.search(line)):
-                findings.append((name, number, 'denylist', m.group(0)[:40]))
-        if allowed or SYNTHETIC.search(line):
+                findings.append((name, number, 'denylist', '<redacted>'))
+        if allowed:
             continue
         for rule, regex in rules.items():
-            if m := regex.search(line):
-                findings.append((name, number, rule, m.group(0)[:40]))
+            if (rule in SECRET_RULES or not SYNTHETIC.search(line)) and regex.search(line):
+                findings.append((name, number, rule, '<redacted>'))
     return findings
 
 
