@@ -10,6 +10,29 @@ from datetime import date
 
 
 class LiveReadTests(unittest.TestCase):
+    def test_merchant_and_signed_amount_filters(self):
+        rows = [{'id': '1', 'merchantName': 'Example Store', 'amount': '-10.50'},
+                {'id': '2', 'merchantName': 'EXAMPLE shop', 'amount': '-5'},
+                {'id': '3', 'merchantName': None, 'amount': '10.50'}]
+        request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+        result = search_transactions(request, merchant='example', min_amount='-10.50', max_amount='-10.50')
+        self.assertEqual([row['id'] for row in result['transactions']], ['1'])
+        self.assertEqual(search_transactions(request, merchant='EXAMPLE', limit=1, offset=1)['transactions'][0]['id'], '2')
+        self.assertEqual(search_transactions(request, min_amount='0')['matched'], 1)
+
+    def test_merchant_and_amount_filters_reject_invalid_values(self):
+        def unexpected(_):
+            self.fail('invalid filter must not query the network')
+        for kwargs in ({'merchant': ' '}, {'merchant': 7}, {'min_amount': 'NaN'},
+                       {'max_amount': 5}, {'min_amount': '2', 'max_amount': '1'}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                search_transactions(unexpected, **kwargs)
+        for kwargs, row in (({'merchant': 'x'}, {'id': '1'}),
+                            ({'merchant': 'x'}, {'id': '1', 'merchantName': 1}),
+                            ({'min_amount': '0'}, {'id': '1', 'amount': None})):
+            with self.subTest(kwargs=kwargs, row=row), self.assertRaises(InconsistentSnapshot):
+                search_transactions(lambda _: {'data': {'transactions': {'total': 1, 'data': [row]}}}, **kwargs)
+
     def test_missing_tag_filters_and_pagination(self):
         rows = [
             {'id': '1', 'propertyId': None, 'tagId': 'category'},

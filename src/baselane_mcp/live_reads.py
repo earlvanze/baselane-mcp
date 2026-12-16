@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from baselane_mcp.operations import transactions_query, transfer_candidates, _date
 from baselane_mcp.service import collect_transactions, InconsistentSnapshot, transaction_date as _transaction_date
 from baselane_mcp.transfers import get_transfer_state, list_active_transfer_accounts
+from baselane_mcp.workflows import _amount
 
 
 def read_transactions(graphql, max_rows=None):
@@ -27,7 +28,8 @@ def read_transactions(graphql, max_rows=None):
 
 def search_transactions(graphql, start_date=None, end_date=None, account_id=None,
                         property_id=None, category_id=None, pending=None, limit=100, offset=0,
-                        missing_property=False, missing_category=False):
+                        missing_property=False, missing_category=False, merchant=None,
+                        min_amount=None, max_amount=None):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError('limit must be from 1 to 500')
     if pending is not None and not isinstance(pending, bool):
@@ -41,6 +43,16 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
     for value in (account_id, property_id, category_id):
         if value is not None and (not isinstance(value, str) or not value.strip()):
             raise ValueError('account, property and category filters must be nonempty strings or null')
+    if merchant is not None and (not isinstance(merchant, str) or not merchant.strip()):
+        raise ValueError('merchant must be a nonempty string or null')
+    bounds = []
+    for value in (min_amount, max_amount):
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError('amount bounds must be decimal strings or null')
+        bounds.append(_amount(value) if value is not None else None)
+    minimum, maximum = bounds
+    if minimum is not None and maximum is not None and minimum > maximum:
+        raise ValueError('min_amount must not exceed max_amount')
     def parse(value):
         if not isinstance(value, str):
             raise ValueError('dates must use YYYY-MM-DD')
@@ -65,6 +77,14 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
                 raise InconsistentSnapshot('transaction response lacks a valid requested identifier field')
         if pending is not None and type(row.get('pending')) is not bool:
             raise InconsistentSnapshot('transaction response lacks a valid pending status')
+        if merchant is not None and ('merchantName' not in row or not isinstance(row['merchantName'], (str, type(None)))):
+            raise InconsistentSnapshot('transaction response lacks a valid merchant name')
+        amount = None
+        if minimum is not None or maximum is not None:
+            try:
+                amount = _amount(row.get('amount'))
+            except ValueError as exc:
+                raise InconsistentSnapshot('transaction response lacks a valid amount') from exc
         day = _transaction_date(row.get('date')) if start or end else None
         if (start and day < start) or (end and day > end):
             continue
@@ -72,6 +92,10 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
                for field, value in [('bankAccountId', account_id), ('propertyId', property_id), ('tagId', category_id)]):
             continue
         if pending is not None and row.get('pending') is not pending:
+            continue
+        if merchant is not None and merchant.casefold() not in (row['merchantName'] or '').casefold():
+            continue
+        if (minimum is not None and amount < minimum) or (maximum is not None and amount > maximum):
             continue
         if missing_property and not missing(row['propertyId']):
             continue
