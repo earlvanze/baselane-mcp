@@ -9,7 +9,7 @@ from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
 from baselane_mcp.graphql_query import run_query as _run_graphql_query
 from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, submit as _submit_graphql_mutation, receipts as _graphql_mutation_receipts, get_receipt as _get_graphql_mutation_receipt, resolve_receipt as _resolve_graphql_mutation_receipt
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
-from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts
+from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
@@ -96,6 +96,18 @@ def list_manual_transaction_receipts(limit: int = 50, offset: int = 0) -> dict[s
 def get_manual_transaction_receipt(proposal: dict[str, Any], sha256: str) -> dict[str, Any]:
     """Inspect local submission status after a manual accounting entry attempt."""
     return _manual_receipt(Connector.from_environment(), proposal, sha256)
+
+
+@mcp.tool()
+def resolve_manual_transaction_receipt(entry_key: str, sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an independent investigation of an uncertain manual entry."""
+    return _resolve_manual_receipt(Connector.from_environment(), entry_key, sha256, outcome, evidence, confirm)
+
+
+@mcp.tool()
+def list_manual_transaction_resolutions(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List archived manual-entry investigations and proposals."""
+    return _list_manual_resolutions(Connector.from_environment(), limit, offset)
 
 
 @mcp.tool()

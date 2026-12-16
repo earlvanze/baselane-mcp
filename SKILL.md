@@ -27,6 +27,8 @@ For uncertain retags, metadata changes, splits, or manual deletions, independent
 
 For an uncertain cash transfer, independently investigate before recording a user conclusion with `record_cash_transfer_reconciliation`. A resolution is a user assertion, not proof of settlement. A separately approved identical transfer requires a distinct intent and a new preview; never use an intent to bypass unresolved uncertainty.
 
+For uncertain manual entry creation, independently investigate before `resolve_manual_transaction_receipt`. A confirmed-absent entry can be newly previewed and approved, subject to a fresh duplicate check; the original digest remains blocked. Inspect archived evidence with `list_manual_transaction_resolutions`.
+
 Use `review_live_duplicate_transactions`, `review_duplicate_transactions`, or `baselane-workflows review-duplicates` to find possible duplicate entries. Matching entries can be legitimate; verify evidence independently before taking action.
 
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.
