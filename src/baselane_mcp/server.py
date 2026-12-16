@@ -38,9 +38,9 @@ def get_auth_status() -> dict[str, Any]:
 
 
 @mcp.tool()
-def check_browser_session() -> dict[str, Any]:
-    """Check an existing local browser session using a read-only request."""
-    return _browser_session()
+def check_browser_session(refresh: bool = False) -> dict[str, Any]:
+    """Check a browser session; refresh=true reloads the tab to capture App Check in memory."""
+    return _browser_session(refresh=refresh)
 
 
 @mcp.tool()
