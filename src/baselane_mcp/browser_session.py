@@ -67,7 +67,7 @@ def check_browser_session():
 
     # The expression returns a boolean only: account records and credentials never leave the browser.
     payload = json.dumps(_account_query(), separators=(',', ':'))
-    expression = "(async () => { try { const r = await fetch('https://orchestration.baselane.com/graphql', {method:'POST', credentials:'include', headers:{'content-type':'application/json'}, body:JSON.stringify(" + payload + ")}); const j = await r.json(); return r.ok && !j.errors && Array.isArray(j.data?.bankAccounts); } catch (_) { return false; } })()"
+    expression = "(async () => { try { const validPage = () => location.origin === 'https://app.baselane.com' && !/^\\/(login|signin)/i.test(location.pathname); if (!validPage()) return false; const r = await fetch('https://orchestration.baselane.com/graphql', {method:'POST', credentials:'include', headers:{'content-type':'application/json'}, body:JSON.stringify(" + payload + ")}); const j = await r.json(); return validPage() && r.ok && !j.errors && Array.isArray(j.data?.bankAccounts); } catch (_) { return false; } })()"
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as ws:
             ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': expression, 'awaitPromise': True, 'returnByValue': True, 'timeout': 8000}}))
