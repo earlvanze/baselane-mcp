@@ -114,6 +114,13 @@ class ProfitLossTests(unittest.TestCase):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 report(rows)
 
+    def test_single_allocation_must_equal_its_parent(self):
+        parent = row('p', '-100', None, isSplit=True)
+        child = row('a', '-100', 'repair', parentId='p')
+        self.assertEqual(report([parent, child])['expenses_signed'], '-100.00')
+        with self.assertRaises(ValueError):
+            report([parent, dict(child, amount='-99')])
+
     def test_manual_and_pending_filters_and_signs(self):
         rows = [row('a', '-10', 'rent', isManual=True), row('b', '3', 'repair', pending=True)]
         result = report(rows, include_manual=False, include_pending=True)

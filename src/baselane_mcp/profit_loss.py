@@ -129,7 +129,7 @@ def profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], sta
     for row in normalized.values():
         if not row['deleted'] and row['split']:
             group = children[row['id']]
-            if row['parent'] is not None or len(group) < 2 or sum((child['amount'] for child in group), Decimal(0)) != row['amount']:
+            if row['parent'] is not None or not group or sum((child['amount'] for child in group), Decimal(0)) != row['amount']:
                 raise ValueError('split children are missing or do not sum to the parent')
     groups = {}
     counts = defaultdict(int)
