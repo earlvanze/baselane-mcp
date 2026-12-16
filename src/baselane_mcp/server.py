@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
+from baselane_mcp.graphql_query import run_query as _run_graphql_query
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
@@ -162,6 +163,12 @@ def list_live_categories() -> dict[str, Any]:
 def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False) -> dict[str, Any]:
     """Read and locally filter a snapshot; missing-tag filters may be combined."""
     return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category)
+
+
+@mcp.tool()
+def run_live_graphql_query(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Execute one read-only GraphQL query against the configured Baselane connector."""
+    return _run_graphql_query(Connector.from_environment()._request, query, variables)
 
 
 @mcp.tool()

@@ -23,4 +23,6 @@ For non-cash accruals and other manual accounting entries, use `prepare_manual_t
 
 For a P&L review, use `prepare_live_profit_loss` or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.
 
+Use `run_live_graphql_query` for a single read-only GraphQL query when the dedicated tools do not expose a needed field. Limit requested data to what is needed and treat the response as private. Use the dedicated approval workflows for changes.
+
 For initial live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. Never ask them to paste session headers into the conversation.
