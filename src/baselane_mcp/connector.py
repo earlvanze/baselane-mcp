@@ -20,6 +20,7 @@ from typing import Any
 from baselane_mcp.retag import RetagError, ResponseTooLarge, apply, preview, apply_category, preview_category, preview_metadata, apply_note, apply_merchant
 from baselane_mcp.batch_retag import apply_batch, preview_batch
 from baselane_mcp.splitting import apply_split, preview_split
+from baselane_mcp.manual_delete import apply_delete, preview_delete
 from baselane_mcp.platform_support import locked, windows_private
 from baselane_mcp.transfers import BankOtpChallenge, is_bank_otp_challenge
 
@@ -229,6 +230,12 @@ class Connector:
 
     def apply_batch(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
         return self._apply_with_lock(proposal, digest, apply_batch)
+
+    def preview_manual_delete(self, transaction_id: str, evidence: str) -> dict[str, Any]:
+        return preview_delete(self.read_split_parent, transaction_id, evidence)
+
+    def apply_manual_delete(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        return self._apply_with_lock(proposal, digest, apply_delete, self.read_split_parent)
 
     def preview_split(self, transaction_id: str, components: list[dict[str, str]], evidence: str) -> dict[str, Any]:
         return preview_split(self.read_split_parent, transaction_id, components, evidence)

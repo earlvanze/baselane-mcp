@@ -71,6 +71,20 @@ def apply_manual_transaction(proposal: dict[str, Any], sha256: str, confirm: boo
 
 
 @mcp.tool()
+def prepare_manual_transaction_deletion(transaction_id: str, evidence: str) -> dict[str, Any]:
+    """Preview deletion of an unsplit, non-bank manual accounting entry."""
+    return Connector.from_environment().preview_manual_delete(transaction_id, evidence)
+
+
+@mcp.tool()
+def apply_manual_transaction_deletion(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Delete exactly the approved manual entry and verify its live readback."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact deletion is required')
+    return Connector.from_environment().apply_manual_delete(proposal, sha256)
+
+
+@mcp.tool()
 def list_manual_transaction_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List locally recorded manual-entry receipts and recover stored proposals."""
     return _list_manual_receipts(Connector.from_environment(), limit, offset)
