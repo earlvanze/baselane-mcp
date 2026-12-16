@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from graphql import GraphQLError, OperationType, parse
-from graphql.language.ast import FragmentDefinitionNode, OperationDefinitionNode
+from graphql.language.ast import FieldNode, FragmentDefinitionNode, OperationDefinitionNode
 
 from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.platform_support import locked
@@ -52,6 +52,14 @@ def prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str 
     return {'proposal': proposal, 'sha256': digest}
 
 
+def _required_direct_fields(query: str) -> set[str]:
+    """Find unconditional root response keys without interpreting fragments or directives."""
+    operation = next(node for node in parse(query).definitions if isinstance(node, OperationDefinitionNode))
+    return {field.alias.value if field.alias else field.name.value
+            for field in operation.selection_set.selections
+            if isinstance(field, FieldNode) and not field.directives}
+
+
 @contextmanager
 def _database(state_dir: Path):
     _state_directory(state_dir)
@@ -86,6 +94,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
             or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(sha256, reviewed['sha256'])):
         raise ValueError('mutation proposal or digest does not match preview')
+    required_fields = _required_direct_fields(reviewed['proposal']['query'])
     with _database(state_dir) as db:
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
@@ -101,7 +110,8 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
             response = request(payload)
             if (not isinstance(response, dict) or response.get('errors')
                     or not isinstance(response.get('data'), dict) or not response['data']
-                    or any(value is None for value in response['data'].values())):
+                    or any(value is None for value in response['data'].values())
+                    or not required_fields.issubset(response['data'])):
                 raise ValueError('incomplete response')
             db.execute('UPDATE receipts SET status = ? WHERE digest = ?', ('submitted', sha256))
             db.commit()

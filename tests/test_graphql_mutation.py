@@ -78,6 +78,23 @@ class GraphqlMutationTests(unittest.TestCase):
     def test_false_scalar_response_is_not_treated_as_missing(self):
         self.assertEqual(self.submit(lambda _: {'data': {'change': False}})['status'], 'submitted')
 
+    def test_missing_unconditional_aliased_result_remains_uncertain(self):
+        preview = prepare('mutation { first: change(id: "1") { id } second: change(id: "2") { id } }')
+        with self.assertRaisesRegex(RuntimeError, 'outcome is uncertain'):
+            submit(lambda _: {'data': {'first': {'id': '1'}}}, self.state,
+                   preview['proposal'], preview['sha256'], True)
+        self.assertEqual(get_receipt(self.state, preview['sha256'])['receipt']['status'], 'applying')
+        with self.assertRaisesRegex(ValueError, 'receipt already exists'):
+            submit(lambda _: self.fail('unexpected retry'), self.state,
+                   preview['proposal'], preview['sha256'], True)
+
+    def test_conditional_direct_field_may_be_omitted(self):
+        preview = prepare('mutation M($skip: Boolean!) { first: change(id: "1") { id } '
+                          'second: change(id: "2") @skip(if: $skip) { id } }', {'skip': True})
+        result = submit(lambda _: {'data': {'first': {'id': '1'}}}, self.state,
+                        preview['proposal'], preview['sha256'], True)
+        self.assertEqual(result['status'], 'submitted')
+
     def test_partial_multi_field_mutation_can_be_recorded_without_replaying(self):
         preview = prepare('mutation { first: change(id: "1") { id } second: change(id: "2") { id } }')
         calls = []
