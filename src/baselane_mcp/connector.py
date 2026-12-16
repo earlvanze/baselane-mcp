@@ -13,6 +13,7 @@ import sqlite3
 import stat
 import urllib.error
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -111,7 +112,7 @@ class Connector:
             os.close(lock_fd)
 
     def _apply_locked(self, path: Path, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
-        with sqlite3.connect(path, timeout=30, isolation_level=None) as db:
+        with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
             db.execute('PRAGMA synchronous=FULL')
             db.execute('CREATE TABLE IF NOT EXISTS receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
             # The file lock serializes reread through readback across processes.
