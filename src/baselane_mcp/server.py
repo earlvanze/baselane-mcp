@@ -160,9 +160,9 @@ def list_live_categories() -> dict[str, Any]:
 
 
 @mcp.tool()
-def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False) -> dict[str, Any]:
+def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None) -> dict[str, Any]:
     """Read and locally filter a snapshot; missing-tag filters may be combined."""
-    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category)
+    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount)
 
 
 @mcp.tool()

@@ -141,6 +141,8 @@ If a confirmation token is lost, `list_cash_transfer_receipts` lists local plans
 
 When a filter is requested, its fields must be present and valid throughout the snapshot; incomplete data produces an error instead of silently omitting rows. Date filters use `YYYY-MM-DD`, and account, property and category IDs must be nonempty strings.
 
+Use `merchant` for a case-insensitive substring match on the merchant name. `min_amount` and `max_amount` are inclusive signed decimal strings, so `-100.00` through `-50.00` selects debits in that range and equal bounds select an exact amount. Filters combine with AND and are applied before result pagination. Null merchant names do not match a merchant search.
+
 `get_live_transactions` looks up distinct transaction IDs directly, returning results in the requested order and reporting IDs Baselane returns as null as `not_found`. Direct reads may include hidden or deleted records, unlike the visible transaction snapshot. Results are private financial data, and a fresh read may differ from an earlier review.
 
 Set `missing_property=true` or `missing_category=true` to find rows with an empty or null tag. Set both to find rows missing both tags; use separate calls to find rows missing either one. A missing-tag filter cannot be combined with the corresponding specific ID. Untagged rows are review candidates, not necessarily errors; split parents and children may both appear.
