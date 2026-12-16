@@ -4,7 +4,8 @@
 Generic rules always run. Operator-specific terms (property names, entity names, account handles) come from a
 denylist file kept OUTSIDE this repository (--denylist FILE or SCRUB_DENYLIST_FILE): a committed denylist would
 itself disclose the names. Synthetic labels exempt ordinary generic identifiers, but not secret-shaped values.
-An explicit `scrub: allow (<reason>)` exempts a line. File names are scanned too. Matched values are redacted.
+An explicit `scrub: allow (<reason>)` exempts a line from generic rules, not the private denylist.
+File names are scanned too. Matched values and sensitive file names are redacted.
 
 Exit 0 clean, 1 findings, 2 usage/config error.
 """
@@ -60,7 +61,7 @@ def scan_text(name, text, denylist=(), generic=True):
     for number, line in enumerate(text.splitlines(), 1):
         allowed = bool(ALLOW_MARK.search(line))
         for term in denylist:
-            if not allowed and (m := term.search(line)):
+            if term.search(line):
                 findings.append((name, number, 'denylist', '<redacted>'))
         if allowed:
             continue
@@ -74,17 +75,26 @@ def scan_repo(root=ROOT, denylist=()):
     findings = []
     for rel in tracked_files(root):
         path = Path(root) / rel
-        if path.suffix in SKIP_SUFFIX or not path.is_file():
+        # Scan the path even when file contents are skipped, and never print a
+        # path containing a match: the path itself may be private.
+        path_findings = scan_text('', rel.replace('scrub: allow', 'scrub: ignored'), denylist)
+        display_name = '<redacted path>' if path_findings else rel
+        findings.extend((display_name, 0, rule, '<redacted file name>')
+                        for _, _, rule, _ in path_findings)
+        if path.suffix.lower() in SKIP_SUFFIX or not path.is_file():
             continue
         if path.suffix in {'.pyc', '.pyo'} or '__pycache__' in path.parts:
-            findings.append((rel, 0, 'bytecode', 'compiled files embed source strings; do not commit them'))
+            findings.append((display_name, 0, 'bytecode', 'compiled files embed source strings; do not commit them'))
             continue
         try:
             text = path.read_text()
         except UnicodeDecodeError:  # binary: still check it against the operator denylist
-            findings += scan_text(rel, path.read_bytes().decode('latin-1'), denylist, generic=False)
-            continue
-        findings += scan_text(rel, text, denylist, generic=rel not in EXEMPT_PATHS)
+            text = path.read_bytes().decode('latin-1')
+            generic = False
+        else:
+            generic = rel not in EXEMPT_PATHS
+        findings.extend((display_name, line, rule, match)
+                        for _, line, rule, match in scan_text('', text, denylist, generic=generic))
     return findings
 
 
