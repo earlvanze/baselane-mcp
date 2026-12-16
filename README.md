@@ -64,7 +64,7 @@ The output is JSON printed to standard output and can contain private financial 
 
 ## Funds and transaction review tools
 
-`list_live_bank_balances` reads current and available balances for the bank accounts visible to the configured session. It returns account IDs, labels, institution names, and only the last four digits of account numbers. A null balance means Baselane did not provide one; it is not zero. Balances are current responses, not historical cutoff balances or proof of account ownership, and may change. The tool has synthetic tests but has not been validated against a live account.
+`list_live_bank_balances` reads current and available balances for the bank accounts visible to the configured session. It returns account IDs, parent account IDs where Baselane provides a subaccount relationship, labels, institution names, and only the last four digits of account numbers. Accounts appearing both at the top level and as subaccounts are returned once. Parent and subaccount balances may overlap; check Baselane’s account structure before adding them together. A null balance means Baselane did not provide one; it is not zero. Balances are current responses, not historical cutoff balances or proof of account ownership, and may change. The tool has been exercised with a read-only live account query; Baselane’s API may change.
 
 These MCP tools accept caller-supplied data and perform no network requests:
 

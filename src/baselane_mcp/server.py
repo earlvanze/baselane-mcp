@@ -147,7 +147,7 @@ def list_live_properties() -> dict[str, Any]:
 
 @mcp.tool()
 def list_live_bank_balances() -> dict[str, Any]:
-    """List current bank-account balances with masked account numbers; no transfers."""
+    """List current balances and parent accounts with masked numbers; balances may overlap."""
     return _list_bank_balances(Connector.from_environment()._request)
 
 
