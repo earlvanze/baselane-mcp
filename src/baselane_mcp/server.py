@@ -316,18 +316,20 @@ def get_live_rent_invoice_summary() -> dict[str, Any]:
 
 @mcp.tool()
 def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, states: list[str],
-                              limit: int = 100, offset: int = 0, property_id: str | None = None) -> dict[str, Any]:
+                              limit: int = 100, offset: int = 0, property_id: str | None = None,
+                              include_amounts: bool = False) -> dict[str, Any]:
     """Review past-due invoices in supplied current records, optionally for one property."""
-    return _review_invoice_aging(invoices, as_of_date, states, limit, offset, property_id)
+    return _review_invoice_aging(invoices, as_of_date, states, limit, offset, property_id, include_amounts)
 
 
 @mcp.tool()
 def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100,
                                    offset: int = 0, due_date_start: str | None = None,
-                                   lease_id: str | None = None, property_id: str | None = None) -> dict[str, Any]:
+                                   lease_id: str | None = None, property_id: str | None = None,
+                                   include_amounts: bool = False) -> dict[str, Any]:
     """Review current live invoices, optionally filtering by due date, lease, or property."""
     # Validate caller arguments before making a live request.
-    _review_invoice_aging([], as_of_date, [state], limit, offset, property_id)
+    _review_invoice_aging([], as_of_date, [state], limit, offset, property_id, include_amounts)
     if due_date_start is not None and _date(due_date_start) > _date(as_of_date):
         raise ValueError('due_date_start must not follow as_of_date')
     if lease_id is not None and (not isinstance(lease_id, str) or not lease_id.strip()):
@@ -350,7 +352,7 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100
                                      or str(invoice['leaseId']) != lease_id):
             raise ValueError('invoice is outside the requested lease')
         actual_states.add(invoice['state'])
-    result = _review_invoice_aging(source['invoices'], as_of_date, sorted(actual_states) or [state], limit, offset, property_id)
+    result = _review_invoice_aging(source['invoices'], as_of_date, sorted(actual_states) or [state], limit, offset, property_id, include_amounts)
     result['states'] = sorted(actual_states)
     result['baselane_filter_state'] = state
     result['baselane_count'] = source['count']

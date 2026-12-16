@@ -8,6 +8,36 @@ from baselane_mcp.server import review_live_rent_invoice_aging
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_optional_gross_aging_amounts_cover_all_matches(self):
+        rows = [
+            {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-03-01', 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'b', 'state': 'OPEN', 'dueDate': '2026-03-02', 'amount': 0.2, 'propertyUnit': {'propertyId': 7}},
+            {'id': 'c', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '-1.25', 'propertyUnit': None},
+            {'id': 'd', 'state': 'PAID', 'dueDate': '2026-01-01', 'amount': None},
+        ]
+        result = review_invoice_aging(rows, '2026-03-31', ['OPEN'], limit=1, include_amounts=True)
+        self.assertEqual(result['gross_invoice_amount'], '9.05')
+        self.assertEqual(result['gross_amount_by_bucket'], {'1_30': '10.30', '31_60': '0.00', '61_90': '-1.25', 'over_90': '0.00'})
+        self.assertEqual([x['gross_invoice_amount'] for x in result['property_breakdown']], ['10.30', '-1.25'])
+        self.assertEqual(result['property_breakdown'][0]['gross_amount_by_bucket']['1_30'], '10.30')
+        self.assertEqual(len(result['invoices']), 1)
+        self.assertNotIn('gross_invoice_amount', review_invoice_aging(rows, '2026-03-31', ['OPEN']))
+
+    def test_optional_gross_aging_rejects_missing_or_inexact_amounts(self):
+        for value in (None, True, 'NaN', 'Infinity', '1.001', '1e100', {}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                review_invoice_aging([{'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': value}],
+                                     '2026-03-31', ['OPEN'], include_amounts=True)
+        with self.assertRaises(ValueError):
+            review_invoice_aging([], '2026-03-31', ['OPEN'], include_amounts=1)
+
+    def test_live_aging_amounts_are_forwarded(self):
+        row = {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '12.30'}
+        with patch('baselane_mcp.server.Connector.from_environment'), \
+             patch('baselane_mcp.server._invoices', return_value={'invoices': [row], 'count': 1}):
+            result = review_live_rent_invoice_aging('2026-03-31', 'OPEN', include_amounts=True)
+            self.assertEqual(result['gross_invoice_amount'], '12.30')
+
     def test_expiring_leases_inclusive_sorted_paginated_and_undated(self):
         rows = [{'id': 'b', 'endDate': '2026-03-31T23:59:59-05:00'},
                 {'id': 'a', 'endDate': '2026-03-01'}, {'id': 'c', 'endDate': None},

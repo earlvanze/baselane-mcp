@@ -1,6 +1,28 @@
 """Read-only reviews of current rent collection records."""
+from decimal import Decimal, DecimalException, Inexact, localcontext
+
 from baselane_mcp.operations import _date
 from baselane_mcp.service import transaction_date
+from baselane_mcp.workflows import _amount
+
+
+def _cents(value):
+    amount = _amount(value)
+    if amount.copy_abs() > Decimal('999999999999999.99'):
+        raise ValueError('invoice amount exceeds supported range')
+    try:
+        with localcontext() as context:
+            context.prec = 32
+            context.traps[Inexact] = True
+            return int(amount.quantize(Decimal('0.01')) * 100)
+    except DecimalException as exc:
+        raise ValueError('invoice amount must be exact to cents') from exc
+
+
+def _format_cents(value):
+    sign = '-' if value < 0 else ''
+    whole, fractional = divmod(abs(value), 100)
+    return f'{sign}{whole}.{fractional:02d}'
 
 
 def review_lease_expirations(leases, start_date, end_date, limit=100, offset=0):
@@ -40,7 +62,7 @@ def review_lease_expirations(leases, start_date, end_date, limit=100, offset=0):
                      'Missing end dates are counted separately; verify renewal terms and source completeness.')}
 
 
-def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, property_id=None):
+def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False):
     as_of = _date(as_of_date)
     if not isinstance(invoices, list):
         raise ValueError('invoices must be a list')
@@ -52,8 +74,12 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
         raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
     if property_id is not None and (not isinstance(property_id, str) or not property_id.strip()):
         raise ValueError('property_id must be a nonempty string or null')
+    if type(include_amounts) is not bool:
+        raise ValueError('include_amounts must be a boolean')
 
     buckets = {'1_30': 0, '31_60': 0, '61_90': 0, 'over_90': 0}
+    amounts = dict.fromkeys(buckets, 0)
+    property_amounts = {}
     properties = {}
     matches = []
     seen = set()
@@ -90,12 +116,27 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
                                        'bucket_counts': dict.fromkeys(buckets, 0)}
         properties[invoice_property_id]['matched'] += 1
         properties[invoice_property_id]['bucket_counts'][bucket] += 1
+        if include_amounts:
+            cents = _cents(invoice.get('amount'))
+            amounts[bucket] += cents
+            if invoice_property_id not in property_amounts:
+                property_amounts[invoice_property_id] = dict.fromkeys(buckets, 0)
+            property_amounts[invoice_property_id][bucket] += cents
         matches.append({'days_past_due': days, 'bucket': bucket, 'invoice': invoice})
     matches.sort(key=lambda item: (-item['days_past_due'], str(item['invoice']['id'])))
-    return {'as_of_date': as_of_date, 'states': states, 'property_id': property_id, 'source_rows': len(invoices),
+    if include_amounts:
+        for key, group in properties.items():
+            group['gross_invoice_amount'] = _format_cents(sum(property_amounts[key].values()))
+            group['gross_amount_by_bucket'] = {bucket: _format_cents(value) for bucket, value in property_amounts[key].items()}
+    result = {'as_of_date': as_of_date, 'states': states, 'property_id': property_id, 'source_rows': len(invoices),
             'matched': len(matches), 'bucket_counts': buckets,
             'property_breakdown': [properties[key] for key in sorted(properties, key=lambda key: (key is None, key or ''))],
             'offset': offset,
             'truncated': offset + limit < len(matches), 'invoices': matches[offset:offset + limit],
             'note': ('Current invoice states are used even for a past as-of date; this is not historical aging. '
                      'Review hidden invoices and payment details independently. Source completeness is not verified.')}
+    if include_amounts:
+        result['gross_invoice_amount'] = _format_cents(sum(amounts.values()))
+        result['gross_amount_by_bucket'] = {bucket: _format_cents(value) for bucket, value in amounts.items()}
+        result['note'] += (' Gross invoice amounts are not balances owed; payments and currency are not verified.')
+    return result
