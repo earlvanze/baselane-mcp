@@ -4,11 +4,31 @@ The caller supplies the transport. This module never opens a browser or writes t
 Baselane. Transaction records can contain sensitive data; do not log them.
 """
 from collections.abc import Callable, Mapping
+from datetime import date, datetime
 from typing import Any
 
 
 class InconsistentSnapshot(ValueError):
     """The pages cannot be established as a complete, stable snapshot."""
+
+
+def transaction_date(value: Any) -> date:
+    """Parse a ledger date or timestamp using its stated calendar date."""
+    if not isinstance(value, str):
+        raise ValueError('invalid transaction date')
+    try:
+        if len(value) == 10:
+            parsed = date.fromisoformat(value)
+            if parsed.isoformat() != value:
+                raise ValueError()
+            return parsed
+        if len(value) > 10 and value[10] in ('T', ' '):
+            if date.fromisoformat(value[:10]).isoformat() != value[:10]:
+                raise ValueError()
+            return datetime.fromisoformat(value.replace('Z', '+00:00')).date()
+    except ValueError as exc:
+        raise ValueError('invalid transaction date') from exc
+    raise ValueError('invalid transaction date')
 
 
 def collect_transactions(fetch_page: Callable[[int, int], tuple[list[dict[str, Any]], int]],
@@ -37,8 +57,8 @@ def collect_transactions(fetch_page: Callable[[int, int], tuple[list[dict[str, A
         page += 1
     ids = []
     for row in rows:
-        if not isinstance(row, Mapping) or row.get('id') is None or not str(row['id']).strip():
-            raise InconsistentSnapshot('missing transaction ID')
+        if not isinstance(row, Mapping) or type(row.get('id')) not in (str, int) or not str(row['id']).strip():
+            raise InconsistentSnapshot('missing or invalid transaction ID')
         ids.append(str(row['id']))
     if len(set(ids)) != len(ids):
         raise InconsistentSnapshot('duplicate transaction ID')

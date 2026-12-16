@@ -5,19 +5,20 @@ from decimal import Decimal
 from typing import Any
 
 from baselane_mcp.splitting import _money
+from baselane_mcp.service import transaction_date
 
 
 def _date(value: Any, *, row=False) -> str:
     if not isinstance(value, str):
         raise ValueError('dates must use YYYY-MM-DD')
-    text = value[:10] if row else value
+    if row:
+        return transaction_date(value).isoformat()
+    text = value
     try:
         if date.fromisoformat(text).isoformat() != text:
             raise ValueError()
     except ValueError as exc:
         raise ValueError('dates must use YYYY-MM-DD') from exc
-    if row and len(value) > 10 and value[10] not in ('T', ' '):
-        raise ValueError('invalid transaction date')
     return text
 
 

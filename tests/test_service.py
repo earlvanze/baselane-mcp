@@ -27,6 +27,11 @@ class PaginationTests(unittest.TestCase):
             with self.subTest(rows=rows), self.assertRaises(InconsistentSnapshot):
                 collect_transactions(lambda page, size: (rows, 2), 2)
 
+    def test_non_scalar_or_boolean_ids_are_invalid(self):
+        for identifier in (True, False, [], {}, 1.5):
+            with self.subTest(identifier=identifier), self.assertRaises(InconsistentSnapshot):
+                collect_transactions(lambda page, size: ([{'id': identifier}], 1))
+
     def test_invalid_page_size_and_total(self):
         with self.assertRaises(ValueError):
             collect_transactions(lambda page, size: ([], 0), 0)
