@@ -21,6 +21,7 @@ from baselane_mcp.retag import RetagError, apply, preview, apply_category, previ
 from baselane_mcp.batch_retag import apply_batch, preview_batch
 from baselane_mcp.splitting import apply_split, preview_split
 from baselane_mcp.platform_support import locked, windows_private
+from baselane_mcp.transfers import BankOtpChallenge, is_bank_otp_challenge
 
 ENDPOINT = 'https://orchestration.baselane.com/graphql'
 FIELDS = 'id date amount bankAccountId propertyId tagId pending isDeleted'
@@ -117,6 +118,8 @@ class Connector:
             if len(raw) > 2_000_000:
                 raise ValueError('response too large')
             result = json.loads(raw)
+            if payload.get('operationName') == 'createTransfer' and is_bank_otp_challenge(result):
+                raise BankOtpChallenge()
             if not isinstance(result, dict) or result.get('errors'):
                 raise ValueError('GraphQL request failed')
             return result

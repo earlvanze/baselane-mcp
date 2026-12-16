@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, TransferError, TransferStateError, TransferValidationError
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge
 
 
 def plan():
@@ -20,6 +20,27 @@ def accounts():
 
 
 class TransferTests(unittest.TestCase):
+    def test_otp_challenge_is_visible_but_blocks_retry(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); calls = []; path = Path(root) / 'state.json'
+            def run(payload):
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                calls.append(payload)
+                return {'errors': [{'extensions': {'code': 'OTP_REQUIRED'}}], 'data': {'createTransfer': None}}
+            kw = dict(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=run, state_path=path)
+            with self.assertRaises(TransferAuthenticationRequired) as caught: execute_transfer(**kw)
+            self.assertTrue(caught.exception.cash_movement_may_require_reconciliation)
+            receipt = json.loads(path.read_text())['transfers'][p['confirmation_token']]
+            self.assertEqual((receipt['status'], receipt['challenge_type']), ('verification_failed', 'bank_otp'))
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            self.assertEqual(len(calls), 1)
+
+    def test_ambiguous_challenge_is_not_classified(self):
+        error = {'extensions': {'code': 'OTP_REQUIRED'}}
+        for result in ({'errors': [error, error]}, {'errors': [error], 'data': {'createTransfer': {'id': 'x'}}},
+                       {'errors': [dict(error, path=['anotherField'])]}, {'errors': [{'message': 'OTP_REQUIRED'}]}):
+            self.assertFalse(is_bank_otp_challenge(result))
+
     def test_receipt_discovery_is_paginated_and_does_not_change_state(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'transfers.json'
