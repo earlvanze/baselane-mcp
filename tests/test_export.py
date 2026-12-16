@@ -10,6 +10,26 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class ExportTests(unittest.TestCase):
+    def test_optional_split_parent_data_is_kept_separate(self):
+        rows = [{'id': 'a', 'parentId': 'p'}, {'id': 'b', 'parentId': 'p'}]
+        def request(_):
+            return {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            path = Path(root) / 'ledger.json'
+            calls = []
+            def read_parents(ids):
+                calls.append(ids)
+                return [{'id': 'p', 'splitTransactions': rows}]
+            self.assertEqual(export_transactions(request, path, read_parents), 2)
+            saved = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(saved['transactions'], rows)
+            self.assertEqual(saved['split_parents'][0]['id'], 'p')
+            self.assertEqual(calls, [['p']])
+            missing = Path(root) / 'missing.json'
+            with self.assertRaises(ValueError):
+                export_transactions(request, missing, lambda _: [])
+            self.assertFalse(missing.exists())
+
     def test_large_export_is_complete_and_preserves_values(self):
         rows = [{'id': str(i), 'note': '=example', 'amount': -1.25} for i in range(5101)]
         def request(payload):
