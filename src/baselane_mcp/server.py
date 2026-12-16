@@ -20,6 +20,7 @@ from baselane_mcp.operations import balance_rollforward as _rollforward, transfe
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
+from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -231,6 +232,26 @@ def get_live_transactions(transaction_ids: list[str]) -> dict[str, Any]:
     """Read transaction details by ID for review, including IDs outside the visible snapshot."""
     return {'results': Connector.from_environment().read_transactions_by_id(transaction_ids),
             'note': 'Direct reads may include hidden or deleted records and do not verify a transfer.'}
+
+
+@mcp.tool()
+def review_duplicate_transactions(rows: list[dict[str, Any]], start_date: str, end_date: str,
+                                  include_pending: bool = False, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Find possible duplicate entries in supplied transaction rows; no writes."""
+    result = _review_duplicates(rows, start_date, end_date, include_pending, limit, offset)
+    result['source'] = 'caller-supplied rows; completeness and freshness are not verified'
+    return result
+
+
+@mcp.tool()
+def review_live_duplicate_transactions(start_date: str, end_date: str, include_pending: bool = False,
+                                       limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Find possible duplicate entries in the visible live ledger; no writes."""
+    _tag_review_arguments(start_date, end_date, include_pending, limit, offset)
+    result = _review_duplicates(read_transactions(Connector.from_environment()._request), start_date, end_date,
+                                include_pending, limit, offset)
+    result['source'] = 'visible live snapshot; excludes hidden and deleted rows'
+    return result
 
 
 @mcp.tool()

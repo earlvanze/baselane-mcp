@@ -59,6 +59,13 @@ def main() -> None:
     suggestions.add_argument('--end-date', required=True, help='Inclusive YYYY-MM-DD')
     suggestions.add_argument('--limit', type=int, default=100, help='Maximum candidates per page (1–500)')
     suggestions.add_argument('--offset', type=int, default=0, help='Number of matching candidates to skip')
+    duplicates = sub.add_parser('review-duplicates', help='Review possible duplicates in a saved transaction snapshot')
+    duplicates.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
+    duplicates.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD')
+    duplicates.add_argument('--end-date', required=True, help='Inclusive YYYY-MM-DD')
+    duplicates.add_argument('--include-pending', action='store_true', help='Include pending transactions')
+    duplicates.add_argument('--limit', type=int, default=100, help='Maximum groups per page (1–500)')
+    duplicates.add_argument('--offset', type=int, default=0, help='Number of groups to skip')
     transfers = sub.add_parser('review-transfers', help='Review possible transfers in an exported transaction snapshot')
     transfers.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     transfers.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD for both legs')
@@ -112,12 +119,16 @@ def main() -> None:
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return
-        if args.command in ('review-tags', 'review-transfers', 'search-transactions', 'suggest-tags'):
+        if args.command in ('review-tags', 'review-transfers', 'search-transactions', 'suggest-tags', 'review-duplicates'):
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
                 raise ValueError('ledger JSON must contain a transactions array')
-            if args.command == 'search-transactions':
+            if args.command == 'review-duplicates':
+                from baselane_mcp.duplicates import review_duplicates
+                result = review_duplicates(ledger['transactions'], args.start_date, args.end_date,
+                                           args.include_pending, args.limit, args.offset)
+            elif args.command == 'search-transactions':
                 from baselane_mcp.live_reads import search_transaction_snapshot
                 result = search_transaction_snapshot(ledger['transactions'], args.start_date, args.end_date,
                     args.account_id, args.property_id, args.category_id, args.pending, args.limit, args.offset,
