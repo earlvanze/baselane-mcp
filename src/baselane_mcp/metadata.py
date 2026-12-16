@@ -7,7 +7,6 @@ from baselane_mcp.retag import RetagError
 
 _PROPERTY_QUERY = 'query PropertyList { property { id name address } }'
 _TAG_QUERY = 'query TagList { tag { type subType { id name subType { id name subType { id name } } } } }'
-_MAX_ROWS = 5000
 
 
 def _data(request: Callable[[dict[str, Any]], dict[str, Any]], name: str, query: str, field: str) -> list[Any]:
@@ -15,8 +14,8 @@ def _data(request: Callable[[dict[str, Any]], dict[str, Any]], name: str, query:
     if not isinstance(response, dict) or response.get('errors') or not isinstance(response.get('data'), dict):
         raise RetagError('metadata request failed')
     rows = response['data'].get(field)
-    if not isinstance(rows, list) or len(rows) > _MAX_ROWS:
-        raise RetagError('metadata response is missing or too large')
+    if not isinstance(rows, list):
+        raise RetagError('metadata response is missing')
     return rows
 
 
@@ -54,8 +53,8 @@ def list_categories(request: Callable[[dict[str, Any]], dict[str, Any]]) -> dict
                     or not isinstance(node.get('name'), str) or not node['name'].strip()):
                 raise RetagError('incomplete category metadata')
             identifier = str(node['id'])
-            if identifier in seen or len(result) >= _MAX_ROWS:
-                raise RetagError('duplicate or excessive category metadata')
+            if identifier in seen:
+                raise RetagError('duplicate category metadata')
             seen.add(identifier)
             name = node['name']
             result.append({'id': identifier, 'name': name, 'type': category_type, 'parent_path': path})

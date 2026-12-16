@@ -112,7 +112,7 @@ If the exact same request is later required as a **separate action**, independen
 
 ### Live property and category retagging
 
-`list_live_properties` and `list_live_categories` discover the IDs used for retagging. Property addresses may be structured objects, strings, or null, as returned by Baselane. Categories include their type and parent names up to three levels deep. These tools return account-specific data from the configured session.
+`list_live_properties` and `list_live_categories` discover the IDs used for retagging. Property addresses may be structured objects, strings, or null, as returned by Baselane. Categories include their type and parent names up to three levels deep. There is no fixed item-count ceiling, but the connector rejects individual responses larger than 2 MB; these metadata queries are not paginated. These tools return account-specific data from the configured session.
 
 For category changes, use `prepare_live_category_retag` and `apply_live_category_retag` with the target category ID. The same approval, re-read, receipt and verification process applies, and the mutation changes only the category. Property and category retags share the same transaction lock and unresolved receipt, so an uncertain write blocks either kind of retry.
 

@@ -8,6 +8,13 @@ from baselane_mcp.retag import RetagError
 
 
 class MetadataTests(unittest.TestCase):
+    def test_large_metadata_responses_are_not_limited_by_item_count(self):
+        properties = [{'id': str(i), 'name': 'Property', 'address': None} for i in range(5101)]
+        categories = [{'id': str(i), 'name': 'Category', 'subType': []} for i in range(5101)]
+        self.assertEqual(len(list_properties(lambda _: {'data': {'property': properties}})['properties']), 5101)
+        response = {'data': {'tag': [{'type': 'EXPENSE', 'subType': categories}]}}
+        self.assertEqual(len(list_categories(lambda _: response)['categories']), 5101)
+
     def test_properties_and_categories_include_usable_ids(self):
         requests = []
         def request(payload):
