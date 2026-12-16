@@ -57,6 +57,8 @@ For stable pagination over a large ledger, export once with `baselane-workflows 
 
 MCP clients can alternatively call `save_live_transaction_snapshot` with a new name, list names using `list_saved_transaction_snapshots`, inspect counts and split-parent capture with `inspect_saved_transaction_snapshot`, and page through it with `search_saved_transaction_snapshot`. These files live in the private state directory and may become stale. Set `include_split_parents=true` when saving a snapshot intended for P&L so omitted split parents can be checked offline.
 
+To create a spreadsheet for offline review, call `export_saved_transaction_snapshot_csv` with a snapshot name and a new absolute output path on the MCP server, or use `baselane-workflows snapshot-to-csv --ledger ledger.json --output /absolute/private/path/ledger.csv` for a local JSON snapshot. Both accept transaction search filters and export all matching rows without a row limit. The CSV contains private financial data, is spreadsheet-oriented rather than lossless, and excludes separately captured split-parent metadata; keep the original snapshot. Formula-like text is escaped and amounts remain numeric.
+
 After explicit approval for the named file, `delete_saved_transaction_snapshot` with `confirm=true` permanently deletes that local snapshot. Other copies and Baselane transactions are unaffected.
 
 Review named snapshots using `review_saved_transaction_tags`, `suggest_saved_transaction_tags`, `review_saved_duplicate_transactions`, and `find_saved_transfer_candidates`. Compare two names with `compare_saved_transaction_snapshots`; a missing row does not establish deletion. These reviews are offline and do not authorize changes.
