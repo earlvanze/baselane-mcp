@@ -295,6 +295,8 @@ SCRUB_DENYLIST_FILE=/path/outside/repository/denylist.txt python tools/scrub_gat
 
 Each nonempty, non-comment line in the denylist is a private term. The generic scanner is heuristic, so review every change and file name as well. Git history can retain previously committed data even after files are removed from the current tree.
 
+To screen historical text blobs reachable from a commit, run `python tools/scrub_history.py --ref HEAD --denylist /path/outside/repository/denylist.txt`. The report identifies matching blob IDs and line numbers without printing their contents. It scans the history available in the local clone, uses one Git-reported path per blob, and skips non-text blobs; it does not inspect every historical filename, remote-only ref, or Git metadata. A shallow clone has incomplete history. Review findings privately and do not assume a clean result proves that history contains no protected information.
+
 ## Development
 
 ```sh
