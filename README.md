@@ -65,6 +65,17 @@ Use the full path to the executable from the Python environment where the packag
 
 Restart the client, then call `get_auth_status` to check configuration and `verify_connector_authentication` for a read-only connection check. Offline tools can run without the `env` section. A configured status alone does not establish that the session is valid.
 
+## Optional agent skill
+
+The repository's [SKILL.md](SKILL.md) provides workflow guidance for agents that support skills. To install it, create a `baselane-mcp` directory in your agent's skills directory and copy `SKILL.md` into it, following your agent's instructions for the location and any reload required. For example, on a Unix-like system, if your agent uses `~/.agents/skills`:
+
+```sh
+mkdir -p ~/.agents/skills/baselane-mcp
+cp SKILL.md ~/.agents/skills/baselane-mcp/SKILL.md
+```
+
+The skill is optional and does not install or configure the MCP server. Install the server and connect it to your client as described above; use your agent's actual skills directory if it differs from the example. Update the copied skill when you update the server.
+
 ## Check an existing session
 
 `check_browser_session` finds an existing Baselane tab in a local Chromium-based browser with its debugging endpoint enabled, then runs a fixed read-only account query inside that tab. Set `BASELANE_CDP_PORT` if the local debugging port differs from `9222`. The tool does not launch a browser, log in, close tabs, or return cookies or account records. Keep the debugging endpoint bound to loopback: it grants powerful access to the browser. The connector does not use or extract the browser's session headers; configure its private headers file separately for live connector workflows.
