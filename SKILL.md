@@ -53,4 +53,6 @@ For stable pagination over a large ledger, export once with `baselane-workflows 
 
 MCP clients can alternatively call `save_live_transaction_snapshot` with a new name, list names using `list_saved_transaction_snapshots`, and page through it with `search_saved_transaction_snapshot`. These files live in the private state directory and may become stale.
 
+Review named snapshots using `review_saved_transaction_tags`, `suggest_saved_transaction_tags`, `review_saved_duplicate_transactions`, and `find_saved_transfer_candidates`. Compare two names with `compare_saved_transaction_snapshots`; a missing row does not establish deletion. These reviews are offline and do not authorize changes.
+
 For initial live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. Never ask them to paste session headers into the conversation.
