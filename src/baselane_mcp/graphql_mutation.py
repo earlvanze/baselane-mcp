@@ -107,7 +107,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
         except Exception:
             raise RuntimeError('mutation outcome is uncertain; inspect the receipt and independently verify live state before retrying') from None
     return {'sha256': sha256, 'status': 'submitted', 'data': response['data'],
-            'note': 'The response is not independent verification of the resulting state.'}
+            'note': 'One operation can contain multiple mutation fields. The response is not independent verification of their resulting state.'}
 
 
 def receipts(state_dir: Path, limit: int = 50, offset: int = 0) -> dict[str, Any]:
@@ -149,8 +149,8 @@ def resolve_receipt(state_dir: Path, sha256: str, outcome: str, evidence: str, c
         raise ValueError('explicit confirmation of this resolution is required')
     if not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256):
         raise ValueError('sha256 must be a lowercase SHA-256 digest')
-    if outcome not in ('verified_applied', 'verified_not_applied'):
-        raise ValueError('outcome must be verified_applied or verified_not_applied')
+    if outcome not in ('verified_applied', 'verified_not_applied', 'verified_partially_applied'):
+        raise ValueError('outcome must be verified_applied, verified_not_applied, or verified_partially_applied')
     if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 4000:
         raise ValueError('evidence must be a nonempty string of at most 4000 characters')
     with _database(state_dir) as db:
