@@ -6,6 +6,8 @@ caller-supplied and may be sensitive.
 from __future__ import annotations
 
 import hashlib
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
 import json
 from datetime import date
 from typing import Any
@@ -55,10 +57,15 @@ def balance_rollforward(snapshot_date: str, snapshot_balance: str, cutoff: str,
             'basis': 'end-of-day snapshot; supplied posted movements; completeness asserted by caller'}
 
 
-def transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5) -> dict[str, Any]:
+def transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5,
+                        limit: int | None = None, offset: int = 0) -> dict[str, Any]:
     """List possible transfer counterparts; equal amounts do not prove a transfer."""
     if not isinstance(rows, list) or isinstance(max_lag_days, bool) or not isinstance(max_lag_days, int) or not 0 <= max_lag_days <= 31:
         raise ValueError('rows must be a list and max_lag_days must be 0 to 31')
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise ValueError('limit must be a positive integer or null')
+    if type(offset) is not int or offset < 0:
+        raise ValueError('offset must be a nonnegative integer')
     normalized = []
     seen = set()
     for row in rows:
@@ -69,15 +76,34 @@ def transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5) -> di
             raise ValueError('unique row IDs and nonempty accounts are required')
         seen.add(ident)
         normalized.append((ident, account, _date(row.get('date')), _amount(row.get('amount'))))
+    # Index by amount and day to avoid comparing every pair of unrelated entries.
+    by_amount = defaultdict(list)
+    for index, (_, _, day, amount) in enumerate(normalized):
+        if amount:
+            by_amount[amount].append((day.toordinal(), index))
+    for group in by_amount.values():
+        group.sort()
     candidates = []
+    matched = 0
     for i, (ident, account, day, amount) in enumerate(normalized):
-        if amount == 0:
+        if not amount:
             continue
-        for other_id, other_account, other_day, other_amount in normalized[i + 1:]:
-            lag = abs((day - other_day).days)
-            if account != other_account and amount == -other_amount and lag <= max_lag_days:
-                candidates.append({'row_id': ident, 'counterpart_id': other_id, 'lag_days': lag})
-    return {'candidates': candidates, 'status': 'review_required',
+        group = by_amount.get(amount.copy_negate(), [])
+        ordinal = day.toordinal()
+        left = bisect_left(group, (ordinal - max_lag_days, -1))
+        right = bisect_right(group, (ordinal + max_lag_days, len(normalized)))
+        # Original row order keeps pages stable for the same input.
+        indices = sorted(index for _, index in group[left:right] if index > i)
+        for index in indices:
+            other_id, other_account, other_day, _ = normalized[index]
+            if account == other_account:
+                continue
+            if matched >= offset and (limit is None or matched - offset < limit):
+                candidates.append({'row_id': ident, 'counterpart_id': other_id,
+                                   'lag_days': abs((day - other_day).days)})
+            matched += 1
+    return {'candidates': candidates, 'matched': matched, 'offset': offset,
+            'truncated': offset + len(candidates) < matched, 'status': 'review_required',
             'note': 'Equal and opposite amounts are suggestions; verify independent evidence and avoid reuse.'}
 
 
