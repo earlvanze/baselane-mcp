@@ -131,8 +131,9 @@ def transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
     """Construct the fixed read-only GraphQL transaction query used by the core client."""
     if any(isinstance(v, bool) or not isinstance(v, int) for v in (page, page_size)) or page < 1 or not 1 <= page_size <= 500:
         raise ValueError('page must be positive and page_size must be 1 to 500')
-    fields = ('id amount date merchantName description name pending propertyId tagId unitId note bankAccountId isManual '
-              'tagIdSource propertyTagIdSource isSplit parentId hidden isDeleted')
+    fields = ('id amount date time merchantName description name pending propertyId tagId unitId note bankAccountId isManual '
+              'tagIdSource propertyTagIdSource tagRuleId propertyRuleId isSplit parentId hidden isDeleted isExternal '
+              'isReviewedByUser originalTransaction isDocumentUploaded linkedAssetId linkedLoanId')
     return {'operationName': 'Transactions', 'query': 'query Transactions($input: SortsAndFilters) { transactions(input: $input) { total data { ' + fields + ' } } }',
             'variables': {'input': {'sort': {'field': 'id', 'direction': 'DESC'},
                 'filter': {'isHidden': False, 'search': '', 'isDeleted': False}, 'page': page, 'pageLimit': page_size}}}

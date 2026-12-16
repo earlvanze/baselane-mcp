@@ -69,6 +69,8 @@ class ExportTests(unittest.TestCase):
 
     def test_large_export_is_complete_and_preserves_values(self):
         rows = [{'id': str(i), 'note': '=example', 'amount': -1.25} for i in range(5101)]
+        rows[0].update({'isReviewedByUser': False, 'isDocumentUploaded': True, 'linkedLoanId': 'loan-1',
+                        'originalTransaction': 'source detail'})
         def request(payload):
             spec = payload['variables']['input']
             start = (spec['page'] - 1) * spec['pageLimit']
