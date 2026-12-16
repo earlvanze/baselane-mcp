@@ -1,6 +1,6 @@
 # Baselane MCP
 
-A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning, and does not connect to Baselane or modify financial records. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus an opt-in live property-retag workflow. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
 ## Install and run
 
@@ -11,7 +11,7 @@ python -m pip install .
 baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports that no connector is configured. Authentication, ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Ledger and statement exports, transaction splitting, transfers, and P&L operations are not yet implemented.
 
 ## Offline workflows
 
@@ -47,15 +47,19 @@ These MCP tools accept caller-supplied data and perform no network requests:
 - `preview_property_retag` creates a property-only proposal tied to the current transaction ID, date, amount, account, existing property and stated evidence. Its SHA-256 digest identifies the proposal; it is not authorization or proof that the supplied data is current. No apply operation is included.
 - `build_transactions_query` constructs a fixed, paginated, read-only GraphQL request for integration with an operator-controlled connector. It does not execute the request or handle credentials. Schema compatibility can change, and consumers must check pagination and GraphQL errors.
 
-### Connector integration for property retagging
+### Live property retagging
 
-`baselane_mcp.retag` provides a guarded live property-retag workflow for developers integrating a connector. `preview` reads the current transaction and produces a digest. `apply` rereads it, requires the identical digest, records an `applying` receipt before issuing a single `updateTransactions` mutation, and checks the updated transaction afterwards. A timeout, malformed response or failed readback raises `UncertainWrite`; reconcile the live transaction before any retry.
+The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use an operator-controlled authenticated session. Set `BASELANE_HEADERS_FILE` and `BASELANE_STATE_DIR` to absolute paths before starting the server. Use a separate private state directory for each Baselane account. The headers file must be owned by the operator and mode `0600` or stricter; the state directory must be mode `0700` or stricter. The file is a JSON object containing the session headers required by Baselane, such as `cookie` and `x-firebase-appcheck`. Never put credentials in the repository or in an MCP conversation.
 
-This is an integration library, not an enabled MCP mutation tool: the application must provide an authenticated connector, transaction-scoped cross-process locking, durable receipts that reject an already applying or uncertain transaction, and a user confirmation bound to the exact preview. The repository does not yet supply those components or a live transfer workflow. Never treat a preview digest alone as user approval. Test the connector and current Baselane schema before use.
+1. Prepare a preview with the transaction ID, target property ID and evidence. Review the returned current transaction and proposal.
+2. The user must explicitly approve that exact preview. Pass its unchanged `proposal` and `sha256` to `apply_live_property_retag` with `confirm=true`.
+3. The server rereads the transaction, rejects changed inputs, records an `applying` receipt, sends one property-only mutation and verifies readback. An unresolved receipt blocks another attempt for that transaction. If a submission times out or readback fails, independently reconcile the live transaction before any further action. Receipt recovery is a manual operator procedure; the server does not clear uncertain receipts.
+
+The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The workflow has synthetic tests but has not been validated against a live account in this release. It does not move cash.
 
 ## Safety and privacy
 
-The former script wrappers were removed because their arguments did not reliably match the underlying scripts and some could modify live financial data. A future connector must authenticate through an operator-controlled session, isolate operators, protect credentials and financial records, and provide tested preview, explicit authorization, and readback for any financial mutation. The pagination helper rejects changes in reported totals, missing or duplicate IDs, and incomplete pages; it cannot detect every concurrent change to a live ledger.
+The former script wrappers were removed because their arguments did not reliably match the underlying scripts and some could modify live financial data. Use isolated sessions and state directories for each operator, protect credentials and financial records, and require an explicit preview and authorization for each financial mutation. The pagination helper rejects changes in reported totals, missing or duplicate IDs, and incomplete pages; it cannot detect every concurrent change to a live ledger.
 
 Do not commit operator profiles, addresses, account identifiers, credentials, exports, or browser session data. Use synthetic fixtures. Run the privacy check with an operator-specific denylist stored outside this repository:
 
