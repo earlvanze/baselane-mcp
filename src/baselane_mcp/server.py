@@ -113,6 +113,29 @@ def apply_live_category_retag(proposal: dict[str, Any], sha256: str, confirm: bo
 
 
 @mcp.tool()
+def prepare_live_retag_batch(changes: list[dict[str, str]]) -> dict[str, Any]:
+    """Preview up to 50 distinct property/category changes with evidence for each.
+
+    Each change has kind (property or category), transaction_id, target_id and evidence.
+    """
+    return Connector.from_environment().preview_batch(changes)
+
+
+@mcp.tool()
+def apply_live_retag_batch(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Apply an exactly approved retag batch in order; halt after the first failure."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact batch is required')
+    return Connector.from_environment().apply_batch(proposal, sha256)
+
+
+@mcp.tool()
+def get_retag_receipts(transaction_ids: list[str]) -> dict[str, Any]:
+    """Read local receipt states for up to 50 retagged transactions, without querying Baselane."""
+    return Connector.from_environment().retag_receipts(transaction_ids)
+
+
+@mcp.tool()
 def list_transfer_accounts() -> dict[str, Any]:
     """List eligible internal accounts, with account numbers masked."""
     connector = Connector.from_environment()
