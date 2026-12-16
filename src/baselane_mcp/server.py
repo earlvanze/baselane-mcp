@@ -3,6 +3,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
 mcp = FastMCP('baselane', instructions=(
@@ -26,6 +27,30 @@ def review_ledger(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def preview_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], month: str) -> dict[str, Any]:
     """Preview recurring accounting accruals against supplied ledger rows; no writes."""
     return _plan(config, rows, month)
+
+
+@mcp.tool()
+def estimate_bank_balance(snapshot_date: str, snapshot_balance: str, cutoff: str, movements: list[dict[str, Any]], complete: bool) -> dict[str, Any]:
+    """Estimate a cutoff balance from an end-of-day snapshot and supplied movements."""
+    return _rollforward(snapshot_date, snapshot_balance, cutoff, movements, complete)
+
+
+@mcp.tool()
+def find_transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5) -> dict[str, Any]:
+    """Find possible opposite-account transfer legs; independent verification is required."""
+    return _transfers(rows, max_lag_days)
+
+
+@mcp.tool()
+def preview_property_retag(row: dict[str, Any], new_property_id: str, evidence: str) -> dict[str, Any]:
+    """Prepare an evidence-bound property retag proposal; does not modify Baselane."""
+    return _retag(row, new_property_id, evidence)
+
+
+@mcp.tool()
+def build_transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
+    """Build a fixed read-only Baselane GraphQL request without executing it."""
+    return _query(page, page_size)
 
 
 def main() -> None:

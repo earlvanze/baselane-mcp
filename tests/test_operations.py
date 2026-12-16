@@ -1,0 +1,47 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from baselane_mcp.operations import balance_rollforward, transfer_candidates, preview_retag, transactions_query
+
+
+class OperationTests(unittest.TestCase):
+    def test_rollforward_both_directions_and_pending(self):
+        rows = [{'id': 'a', 'date': '2026-02-02', 'amount': '-10.00', 'pending': False},
+                {'id': 'b', 'date': '2026-02-03', 'amount': '5.00', 'pending': True}]
+        self.assertEqual(balance_rollforward('2026-02-01', '100', '2026-02-03', rows, True)['balance'], '90.00')
+        self.assertEqual(balance_rollforward('2026-02-03', '90', '2026-02-01', rows, True)['balance'], '100.00')
+        with self.assertRaises(ValueError):
+            balance_rollforward('2026-02-01', '100', '2026-02-03', rows, False)
+        with self.assertRaises(ValueError):
+            balance_rollforward('2026-02-01', '100', '2026-02-03', rows * 2, True)
+
+    def test_transfer_suggestions_require_distinct_accounts_and_do_not_assert_match(self):
+        rows = [{'id': 'a', 'account': 'one', 'date': '2026-02-01', 'amount': '-10'},
+                {'id': 'b', 'account': 'two', 'date': '2026-02-03', 'amount': '10'},
+                {'id': 'c', 'account': 'one', 'date': '2026-02-01', 'amount': '10'}]
+        result = transfer_candidates(rows)
+        self.assertEqual(result['candidates'], [{'row_id': 'a', 'counterpart_id': 'b', 'lag_days': 2}])
+        self.assertEqual(result['status'], 'review_required')
+
+    def test_retag_digest_binds_identity_and_evidence(self):
+        row = {'id': 'a', 'date': '2026-02-01', 'account_id': 'one', 'amount': '-10.00', 'property_id': ''}
+        first = preview_retag(row, 'property-a', 'verified evidence')
+        self.assertEqual(first, preview_retag(row, 'property-a', 'verified evidence'))
+        self.assertNotEqual(first['sha256'], preview_retag(row, 'property-a', 'other evidence')['sha256'])
+        with self.assertRaises(ValueError):
+            preview_retag(row, '', 'verified evidence')
+
+    def test_query_is_fixed_read_only_and_validates_pagination(self):
+        payload = transactions_query(1, 200)
+        self.assertTrue(payload['query'].startswith('query Transactions'))
+        self.assertEqual(payload['variables']['input']['pageLimit'], 200)
+        with self.assertRaises(ValueError):
+            transactions_query(0)
+        with self.assertRaises(ValueError):
+            transactions_query(1, 501)
+
+
+if __name__ == '__main__':
+    unittest.main()
