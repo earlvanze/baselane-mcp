@@ -29,6 +29,6 @@ To edit a transaction note or merchant name, use `prepare_live_transaction_metad
 
 For a P&L review, use `prepare_live_profit_loss` or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.
 
-Use `run_live_graphql_query` for a single read-only GraphQL query when the dedicated tools do not expose a needed field. Limit requested data to what is needed and treat the response as private. Use the dedicated approval workflows for changes.
+Use `run_live_graphql_query` for a single read-only GraphQL query when the dedicated tools do not expose a needed field. Limit requested data to what is needed and treat the response as private. Prefer dedicated approval workflows for changes. For other API changes, use `prepare_live_graphql_mutation`, obtain explicit approval of the entire proposal and digest, and submit that exact proposal with `apply_live_graphql_mutation`. Check the resulting state independently. If the result is uncertain, inspect `list_graphql_mutation_receipts` and live state before any further action; identical digests are blocked, but equivalent requests and other tools are not deduplicated.
 
 For initial live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. Never ask them to paste session headers into the conversation.

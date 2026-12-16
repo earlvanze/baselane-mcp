@@ -100,7 +100,13 @@ These MCP tools accept caller-supplied data and perform no network requests:
 
 ### General GraphQL queries
 
-`run_live_graphql_query` sends one parsed GraphQL query operation and optional JSON variables to the fixed Baselane endpoint through the configured connector. Fragments are supported. Mutation and subscription operations are rejected; use the purpose-built workflows for changes. The response can contain private account information, and callers should request only the fields they need. The API is unofficial and queries may stop working as Baselane changes its schema. GraphQL query operations are assumed to be read-only by the upstream service. Connector response-size limits and error handling still apply.
+`run_live_graphql_query` sends one parsed GraphQL query operation and optional JSON variables to the fixed Baselane endpoint through the configured connector. Fragments are supported. Mutation and subscription operations are rejected by this query tool. The response can contain private account information, and callers should request only the fields they need. The API is unofficial and queries may stop working as Baselane changes its schema. GraphQL query operations are assumed to be read-only by the upstream service. Connector response-size limits and error handling still apply.
+
+### General GraphQL mutations
+
+For operations without a dedicated workflow, `prepare_live_graphql_mutation` accepts exactly one mutation and optional JSON variables. Review the entire returned proposal and SHA-256 digest, obtain explicit approval for that exact action, then call `apply_live_graphql_mutation` with the unchanged proposal, digest and `confirm=true`. Mutations can affect accounts or move money. Prefer dedicated tools when available: they can check specific preconditions and verify results that the general tool cannot.
+
+The server stores a private `applying` receipt before submitting and records `submitted` when it receives a complete response. Neither status verifies the resulting account state. Use `list_graphql_mutation_receipts` to recover proposals and investigate uncertain outcomes; independently check live state before any further action. A receipt blocks the identical digest, even after success, but does not recognize equivalent mutations with different text or variables, prevent writes through other tools, or deduplicate across different state directories. Store the state directory securely and consistently. Proposals and responses can contain private financial information. The API is unofficial; this workflow has synthetic tests and has not been tested with a live mutation.
 
 ### Live property and category retagging
 
