@@ -27,6 +27,7 @@ from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import current_workspace as _current_workspace, cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
+from baselane_mcp.tax_pdf import tax_form_pdf as _tax_form_pdf
 from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
@@ -200,6 +201,12 @@ def get_live_cash_flow_report(filters: dict[str, Any]) -> dict[str, Any]:
 def list_live_tax_forms() -> dict[str, Any]:
     """List available tax form metadata; this does not download the documents."""
     return _tax_forms(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def get_live_tax_form_pdf(form_id: str) -> dict[str, Any]:
+    """Return a listed tax form PDF as base64; the result contains private tax information."""
+    return _tax_form_pdf(Connector.from_environment()._request, form_id)
 
 
 @mcp.tool()
