@@ -75,6 +75,7 @@ def plan_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], mo
     if isinstance(posting_day, bool) or not isinstance(posting_day, int) or not 1 <= posting_day <= 31:
         raise ValueError('posting_day must be an integer from 1 to 31')
     booked = {}
+    booked_identities = {}
     for row in rows:
         parts = str(row.get('Notes') or '').split(' | ', 1)[0].split('|')
         if len(parts) >= 4 and parts[3] == month:
@@ -85,6 +86,7 @@ def plan_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], mo
             if row.get('Property') != parts[2] or _amount(row.get('Amount')) != -marked_amount:
                 raise ValueError('ledger row conflicts with its accrual marker')
             booked[key] = marked_amount
+            booked_identities.setdefault((parts[2], parts[1]), set()).add(key)
     active = set()
     planned = []
     for index, template in enumerate(config['templates']):
@@ -111,6 +113,8 @@ def plan_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], mo
         if identity in active:
             raise ValueError(f'template {index}: overlapping active property and kind')
         active.add(identity)
+        if booked_identities.get(identity, set()) - {key}:
+            raise ValueError(f'template {index}: existing accrual uses a different marker for this property and kind')
         if key in booked:
             if booked[key] != amount:
                 raise ValueError(f'template {index}: ledger marker amount differs from template')

@@ -98,7 +98,7 @@ The preview reads the ledger `Notes`, `Amount`, and `Property` columns and an op
 }
 ```
 
-The output is JSON printed to standard output and can contain private financial information. Store it securely. The planner uses `marker|kind|property|month|amount` in ledger notes to identify existing entries, and stops on conflicting amounts or overlapping active templates. An incomplete or stale export can still lead to an incomplete preview: reconcile against current records before any separate posting. It does not create ledger entries or transfer funds.
+The output is JSON printed to standard output and can contain private financial information. Store it securely. The planner uses `marker|kind|property|month|amount` in ledger notes to identify existing entries, and stops on conflicting amounts, overlapping active templates, or an existing entry with a different marker for the same property and kind. An incomplete or stale export can still lead to an incomplete preview: reconcile against current records before any separate posting. It does not create ledger entries or transfer funds.
 
 ## Funds and transaction review tools
 

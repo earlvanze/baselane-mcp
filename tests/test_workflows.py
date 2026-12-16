@@ -34,6 +34,15 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan_monthly_accruals(c, [], '2026-02')
 
+    def test_existing_accrual_with_changed_marker_requires_review(self):
+        existing = plan_monthly_accruals(config(), [], '2026-02')['rows']
+        changed = config()
+        changed['templates'][0]['marker'] = 'NEW-MARKER'
+        with self.assertRaisesRegex(ValueError, 'different marker'):
+            plan_monthly_accruals(changed, existing, '2026-02')
+        # A different month does not conflict with this month's template.
+        self.assertEqual(len(plan_monthly_accruals(changed, existing, '2026-03')['rows']), 1)
+
     def test_invalid_money_and_dates_fail_closed(self):
         for value in ('NaN', 'Infinity', '-1', '0.001'):
             c = config(); c['templates'][0]['amount'] = value
