@@ -1,6 +1,6 @@
 # Baselane MCP
 
-A safety-first starting point for a Baselane Model Context Protocol server. The server currently reports connector availability; it does not connect to Baselane or modify financial records. The package also includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning, and does not connect to Baselane or modify financial records. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
 ## Install and run
 
@@ -11,7 +11,32 @@ python -m pip install .
 baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. `get_auth_status` reports that no connector is configured. Authentication, ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports that no connector is configured. Authentication, ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
+
+## Offline workflows
+
+Supply a local CSV ledger export with the applicable columns. The review flags missing property or category values, duplicate or missing Baselane IDs, and invalid amounts. Some untagged rows may be valid; each finding requires human review. Parent and split rows are not aggregated.
+
+```sh
+baselane-workflows review-ledger --ledger /path/to/ledger.csv
+baselane-workflows preview-accruals --ledger /path/to/ledger.csv --config /path/to/accruals.json --month 2026-02
+```
+
+The preview reads the ledger `Notes`, `Amount`, and `Property` columns and an operator-provided configuration like this synthetic example:
+
+```json
+{
+  "posting_day": 28,
+  "account": "Example account",
+  "templates": [{
+    "property": "Example property", "kind": "tax", "amount": "10.25",
+    "label": "Tax Accrual", "category": "Taxes", "marker": "ACCRUAL",
+    "effective_from_month": "2026-01", "effective_through_month": null
+  }]
+}
+```
+
+The output is JSON printed to standard output and can contain private financial information. Store it securely. The planner uses `marker|kind|property|month|amount` in ledger notes to identify existing entries, and stops on conflicting amounts or overlapping active templates. An incomplete or stale export can still lead to an incomplete preview: reconcile against current records before any separate posting. It does not create ledger entries or transfer funds.
 
 ## Safety and privacy
 
