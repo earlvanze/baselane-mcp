@@ -263,6 +263,23 @@ def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | N
 def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
                          lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
     """Split oversized invoice reads into nonoverlapping inclusive due-date ranges."""
+    return _invoices_by_date(request, start_date, end_date, lease_id, state, 'DUE_DATE')
+
+
+def invoices_by_payment_date(request: Callable, start_date: str, end_date: str,
+                             lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
+    """Split oversized invoice reads into nonoverlapping inclusive payment-date ranges."""
+    return _invoices_by_date(request, start_date, end_date, lease_id, state, 'PAYMENT_DATE')
+
+
+def _invoices_by_date(request, start_date, end_date, lease_id, state, date_type):
+    date_label = 'due' if date_type == 'DUE_DATE' else 'payment'
+    def row_date(invoice):
+        if date_type == 'DUE_DATE':
+            return transaction_date(invoice.get('dueDate'))
+        charge = invoice.get('invoiceCharge')
+        return transaction_date(charge.get('paymentDate') if isinstance(charge, dict) else None)
+
     start, end = _date(start_date), _date(end_date)
     if start > end:
         raise ValueError('start_date must not be after end_date')
@@ -274,7 +291,7 @@ def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
         first, last, ancestors = pending.pop()
         try:
             result = invoices(request, lease_id=lease_id, state=state,
-                              start_date=first.isoformat(), end_date=last.isoformat())
+                              start_date=first.isoformat(), end_date=last.isoformat(), date_type=date_type)
         except ResponseTooLarge:
             if first == last:
                 raise
@@ -301,11 +318,11 @@ def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
             if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
                 raise RetagError('invoice window contains a missing or duplicate ID')
             try:
-                due = transaction_date(invoice.get('dueDate'))
+                date = row_date(invoice)
             except ValueError as exc:
-                raise RetagError('invoice window contains an invalid due date') from exc
-            if not first <= due <= last:
-                raise RetagError('invoice due date is outside the requested window')
+                raise RetagError(f'invoice window contains an invalid {date_label} date') from exc
+            if not first <= date <= last:
+                raise RetagError(f'invoice {date_label} date is outside the requested window')
             seen.add(str(ident))
         rows.extend(batch)
         for key in ancestors:
@@ -313,8 +330,8 @@ def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
         windows += 1
     if any(expected != actual for expected, actual in split_counts.values()):
         raise RetagError('invoice count changed while splitting a window')
-    rows.sort(key=lambda row: (transaction_date(row['dueDate']), str(row['id'])))
+    rows.sort(key=lambda row: (row_date(row), str(row['id'])))
     return {'invoices': rows, 'count': len(rows), 'windows_read': windows,
             'start_date': start_date, 'end_date': end_date,
-            'note': ('Counts, IDs and due dates are checked for each window, but concurrent changes or '
-                     'Baselane filtering behavior can still cause omissions. Invoices without due dates are excluded.')}
+            'note': (f'Counts, IDs and {date_label} dates are checked for each window, but concurrent changes or '
+                     f'Baselane filtering behavior can still cause omissions. Invoices without {date_label} dates are excluded.')}
