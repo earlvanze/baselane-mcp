@@ -222,20 +222,27 @@ def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
     start, end = _date(start_date), _date(end_date)
     if start > end:
         raise ValueError('start_date must not be after end_date')
-    pending = [(start, end)]
+    pending = [(start, end, ())]
     rows, seen = [], set()
+    split_counts = {}
     windows = 0
     while pending:
-        first, last = pending.pop()
+        first, last, ancestors = pending.pop()
         try:
             result = invoices(request, lease_id=lease_id, state=state,
                               start_date=first.isoformat(), end_date=last.isoformat())
         except ResponseTooLarge:
             if first == last:
                 raise
+            result = None
+        if result is None or (result['count'] > len(result['invoices']) and first != last):
+            if result is not None:
+                key = (first, last)
+                split_counts[key] = [result['count'], 0]
+                ancestors = (*ancestors, key)
             middle = first + timedelta(days=(last - first).days // 2)
-            pending.append((middle + timedelta(days=1), last))
-            pending.append((first, middle))
+            pending.append((middle + timedelta(days=1), last, ancestors))
+            pending.append((first, middle, ancestors))
             continue
         batch = result['invoices']
         if result['count'] < 0 or result['count'] != len(batch):
@@ -257,7 +264,11 @@ def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
                 raise RetagError('invoice due date is outside the requested window')
             seen.add(str(ident))
         rows.extend(batch)
+        for key in ancestors:
+            split_counts[key][1] += len(batch)
         windows += 1
+    if any(expected != actual for expected, actual in split_counts.values()):
+        raise RetagError('invoice count changed while splitting a window')
     rows.sort(key=lambda row: (transaction_date(row['dueDate']), str(row['id'])))
     return {'invoices': rows, 'count': len(rows), 'windows_read': windows,
             'start_date': start_date, 'end_date': end_date,

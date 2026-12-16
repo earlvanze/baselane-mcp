@@ -131,6 +131,33 @@ class BaselaneViewsTests(unittest.TestCase):
             invoices_by_due_date(lambda _: {'data': {'invoiceList': {'invoices': [wrong_lease], 'count': 1}}},
                                  '2026-01-01', '2026-01-01', lease_id='expected')
 
+    def test_invoice_date_windows_split_truncated_results(self):
+        calls = []
+        def request(payload):
+            data = payload['variables']['input']
+            start, end = data['fromDate'], data['toDate']
+            calls.append((start, end))
+            rows = [{'id': start, 'dueDate': start}]
+            return {'data': {'invoiceList': {'invoices': rows, 'count': 2 if start != end else 1}}}
+        result = invoices_by_due_date(request, '2026-01-01', '2026-01-02')
+        self.assertEqual(calls, [('2026-01-01', '2026-01-02'), ('2026-01-01', '2026-01-01'),
+                                 ('2026-01-02', '2026-01-02')])
+        self.assertEqual([row['id'] for row in result['invoices']], ['2026-01-01', '2026-01-02'])
+        self.assertEqual(result['windows_read'], 2)
+        def changed_count(payload):
+            data = payload['variables']['input']
+            if data['fromDate'] != data['toDate']:
+                return {'data': {'invoiceList': {'invoices': [], 'count': 3}}}
+            return {'data': {'invoiceList': {'invoices': [{'id': data['fromDate'], 'dueDate': data['fromDate']}], 'count': 1}}}
+        with self.assertRaises(RetagError):
+            invoices_by_due_date(changed_count, '2026-01-01', '2026-01-02')
+        with self.assertRaises(RetagError):
+            invoices_by_due_date(lambda _: {'data': {'invoiceList': {'invoices': [], 'count': 1}}},
+                                 '2026-01-01', '2026-01-01')
+        with self.assertRaises(RetagError):
+            invoices_by_due_date(lambda _: {'data': {'invoiceList': {'invoices': [{'id': 'a'}], 'count': 0}}},
+                                 '2026-01-01', '2026-01-02')
+
     def test_tax_mapping_reads_and_rejects_missing_accounts(self):
         def request(payload):
             if payload['operationName'] == 'GetTaxEntities':
