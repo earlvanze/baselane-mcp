@@ -19,6 +19,7 @@ from baselane_mcp.profit_loss import report_snapshot, report_saved_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, TransferAuthenticationRequired
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
+from baselane_mcp.operations import _date
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
@@ -267,11 +268,17 @@ def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, s
 
 @mcp.tool()
 def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100,
-                                   offset: int = 0) -> dict[str, Any]:
-    """Review current live invoices for one explicit Baselane state by days past due."""
+                                   offset: int = 0, due_date_start: str | None = None) -> dict[str, Any]:
+    """Review current live invoices, optionally limiting due dates to a starting date."""
     # Validate caller arguments before making a live request.
     _review_invoice_aging([], as_of_date, [state], limit, offset)
-    source = _invoices(Connector.from_environment()._request, state=state)
+    if due_date_start is not None and _date(due_date_start) > _date(as_of_date):
+        raise ValueError('due_date_start must not follow as_of_date')
+    request = Connector.from_environment()._request
+    if due_date_start is None:
+        source = _invoices(request, state=state)
+    else:
+        source = _invoices_by_due_date(request, due_date_start, as_of_date, state=state)
     # The server filter is a summary group, not necessarily an invoice's state.
     # Review every returned invoice using the actual states in the response.
     actual_states = set()
@@ -283,7 +290,13 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100
     result['states'] = sorted(actual_states)
     result['baselane_filter_state'] = state
     result['baselane_count'] = source['count']
-    result['note'] += ' The live invoice query has no verified pagination or completeness guarantee.'
+    if due_date_start is None:
+        result['note'] += ' The live invoice query has no verified pagination or completeness guarantee.'
+    else:
+        result['due_date_start'] = due_date_start
+        result['windows_read'] = source['windows_read']
+        result['note'] += (' The review excludes invoices due before due_date_start and those without due dates. '
+                           + source['note'])
     return result
 
 
