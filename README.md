@@ -209,6 +209,8 @@ For offline reviews of named snapshots, use `review_saved_transaction_tags`, `su
 
 Named snapshot tools that read, review, compare, or delete existing files require only `BASELANE_STATE_DIR` to be set to the absolute private state-directory path; they do not require session headers. Creating a live snapshot still requires an authenticated connector.
 
+Local receipt lookup, listing, and recording of independently investigated outcomes also require only `BASELANE_STATE_DIR`. They remain available when session headers have expired or been removed; live verification and new submissions still require authentication.
+
 Convert a saved JSON snapshot for spreadsheet review with `baselane-workflows snapshot-to-csv --ledger ledger.json --output /absolute/private/path/ledger.csv`. It writes a new private file without connecting or overwriting an existing file. Columns are the union of transaction fields; nested values are encoded as JSON, and missing and null values become empty cells. Formula-like text is prefixed with an apostrophe to reduce spreadsheet formula execution risk, while amounts remain numeric. Keep the original JSON for lossless use, and handle both files as private financial data. Split-parent metadata outside the transactions array is not exported.
 
 When a filter is requested, its fields must be present and valid throughout the snapshot; incomplete data produces an error instead of silently omitting rows. Date filters use `YYYY-MM-DD`, and account, property and category IDs must be nonempty strings.

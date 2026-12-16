@@ -79,8 +79,8 @@ def _retag_receipt(row: tuple[Any, ...]) -> dict[str, Any]:
 
 
 class Connector:
-    def __init__(self, credential_file: Path, state_dir: Path):
-        if not credential_file.is_absolute() or not state_dir.is_absolute():
+    def __init__(self, credential_file: Path | None, state_dir: Path):
+        if (credential_file is not None and not credential_file.is_absolute()) or not state_dir.is_absolute():
             raise RetagError('credential file and state directory must be absolute paths')
         self.credential_file = credential_file
         self.state_dir = state_dir
@@ -94,6 +94,8 @@ class Connector:
         return cls(Path(credentials), Path(state))
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if self.credential_file is None:
+            raise RetagError('live requests require configured session headers')
         _private_file(self.credential_file)
         try:
             with self.credential_file.open(encoding='utf-8') as file:

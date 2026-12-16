@@ -10,6 +10,7 @@ from unittest.mock import patch
 from baselane_mcp.saved_snapshots import save_snapshot, search_saved_snapshot, list_snapshots
 from baselane_mcp import server
 from baselane_mcp.connector import Connector
+from baselane_mcp.retag import RetagError
 
 
 class SavedSnapshotsTests(unittest.TestCase):
@@ -27,6 +28,18 @@ class SavedSnapshotsTests(unittest.TestCase):
             for value in ('', 'relative'):
                 with patch.dict(os.environ, {'BASELANE_STATE_DIR': value}, clear=True), self.assertRaises(ValueError):
                     server.list_saved_transaction_snapshots()
+
+    def test_receipt_recovery_without_session_headers(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True):
+                for tool in (server.list_manual_transaction_receipts, server.list_manual_transaction_resolutions,
+                             server.list_retag_receipts, server.list_transaction_mutation_resolutions,
+                             server.list_graphql_mutation_receipts, server.list_cash_transfer_receipts):
+                    with self.subTest(tool=tool.__name__):
+                        self.assertIsInstance(tool(), dict)
+                with self.assertRaisesRegex(RetagError, 'session headers'):
+                    server._offline_connector()._request({})
 
     def test_delete_requires_confirmation_and_preserves_other_snapshots(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
