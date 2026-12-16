@@ -11,7 +11,7 @@ from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, 
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
-from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
+from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.profit_loss import report_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
@@ -164,6 +164,12 @@ def list_live_categories() -> dict[str, Any]:
 def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None) -> dict[str, Any]:
     """Read and locally filter a snapshot; missing-tag filters may be combined."""
     return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount)
+
+
+@mcp.tool()
+def search_transaction_snapshot(rows: list[dict[str, Any]], start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None) -> dict[str, Any]:
+    """Search supplied transaction rows without contacting Baselane."""
+    return _search_transaction_snapshot(rows, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount)
 
 
 @mcp.tool()

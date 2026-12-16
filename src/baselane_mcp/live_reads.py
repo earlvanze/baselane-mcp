@@ -26,7 +26,28 @@ def read_transactions(graphql, max_rows=None):
     return collect_transactions(page, page_size=500)
 
 
-def search_transactions(graphql, start_date=None, end_date=None, account_id=None,
+def search_transactions(graphql, *args, **kwargs):
+    return _search_transactions(lambda: read_transactions(graphql), *args, **kwargs)
+
+
+def search_transaction_snapshot(rows, *args, **kwargs):
+    """Search supplied rows without asserting snapshot freshness or completeness."""
+    def checked_rows():
+        if not isinstance(rows, list):
+            raise InconsistentSnapshot('transaction snapshot must be an array')
+        seen = set()
+        for row in rows:
+            if (not isinstance(row, dict) or type(row.get('id')) not in (str, int)
+                    or not str(row['id']).strip() or str(row['id']) in seen):
+                raise InconsistentSnapshot('transaction snapshot has missing, invalid or duplicate IDs')
+            seen.add(str(row['id']))
+        return rows
+    result = _search_transactions(checked_rows, *args, **kwargs)
+    result['source'] = 'caller-supplied snapshot; completeness and freshness are not verified'
+    return result
+
+
+def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=None,
                         property_id=None, category_id=None, pending=None, limit=100, offset=0,
                         missing_property=False, missing_category=False, merchant=None,
                         min_amount=None, max_amount=None):
@@ -66,7 +87,7 @@ def search_transactions(graphql, start_date=None, end_date=None, account_id=None
         raise ValueError('start_date must not follow end_date')
     def missing(value):
         return value is None or (isinstance(value, str) and not value.strip())
-    rows = read_transactions(graphql)
+    rows = fetch_rows()
     matches = []
     for row in rows:
         for enabled, field in ((account_id is not None, 'bankAccountId'),

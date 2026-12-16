@@ -6,7 +6,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions, find_live_transfer_candidates, review_transfer_snapshot
+from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates, review_transfer_snapshot
+from baselane_mcp.server import search_transaction_snapshot as search_snapshot_tool
 from baselane_mcp.cli import main
 from baselane_mcp.service import InconsistentSnapshot
 from baselane_mcp.transfers import build_transfer_plan
@@ -14,6 +15,25 @@ from datetime import date
 
 
 class LiveReadTests(unittest.TestCase):
+    def test_saved_snapshot_search_pages_large_ledger_without_network(self):
+        rows = [{'id': str(i), 'merchantName': 'Example', 'amount': '-10', 'pending': False} for i in range(5101)]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'ledger.json'
+            path.write_text(json.dumps({'transactions': rows}), encoding='utf-8')
+            args = ['baselane-workflows', 'search-transactions', '--ledger', str(path), '--merchant', 'example',
+                    '--posted', '--min-amount=-10', '--limit', '2', '--offset', '5000']
+            output = io.StringIO()
+            with patch('sys.argv', args), patch('baselane_mcp.connector.Connector.from_environment', side_effect=AssertionError('network')), redirect_stdout(output):
+                main()
+            result = json.loads(output.getvalue())
+            self.assertEqual((result['matched'], [row['id'] for row in result['transactions']]), (5101, ['5000', '5001']))
+            self.assertTrue(result['truncated'])
+            with patch('baselane_mcp.server.Connector.from_environment', side_effect=AssertionError('network')):
+                self.assertEqual(search_snapshot_tool(rows, limit=1, offset=5100)['transactions'][0]['id'], '5100')
+        for invalid in ([{'id': '1'}, {'id': 1}], [{'id': True}], [None]):
+            with self.subTest(invalid=invalid), self.assertRaises(InconsistentSnapshot):
+                search_transaction_snapshot(invalid)
+
     def test_offline_transfer_review_uses_saved_snapshot_and_pages(self):
         def row(ident, account, amount):
             return {'id': ident, 'bankAccountId': account, 'amount': amount, 'date': '2026-01-03',
