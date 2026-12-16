@@ -160,6 +160,8 @@ To remove an erroneous manual entry, call `prepare_manual_transaction_deletion` 
 
 `list_manual_transaction_receipts` helps recover interrupted entries without the original conversation. New receipts retain the full approved proposal, including its note and evidence, in the private state directory. Older receipts remain visible but have a null proposal because they did not store it. Receipt listings contain private financial information and do not query Baselane or authorize another submission.
 
+After independently investigating an uncertain manual creation, use `resolve_manual_transaction_receipt` with the entry key and digest from the receipt, a `verified_created` or `verified_not_created` conclusion, evidence, and explicit confirmation. This local record is a user assertion, not automatic verification. A confirmed-created entry remains blocked; a confirmed-absent entry permits a newly previewed and approved proposal with a different digest, subject to a fresh duplicate check. The original digest stays blocked. Use `list_manual_transaction_resolutions` to inspect archived proposals and evidence after later attempts. These records contain private information.
+
 ### Transaction splitting
 
 `get_live_transaction_split` reads a transaction and its current children. To split an unsplit parent, call `prepare_live_transaction_split` with its ID, evidence, and 2–25 components. Each component has `amount` as a decimal string, `property_id`, `category_id`, and `merchant_name`. Components must have the parent's sign and sum to its exact amount. They inherit the parent's date. Review the returned proposal and explicitly approve it before calling `apply_live_transaction_split` with the unchanged proposal, digest, and `confirm=true`.

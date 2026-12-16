@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.connector import Connector
-from baselane_mcp.manual_transactions import preview_manual_transaction, apply_manual_transaction, get_manual_receipt, list_manual_receipts
+from baselane_mcp.manual_transactions import preview_manual_transaction, apply_manual_transaction, get_manual_receipt, list_manual_receipts, resolve_manual_receipt, list_manual_resolutions
 from baselane_mcp.retag import RetagError, UncertainWrite
 
 
@@ -82,6 +82,46 @@ class ManualTests(unittest.TestCase):
         with self.assertRaises(RetagError):
             apply_manual_transaction(self.connector, other['proposal'], other['sha256'])
         self.assertEqual(self.calls.count('createTransaction'), 1)
+
+    def test_investigated_absence_allows_new_preview_and_preserves_original(self):
+        original_request = self.request
+        def timeout(payload):
+            if payload['operationName'] == 'createTransaction': raise TimeoutError()
+            return original_request(payload)
+        self.connector._request = timeout
+        p = preview()
+        with self.assertRaises(UncertainWrite):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        key = list_manual_receipts(self.connector)['receipts'][0]['entry_key']
+        for outcome, evidence, confirm in [('verified_not_created', 'checked', False), ('unknown', 'checked', True),
+                                           ('verified_created', '', True)]:
+            with self.assertRaises(RetagError):
+                resolve_manual_receipt(self.connector, key, p['sha256'], outcome, evidence, confirm)
+        resolve_manual_receipt(self.connector, key, p['sha256'], 'verified_not_created', 'Checked ledger', True)
+        with self.assertRaises(RetagError):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        later = preview_manual_transaction('Example expense', '-10.50', '2026-01-31', 'property', 'category', 'Accrual', 'newly reviewed invoice')
+        self.connector._request = original_request
+        self.assertEqual(apply_manual_transaction(self.connector, later['proposal'], later['sha256'])['status'], 'verified')
+        resolution = list_manual_resolutions(self.connector)['resolutions'][0]
+        self.assertEqual((resolution['proposal'], resolution['evidence']), (p['proposal'], 'Checked ledger'))
+        with self.assertRaises(RetagError):
+            resolve_manual_receipt(self.connector, key, p['sha256'], 'verified_created', 'checked', True)
+
+    def test_confirmed_created_still_blocks_new_attempt(self):
+        original_request = self.request
+        def timeout(payload):
+            if payload['operationName'] == 'createTransaction': raise TimeoutError()
+            return original_request(payload)
+        self.connector._request = timeout
+        p = preview()
+        with self.assertRaises(UncertainWrite):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        key = list_manual_receipts(self.connector)['receipts'][0]['entry_key']
+        resolve_manual_receipt(self.connector, key, p['sha256'], 'verified_created', 'Checked transaction', True)
+        later = preview('different note')
+        with self.assertRaises(RetagError):
+            apply_manual_transaction(self.connector, later['proposal'], later['sha256'])
 
     def test_mismatch_and_incomplete_snapshot_fail_closed(self):
         p = preview(); self.rows = [{'id': 'incomplete'}]
