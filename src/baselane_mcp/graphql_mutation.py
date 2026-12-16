@@ -68,6 +68,7 @@ def _database(state_dir: Path):
             with closing(sqlite3.connect(path)) as db:
                 db.execute('PRAGMA synchronous=FULL')
                 db.execute('CREATE TABLE IF NOT EXISTS receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+                db.execute('CREATE TABLE IF NOT EXISTS resolutions (digest TEXT PRIMARY KEY, outcome TEXT NOT NULL, evidence TEXT NOT NULL, recorded_at TEXT NOT NULL)')
                 db.commit()
                 yield db
     finally:
@@ -89,7 +90,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
         payload = {key: value for key, value in reviewed['proposal'].items() if key != 'intent_id'}
-        for (prior,) in db.execute('SELECT proposal FROM receipts WHERE status = ?', ('applying',)):
+        for (prior,) in db.execute('SELECT proposal FROM receipts WHERE status = ? AND digest NOT IN (SELECT digest FROM resolutions)', ('applying',)):
             previous = json.loads(prior)
             previous.pop('intent_id', None)
             if _json(previous) == _json(payload):
@@ -114,10 +115,16 @@ def receipts(state_dir: Path, limit: int = 50, offset: int = 0) -> dict[str, Any
         raise ValueError('limit must be 1 to 100 and offset must be nonnegative')
     with _database(state_dir) as db:
         total = db.execute('SELECT count(*) FROM receipts').fetchone()[0]
-        rows = db.execute('SELECT digest, proposal, status FROM receipts ORDER BY rowid DESC LIMIT ? OFFSET ?',
+        rows = db.execute('SELECT r.digest, r.proposal, r.status, s.outcome, s.evidence, s.recorded_at '
+                          'FROM receipts r LEFT JOIN resolutions s ON r.digest = s.digest ORDER BY r.rowid DESC LIMIT ? OFFSET ?',
                           (limit, offset)).fetchall()
-    return {'receipts': [{'sha256': digest, 'proposal': json.loads(proposal), 'status': status}
-                         for digest, proposal, status in rows], 'total': total, 'offset': offset,
+    entries = []
+    for digest, proposal, status, outcome, evidence, recorded_at in rows:
+        entry = {'sha256': digest, 'proposal': json.loads(proposal), 'status': status}
+        if outcome is not None:
+            entry['resolution'] = {'outcome': outcome, 'evidence': evidence, 'recorded_at': recorded_at}
+        entries.append(entry)
+    return {'receipts': entries, 'total': total, 'offset': offset,
             'truncated': offset + limit < total}
 
 
@@ -127,6 +134,34 @@ def get_receipt(state_dir: Path, sha256: str) -> dict[str, Any]:
         raise ValueError('sha256 must be a lowercase SHA-256 digest')
     with _database(state_dir) as db:
         row = db.execute('SELECT proposal, status FROM receipts WHERE digest = ?', (sha256,)).fetchone()
+        resolution = db.execute('SELECT outcome, evidence, recorded_at FROM resolutions WHERE digest = ?', (sha256,)).fetchone()
     if row is None:
         return {'sha256': sha256, 'receipt': None}
-    return {'sha256': sha256, 'receipt': {'proposal': json.loads(row[0]), 'status': row[1]}}
+    receipt = {'proposal': json.loads(row[0]), 'status': row[1]}
+    if resolution:
+        receipt['resolution'] = dict(zip(('outcome', 'evidence', 'recorded_at'), resolution))
+    return {'sha256': sha256, 'receipt': receipt}
+
+
+def resolve_receipt(state_dir: Path, sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an operator's investigation; retain the original uncertain receipt."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this resolution is required')
+    if not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256):
+        raise ValueError('sha256 must be a lowercase SHA-256 digest')
+    if outcome not in ('verified_applied', 'verified_not_applied'):
+        raise ValueError('outcome must be verified_applied or verified_not_applied')
+    if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 4000:
+        raise ValueError('evidence must be a nonempty string of at most 4000 characters')
+    with _database(state_dir) as db:
+        row = db.execute('SELECT status FROM receipts WHERE digest = ?', (sha256,)).fetchone()
+        if row is None or row[0] != 'applying':
+            raise ValueError('resolution requires an uncertain applying receipt')
+        if db.execute('SELECT 1 FROM resolutions WHERE digest = ?', (sha256,)).fetchone():
+            raise ValueError('receipt already has a resolution')
+        db.execute("INSERT INTO resolutions VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+                   (sha256, outcome, evidence.strip()))
+        db.commit()
+    result = get_receipt(state_dir, sha256)
+    result['note'] = 'Resolution is a user assertion, not independent verification. A separate action requires a new preview and intent.'
+    return result
