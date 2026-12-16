@@ -108,6 +108,18 @@ class ProfitLossTests(unittest.TestCase):
         self.assertEqual(result['skipped_counts']['manual'], 1)
         self.assertEqual(report(rows, include_pending=True)['classified_net'], '-7.00')
 
+    def test_manual_filter_uses_split_parent_source(self):
+        parent = row('p', '-100', None, isSplit=True)
+        children = [row('a', '-60', 'repair', parentId='p', isManual=True),
+                    row('b', '-40', 'repair', parentId='p', isManual=True)]
+        self.assertEqual(report([parent, *children], include_manual=False)['expenses_signed'], '-100.00')
+        parent['isManual'] = True
+        for child in children:
+            child['isManual'] = False
+        result = report([parent, *children], include_manual=False)
+        self.assertEqual(result['expenses_signed'], '0.00')
+        self.assertEqual(result['skipped_counts']['manual'], 2)
+
     def test_invalid_inputs_and_duplicate_ids_rejected(self):
         sample = row('1', '1', 'rent')
         for rows in ([sample, copy.copy(sample)], [dict(sample, pending=None)], [dict(sample, amount='1.001')], [dict(sample, parentId='missing')]):

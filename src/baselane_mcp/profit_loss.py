@@ -120,8 +120,11 @@ def profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], sta
             parent = normalized.get(row['parent'])
             if not parent or parent['deleted'] or not parent['split'] or parent['parent'] is not None or row['split']:
                 raise ValueError('incomplete or invalid split relationship; reconcile the source ledger')
-            if row['date'] != parent['date'] or row['pending'] != parent['pending'] or row['manual'] != parent['manual']:
-                raise ValueError('split child and parent differ in date or status')
+            if row['date'] != parent['date'] or row['pending'] != parent['pending']:
+                raise ValueError('split child and parent differ in date or pending status')
+            # Baselane can mark an allocation manual even when its source is a bank transaction.
+            # The parent's source controls whether the split is a manual entry.
+            row['manual'] = parent['manual']
             children[parent['id']].append(row)
     for row in normalized.values():
         if not row['deleted'] and row['split']:

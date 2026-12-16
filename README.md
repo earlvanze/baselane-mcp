@@ -101,6 +101,8 @@ When a visible split child in the reporting period has an omitted parent, the li
 
 Transaction dates must be valid dates or timestamps. For timestamps, the report uses the calendar date stated in the ledger without timezone conversion, matching the live transaction filters.
 
+For split allocations, the manual-entry filter uses the parent's `isManual` value: Baselane may mark an allocation manual even when its parent is a bank-sourced transaction.
+
 Amounts retain their ledger signs, so income plus signed expenses is the classified net. Excluded and unclassified amounts are displayed separately with transaction IDs; any unclassified rows require review even when their net is zero. Split parents are omitted only when all visible children are present, match parent date and status, and sum to the parent. Incomplete splits stop the report instead of guessing. Live reports can stop if Baselane hides part of a split. The source query excludes hidden and deleted rows, and pagination checks cannot guarantee a point-in-time snapshot. The currency and classification are user assertions, not verified account properties. Reconcile results against Baselane and your accounting policy; this is a review aid, not a financial statement. Live behavior has not been validated against an account.
 
 ### Manual accounting entries
