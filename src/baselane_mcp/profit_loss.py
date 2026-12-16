@@ -30,7 +30,7 @@ def _id(value: Any, *, nullable=False) -> str | None:
     return str(value)
 
 
-def reconcile_live_split_parents(rows, read_parent):
+def reconcile_live_split_parents(rows, read_parents):
     """Verify omitted split parents against their authoritative child lists."""
     by_id = {_id(row['id']): row for row in rows}
     if len(by_id) != len(rows):
@@ -41,8 +41,12 @@ def reconcile_live_split_parents(rows, read_parent):
         if parent_id is not None and parent_id not in by_id and row.get('isDeleted') is False:
             groups[parent_id].append(row)
     parents = []
-    for parent_id, children in groups.items():
-        parent = read_parent(parent_id)
+    parent_ids = list(groups)
+    fetched = read_parents(parent_ids) if parent_ids else []
+    if not isinstance(fetched, list) or len(fetched) != len(parent_ids):
+        raise ValueError('split parent batch response is incomplete')
+    for parent_id, parent in zip(parent_ids, fetched):
+        children = groups[parent_id]
         if not isinstance(parent, dict) or _id(parent.get('id')) != parent_id:
             raise ValueError('split parent response does not match the requested transaction')
         remote_children = parent.get('splitTransactions')

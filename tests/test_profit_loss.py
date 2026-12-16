@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.profit_loss import profit_loss, reconcile_live_split_parents
+from baselane_mcp.connector import Connector
 from baselane_mcp.retag import RetagError
 from baselane_mcp.server import prepare_live_profit_loss
 from baselane_mcp.cli import main
@@ -26,15 +27,29 @@ def report(rows, **kwargs):
 
 
 class ProfitLossTests(unittest.TestCase):
+    def test_split_parent_queries_are_bounded_and_require_every_result(self):
+        connector = Connector(Path.cwd() / 'headers', Path.cwd() / 'state')
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            count = payload['query'].count(': transactionById(')
+            return {'data': {'p' + str(i): {'id': str(len(calls))} for i in range(count)}}
+        with patch.object(connector, '_request', side_effect=request):
+            self.assertEqual(len(connector.read_split_parents([str(i) for i in range(6)])), 6)
+        self.assertEqual([call['query'].count(': transactionById(') for call in calls], [5, 1])
+        with patch.object(connector, '_request', return_value={'data': {}}):
+            with self.assertRaises(RetagError):
+                connector.read_split_parents(['missing'])
+
     def test_live_missing_parent_is_verified_without_counting_it(self):
         children = [row('a', '-60', 'repair', parentId='p'), row('b', '-40', 'repair', parentId='p')]
         parent = row('p', '-100', None, isSplit=True, splitTransactions=copy.deepcopy(children))
-        reconciled = reconcile_live_split_parents(children, lambda _: parent)
+        reconciled = reconcile_live_split_parents(children, lambda _: [parent])
         self.assertEqual(report(reconciled)['expenses_signed'], '-100.00')
         self.assertEqual(len(children), 2)
         for altered in ([children[0]], [children[0], dict(children[1], amount='-39')]):
             with self.subTest(altered=altered), self.assertRaises(ValueError):
-                reconcile_live_split_parents(altered, lambda _: parent)
+                reconcile_live_split_parents(altered, lambda _: [parent])
 
     def test_ledger_timestamps_are_validated_and_use_the_stated_calendar_date(self):
         rows = [row('1', '10', 'rent', date='2026-01-31T23:30:00-05:00'),
