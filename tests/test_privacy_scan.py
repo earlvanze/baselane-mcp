@@ -1,4 +1,5 @@
 import io
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -27,6 +28,42 @@ class PrivacyScanTests(unittest.TestCase):
         with patch.object(scrub_gate, 'scan_repo', return_value=findings), redirect_stdout(output):
             self.assertEqual(scrub_gate.main([]), 1)
         self.assertNotIn(value, output.getvalue())
+
+    def test_denylist_cannot_be_bypassed_by_generic_allow_marker(self):
+        value = 'private' + 'identifier'
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'denylist'
+            path.write_text(value, encoding='utf-8')
+            findings = scrub_gate.scan_text('input.txt', value + ' # scrub: allow (fixture)',
+                                            scrub_gate.load_denylist(path))
+        self.assertEqual([finding[2] for finding in findings], ['denylist'])
+
+    def test_sensitive_filenames_are_scanned_and_redacted_including_skipped_types(self):
+        value = 'private' + 'identifier'
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as private:
+            subprocess.run(['git', 'init', '-q', root], check=True)
+            (Path(root) / (value + '.PNG')).write_bytes(b'fake image')
+            (Path(root) / (value + '.txt')).write_text('ordinary text', encoding='utf-8')
+            denylist = Path(private) / 'denylist'
+            denylist.write_text(value, encoding='utf-8')
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = scrub_gate.main(['--root', root, '--denylist', str(denylist)])
+            self.assertEqual(result, 1)
+            self.assertEqual(output.getvalue().count('<redacted path>:0:'), 2)
+            self.assertNotIn(value, output.getvalue())
+
+    def test_generic_sensitive_filename_is_redacted_without_a_denylist(self):
+        value = 'person' + '@private.test'
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(['git', 'init', '-q', root], check=True)
+            (Path(root) / (value + '.zip')).write_bytes(b'fake archive')
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = scrub_gate.main(['--root', root])
+            self.assertEqual(result, 1)
+            self.assertIn('<redacted path>:0: [email]', output.getvalue())
+            self.assertNotIn(value, output.getvalue())
 
 
 if __name__ == '__main__':
