@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
+from baselane_mcp.live_reads import search_transactions, reconcile_transfer
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
@@ -67,6 +68,20 @@ def preview_property_retag(row: dict[str, Any], new_property_id: str, evidence: 
 def build_transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
     """Build a fixed read-only Baselane GraphQL request without executing it."""
     return _query(page, page_size)
+
+
+@mcp.tool()
+def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Read and locally filter a bounded, pagination-checked transaction snapshot."""
+    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset)
+
+
+@mcp.tool()
+def reconcile_cash_transfer(confirmation_token: str, max_lag_days: int = 7) -> dict[str, Any]:
+    """Find possible live ledger legs for a local transfer receipt, without modifying it."""
+    connector = Connector.from_environment()
+    _state_directory(connector.state_dir)
+    return reconcile_transfer(connector._request, connector.state_dir / 'transfers.json', confirmation_token, max_lag_days)
 
 
 @mcp.tool()
