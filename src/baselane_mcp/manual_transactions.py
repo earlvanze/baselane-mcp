@@ -88,11 +88,15 @@ def apply_manual_transaction(connector, proposal, digest):
             with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
                 db.execute('PRAGMA synchronous=FULL')
                 db.execute('CREATE TABLE IF NOT EXISTS receipts (entry_key TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL, transaction_id TEXT)')
+                columns = {row[1] for row in db.execute('PRAGMA table_info(receipts)')}
+                if 'proposal_json' not in columns:
+                    db.execute('ALTER TABLE receipts ADD COLUMN proposal_json TEXT')
                 if db.execute('SELECT 1 FROM receipts WHERE entry_key=?', (key,)).fetchone():
                     raise RetagError('matching manual entry was already attempted; reconcile before retry')
                 if any(_matches(row, proposal) for row in read_transactions(connector._request)):
                     raise RetagError('matching manual entry already exists; review before creating another')
-                db.execute('INSERT INTO receipts VALUES (?, ?, ?, NULL)', (key, digest, 'applying'))
+                db.execute('INSERT INTO receipts (entry_key, digest, status, transaction_id, proposal_json) VALUES (?, ?, ?, NULL, ?)',
+                           (key, digest, 'applying', json.dumps(proposal, ensure_ascii=False)))
                 variables = {'merchantName': proposal['merchant_name'], 'note': proposal['note'], 'tagId': proposal['category_id'],
                              'propertyId': proposal['property_id'], 'unitId': None, 'entityId': None, 'date': proposal['date'],
                              'bankAccountId': None, 'amount': float(proposal['amount']), 'isReviewedByUser': True}
@@ -138,5 +142,43 @@ def get_manual_receipt(connector, proposal, digest):
             if row is None:
                 return {'status': 'not_found'}
             return {'sha256': row[0], 'status': row[1], 'transaction_id': row[2]}
+    finally:
+        os.close(lock_fd)
+
+
+def list_manual_receipts(connector, limit=50, offset=0):
+    """List local manual-entry receipts without making a network request."""
+    from baselane_mcp.connector import _private_file, _state_directory
+    if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+        raise RetagError('limit must be 1 to 100 and offset must be nonnegative')
+    _state_directory(connector.state_dir)
+    path = connector.state_dir / 'manual-transactions.sqlite3'
+    lock_path = connector.state_dir / 'manual-transactions.lock'
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        _private_file(lock_path)
+        with locked(lock_fd):
+            if not path.exists() and not path.is_symlink():
+                return {'receipts': [], 'total': 0, 'offset': offset, 'truncated': False}
+            _private_file(path)
+            with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                columns = {row[1] for row in db.execute('PRAGMA table_info(receipts)')}
+                if not {'entry_key', 'digest', 'status', 'transaction_id'} <= columns:
+                    raise RetagError('invalid manual receipt database')
+                proposal_column = 'proposal_json' if 'proposal_json' in columns else 'NULL'
+                total = db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0]
+                rows = db.execute('SELECT entry_key, digest, status, transaction_id, ' + proposal_column +
+                                  ' FROM receipts ORDER BY entry_key LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+            receipts = []
+            for key, digest, status, transaction_id, proposal_json in rows:
+                try:
+                    proposal = json.loads(proposal_json) if proposal_json is not None else None
+                    if proposal is not None and (not isinstance(proposal, dict) or _hash(proposal) != digest or _key(proposal) != key):
+                        raise ValueError()
+                except (ValueError, TypeError, KeyError) as exc:
+                    raise RetagError('invalid stored manual receipt') from exc
+                receipts.append({'entry_key': key, 'sha256': digest, 'status': status,
+                                 'transaction_id': transaction_id, 'proposal': proposal})
+            return {'receipts': receipts, 'total': total, 'offset': offset, 'truncated': offset + limit < total}
     finally:
         os.close(lock_fd)

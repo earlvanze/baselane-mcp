@@ -1,12 +1,14 @@
 import copy
+from contextlib import closing
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from baselane_mcp.connector import Connector
-from baselane_mcp.manual_transactions import preview_manual_transaction, apply_manual_transaction, get_manual_receipt
+from baselane_mcp.manual_transactions import preview_manual_transaction, apply_manual_transaction, get_manual_receipt, list_manual_receipts
 from baselane_mcp.retag import RetagError, UncertainWrite
 
 
@@ -50,6 +52,10 @@ class ManualTests(unittest.TestCase):
         with self.assertRaises(RetagError):
             apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
         self.assertEqual(self.calls.count('createTransaction'), 1)
+        recovered = list_manual_receipts(self.connector)
+        self.assertEqual(recovered['receipts'][0]['proposal'], p['proposal'])
+        self.assertEqual(recovered['receipts'][0]['sha256'], p['sha256'])
+        self.assertEqual(recovered['receipts'][0]['status'], 'verified')
 
     def test_existing_entry_and_changed_proposal_blocked(self):
         p = preview(); self.rows = [live_row()]
@@ -71,6 +77,7 @@ class ManualTests(unittest.TestCase):
         with self.assertRaises(UncertainWrite):
             apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
         self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'applying')
+        self.assertEqual(list_manual_receipts(self.connector)['receipts'][0]['proposal'], p['proposal'])
         other = preview('different note')
         with self.assertRaises(RetagError):
             apply_manual_transaction(self.connector, other['proposal'], other['sha256'])
@@ -99,3 +106,21 @@ class ManualTests(unittest.TestCase):
                 preview_manual_transaction('Expense', amount, '2026-01-01', 'p', 'c', 'note', 'evidence')
         with self.assertRaises(RetagError):
             preview_manual_transaction('Expense', '1.00', '20260101', 'p', 'c', 'note', 'evidence')
+
+    def test_legacy_receipt_database_can_be_listed_and_migrated(self):
+        self.connector.state_dir.mkdir(mode=0o700)
+        path = self.connector.state_dir / 'manual-transactions.sqlite3'
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute('CREATE TABLE receipts (entry_key TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL, transaction_id TEXT)')
+            db.execute('INSERT INTO receipts VALUES (?, ?, ?, ?)', ('legacy', 'digest', 'applying', None))
+        if os.name != 'nt':
+            path.chmod(0o600)
+        legacy = list_manual_receipts(self.connector)['receipts'][0]
+        self.assertIsNone(legacy['proposal'])
+        self.assertEqual(legacy['status'], 'applying')
+        p = preview()
+        apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        entries = list_manual_receipts(self.connector)['receipts']
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(any(entry['proposal'] == p['proposal'] for entry in entries))
+        self.assertTrue(any(entry['entry_key'] == 'legacy' and entry['proposal'] is None for entry in entries))
