@@ -122,9 +122,10 @@ def estimate_bank_balance(snapshot_date: str, snapshot_balance: str, cutoff: str
 
 
 @mcp.tool()
-def find_transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5) -> dict[str, Any]:
+def find_transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5,
+                             limit: int | None = None, offset: int = 0) -> dict[str, Any]:
     """Find possible opposite-account transfer legs; independent verification is required."""
-    return _transfers(rows, max_lag_days)
+    return _transfers(rows, max_lag_days, limit, offset)
 
 
 @mcp.tool()

@@ -1,4 +1,6 @@
 import sys
+import random
+from datetime import date, timedelta
 import unittest
 from pathlib import Path
 
@@ -24,6 +26,36 @@ class OperationTests(unittest.TestCase):
         result = transfer_candidates(rows)
         self.assertEqual(result['candidates'], [{'row_id': 'a', 'counterpart_id': 'b', 'lag_days': 2}])
         self.assertEqual(result['status'], 'review_required')
+
+    def test_transfer_matching_preserves_large_decimal_precision(self):
+        rows = [{'id': 'a', 'account': 'one', 'date': '2026-01-01', 'amount': '-12345678901234567890123456789.01'},
+                {'id': 'b', 'account': 'two', 'date': '2026-01-01', 'amount': '12345678901234567890123456789.01'}]
+        self.assertEqual(transfer_candidates(rows)['matched'], 1)
+
+    def test_transfer_matching_matches_brute_force_and_paginates(self):
+        rng = random.Random(42)
+        origin = date(2026, 1, 1)
+        rows = [{'id': str(i), 'account': str(rng.randrange(4)),
+                 'date': (origin + timedelta(days=rng.randrange(30))).isoformat(),
+                 'amount': str(rng.randrange(-5, 6))} for i in range(250)]
+        expected = []
+        for i, first in enumerate(rows):
+            for second in rows[i + 1:]:
+                lag = abs((date.fromisoformat(first['date']) - date.fromisoformat(second['date'])).days)
+                if (int(first['amount']) != 0 and int(first['amount']) == -int(second['amount'])
+                        and first['account'] != second['account'] and lag <= 3):
+                    expected.append({'row_id': first['id'], 'counterpart_id': second['id'], 'lag_days': lag})
+        result = transfer_candidates(rows, 3)
+        self.assertEqual(result['candidates'], expected)
+        self.assertEqual(result['matched'], len(expected))
+        page = transfer_candidates(rows, 3, limit=7, offset=5)
+        self.assertEqual(page['candidates'], expected[5:12])
+        self.assertEqual(page['matched'], len(expected))
+        self.assertTrue(page['truncated'])
+        self.assertFalse(transfer_candidates(rows, 3, limit=7, offset=len(expected))['truncated'])
+        for kwargs in ({'limit': 0}, {'limit': True}, {'offset': -1}, {'offset': True}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                transfer_candidates(rows, **kwargs)
 
     def test_retag_digest_binds_identity_and_evidence(self):
         row = {'id': 'a', 'date': '2026-02-01', 'account_id': 'one', 'amount': '-10.00', 'property_id': ''}
