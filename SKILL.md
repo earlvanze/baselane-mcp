@@ -73,6 +73,8 @@ Use `review_live_rent_due_dates` or `review_rent_due_dates` to review invoices b
 
 Use `compare_saved_rent_invoice_snapshots` to review added, removed, and changed invoices across captures with identical date type, range, lease, and state filters. Changes reflect captured records, not proof of payment or deletion. After explicit approval, `delete_saved_rent_invoice_snapshot` with `confirm=true` permanently deletes the named local capture.
 
+Use `inspect_saved_rent_invoice_snapshot` to check a capture's range, filters, count, and capture times without returning invoice records. Scope metadata can still be private.
+
 Use `get_live_workspace` to check the selected workspace before live work. Its ID and name are private; the check does not bind or validate the identity of an existing state directory.
 
 Use `review_live_rent_invoice_aging` for a current invoice-state review grouped by days past due, or `review_rent_invoice_aging` for supplied invoice records. Select the relevant Baselane state explicitly and check payments and hidden invoices independently. The live review rejects a mismatch between the reported invoice count and returned records, but a matching count does not establish completeness. For a large date-bounded review, provide `due_date_start` to split due-date windows when responses are oversized or contain fewer invoices than reported. An incomplete single day still fails; narrow it with a lease or state filter. Invoices due earlier and those without due dates are excluded. Current invoice states are used even for past as-of dates; the result is not historical aging or a balance owed. Live results have unverified completeness and response-size limits.
