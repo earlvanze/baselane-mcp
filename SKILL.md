@@ -9,6 +9,8 @@ Run `baselane-mcp` as an MCP stdio server. `review_ledger` checks supplied rows 
 
 Use `list_live_transactions` for a pagination-checked live snapshot and `reconcile_cash_transfer` to find possible posted ledger legs for a local transfer. Candidate matches are not proof of settlement and do not clear uncertain submissions.
 
+For a complete visible ledger file, the local `baselane-workflows export-transactions` command saves a pagination-checked JSON snapshot to a new file in a private directory. The file contains private financial records.
+
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.
 
 Use `list_manual_transaction_receipts` to recover local manual-entry proposals and statuses; older receipts may not contain proposals. Check the ledger independently before acting on an uncertain entry.
