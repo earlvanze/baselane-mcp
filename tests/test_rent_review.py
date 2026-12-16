@@ -3,15 +3,45 @@ from unittest.mock import patch
 
 from baselane_mcp.rent_review import review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations
+from baselane_mcp.rent_review import review_unit_leases
 from baselane_mcp.rent_review import review_payment_dates
 from baselane_mcp.rent_review import review_due_dates
 from baselane_mcp.server import review_live_lease_expirations
+from baselane_mcp.server import review_live_unit_leases
 from baselane_mcp.server import review_live_rent_invoice_aging
 from baselane_mcp.server import review_live_rent_payment_dates
 from baselane_mcp.server import review_live_rent_due_dates
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_unit_leases_counts_all_matches_and_excludes_unknown_unit(self):
+        rows = [{'id': 'b', 'propertyUnitId': 7, 'state': 'ACTIVE'},
+                {'id': 'a', 'propertyUnitId': '7', 'state': 'ENDED'},
+                {'id': 'c', 'propertyUnitId': None}, {'id': 'd', 'propertyUnitId': '8'}]
+        result = review_unit_leases(rows, '7', limit=1, offset=1)
+        self.assertEqual((result['source_rows'], result['without_unit_id'], result['matched']), (4, 1, 2))
+        self.assertEqual(result['leases'][0]['id'], 'b')
+        self.assertEqual(result['states'], [{'state': 'ACTIVE', 'lease_count': 1},
+                                            {'state': 'ENDED', 'lease_count': 1}])
+        self.assertFalse(result['truncated'])
+        for invalid in ([rows[0], rows[0]], [{'id': True}], ['bad']):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                review_unit_leases(invalid, '7')
+
+    def test_live_unit_leases_checks_arguments_and_preserves_source_context(self):
+        with patch('baselane_mcp.server.Connector.from_environment') as factory, \
+             patch('baselane_mcp.server._all_leases') as collector:
+            collector.return_value = {'leases': [{'id': 'a', 'propertyUnitId': 7}], 'pages_read': 2,
+                                      'page_size': 20, 'note': 'source caveat'}
+            result = review_live_unit_leases(['ACTIVE'], '7', page_size=20)
+            collector.assert_called_once_with(factory.return_value._request, ['ACTIVE'], 20)
+            self.assertEqual((result['matched'], result['pages_read']), (1, 2))
+            self.assertIn('source caveat', result['note'])
+            factory.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_unit_leases(['ACTIVE'], '')
+            factory.assert_not_called()
+
     def test_date_reviews_break_down_current_invoice_states_across_all_pages(self):
         rows = [
             {'id': 'a', 'state': 'PAID', 'dueDate': '2026-02-01', 'invoiceCharge': {'paymentDate': '2026-02-01'}, 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},

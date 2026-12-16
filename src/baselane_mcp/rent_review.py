@@ -109,6 +109,44 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
     return result
 
 
+def review_unit_leases(leases, unit_id, limit=100, offset=0):
+    """Find returned leases for one unit without inferring occupancy."""
+    if not isinstance(unit_id, str) or not unit_id.strip():
+        raise ValueError('unit_id must be a nonempty string')
+    if not isinstance(leases, list):
+        raise ValueError('leases must be a list')
+    if type(limit) is not int or not 1 <= limit <= 500 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
+    seen, matches, states = set(), [], {}
+    without_unit = 0
+    for lease in leases:
+        if not isinstance(lease, dict):
+            raise ValueError('lease records must be objects')
+        ident = lease.get('id')
+        if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
+            raise ValueError('lease IDs must be present and distinct')
+        seen.add(str(ident))
+        unit = lease.get('propertyUnitId')
+        if type(unit) not in (str, int) or not str(unit).strip():
+            without_unit += 1
+            continue
+        if str(unit) != unit_id:
+            continue
+        matches.append((str(ident), lease))
+        state = lease.get('state')
+        if not isinstance(state, str) or not state.strip():
+            state = None
+        states[state] = states.get(state, 0) + 1
+    matches.sort(key=lambda item: item[0])
+    return {'unit_id': unit_id, 'source_rows': len(leases), 'without_unit_id': without_unit,
+            'matched': len(matches), 'offset': offset, 'truncated': offset + limit < len(matches),
+            'states': [{'state': state, 'lease_count': states[state]}
+                       for state in sorted(states, key=lambda value: (value is None, value or ''))],
+            'leases': [lease for _, lease in matches[offset:offset + limit]],
+            'note': ('Current source records do not establish occupancy, overlapping terms, or historical status. '
+                     'Missing unit IDs are excluded; source completeness is not verified.')}
+
+
 def review_lease_expirations(leases, start_date, end_date, limit=100, offset=0):
     start, end = _date(start_date), _date(end_date)
     if start > end:
