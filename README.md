@@ -192,7 +192,7 @@ Amounts retain their ledger signs, so income plus signed expenses is the classif
 
 ### Transaction metadata
 
-To edit a transaction's note or merchant name, call `prepare_live_transaction_metadata` with `field` set to `note` or `merchantName`, the new value and supporting evidence. Review the exact proposal, then call `apply_live_transaction_metadata` with the same field, proposal and digest and `confirm=true`. An empty note clears it; merchant names must be nonempty. The transaction is reread before submission and verified afterward. Metadata edits share the retag lock and receipts: after an uncertain result, inspect `get_retag_receipts` and the ledger before taking further action. These operations have synthetic tests and have not been tested with a live mutation.
+To edit a transaction's note or merchant name, call `prepare_live_transaction_metadata` with `field` set to `note` or `merchantName`, the new value and supporting evidence. Review the exact proposal, then call `apply_live_transaction_metadata` with the same field, proposal and digest and `confirm=true`. An empty note clears it; merchant names must be nonempty. Baselane notes can be strings or objects containing a `text` string; previews preserve the original value and check it again before submission. The transaction is reread before submission and verified afterward. Metadata edits share the retag lock and receipts: after an uncertain result, inspect `get_retag_receipts` and the ledger before taking further action. A structured-note preview has been exercised against a live read; these operations have synthetic tests and have not been tested with a live mutation.
 
 ### Manual accounting entries
 

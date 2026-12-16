@@ -10,7 +10,7 @@ import sqlite3
 from typing import Any
 
 from baselane_mcp.live_reads import read_transactions
-from baselane_mcp.retag import RetagError, UncertainWrite
+from baselane_mcp.retag import RetagError, UncertainWrite, _note_text
 from baselane_mcp.service import transaction_date as parse_transaction_date
 from baselane_mcp.splitting import _money
 from baselane_mcp.platform_support import locked
@@ -121,7 +121,7 @@ def apply_manual_transaction(connector, proposal, digest):
                     identifier = str(identifier)
                     db.execute('UPDATE receipts SET transaction_id=? WHERE entry_key=?', (identifier, key))
                     row = _read_one(connector, identifier)
-                    if not _matches(row, proposal) or str(row['id']) != identifier or row.get('note') != proposal['note']:
+                    if not _matches(row, proposal) or str(row['id']) != identifier or 'note' not in row or _note_text(row['note']) != proposal['note']:
                         raise ValueError('created entry does not match approval')
                     db.execute("UPDATE receipts SET status='verified' WHERE entry_key=? AND status='applying'", (key,))
                     return {'status': 'verified', 'sha256': digest, 'transaction': row}

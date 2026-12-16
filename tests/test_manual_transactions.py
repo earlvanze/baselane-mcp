@@ -57,6 +57,17 @@ class ManualTests(unittest.TestCase):
         self.assertEqual(recovered['receipts'][0]['sha256'], p['sha256'])
         self.assertEqual(recovered['receipts'][0]['status'], 'verified')
 
+    def test_created_entry_with_structured_note_is_verified(self):
+        original = self.request
+        def request(payload):
+            result = original(payload)
+            if payload['operationName'] == 'ManualTransactionRead':
+                result['data']['transactionById']['note'] = {'text': 'Accrual'}
+            return result
+        self.connector._request = request
+        p = preview()
+        self.assertEqual(apply_manual_transaction(self.connector, p['proposal'], p['sha256'])['status'], 'verified')
+
     def test_existing_entry_and_changed_proposal_blocked(self):
         p = preview(); self.rows = [live_row()]
         with self.assertRaises(RetagError):
