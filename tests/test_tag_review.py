@@ -1,6 +1,12 @@
 import unittest
+import io
+import json
+import tempfile
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
+from baselane_mcp.cli import main
 from baselane_mcp.server import prepare_live_tag_review
 from baselane_mcp.service import InconsistentSnapshot
 from baselane_mcp.tag_review import review_tags
@@ -14,6 +20,24 @@ def row(identifier, property_id=None, category_id=None, **changes):
 
 
 class TagReviewTests(unittest.TestCase):
+    def test_cli_reviews_saved_snapshot_without_connecting(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'ledger.json'
+            path.write_text(json.dumps({'transactions': [row('a'), row('b', 'property', None)]}))
+            args = ['baselane-workflows', 'review-tags', '--ledger', str(path), '--start-date', '2026-01-01',
+                    '--end-date', '2026-01-31', '--limit', '1', '--offset', '1']
+            output = io.StringIO()
+            with patch('sys.argv', args), patch('baselane_mcp.connector.Connector.from_environment', side_effect=AssertionError('network')), redirect_stdout(output):
+                main()
+            result = json.loads(output.getvalue())
+            self.assertEqual((result['matched'], result['candidates'][0]['transaction']['id']), (2, 'b'))
+            self.assertIn('freshness are not verified', result['source'])
+
+    def test_duplicate_and_invalid_ids_are_rejected(self):
+        for rows in ([row('a'), row('a')], [row(True)], [row({})]):
+            with self.subTest(rows=rows), self.assertRaises(InconsistentSnapshot):
+                review_tags(rows, '2026-01-01', '2026-01-31')
+
     def test_counts_union_once_and_pages_results(self):
         rows = [row('a', None, 'tag'), row('b', 'property', None), row('c'),
                 row('d', 'property', 'tag'), row('parent', isSplit=True),

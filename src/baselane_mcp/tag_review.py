@@ -33,13 +33,20 @@ def review_tags(rows: list[dict[str, Any]], start_date: str, end_date: str,
                 include_pending: bool = False, limit: int = 100, offset: int = 0) -> dict[str, Any]:
     """Find missing tags on visible transactions, excluding split parents."""
     start, end = _arguments(start_date, end_date, include_pending, limit, offset)
+    if not isinstance(rows, list):
+        raise ValueError('rows must be a list of transactions')
     candidates = []
+    seen = set()
     counts = {'missing_property': 0, 'missing_category': 0, 'missing_both': 0}
     for row in rows:
         if (not isinstance(row, dict) or any(field not in row for field in
                 ('id', 'date', 'propertyId', 'tagId', 'pending', 'isSplit', 'isDeleted'))
                 or any(type(row[field]) is not bool for field in ('pending', 'isSplit', 'isDeleted'))):
             raise InconsistentSnapshot('transaction response lacks required review fields')
+        identifier = row['id']
+        if type(identifier) not in (str, int) or not str(identifier).strip() or str(identifier) in seen:
+            raise InconsistentSnapshot('missing, invalid or duplicate transaction ID')
+        seen.add(str(identifier))
         if row['isDeleted'] or row['isSplit'] or (row['pending'] and not include_pending):
             continue
         day = transaction_date(row['date'])
@@ -64,4 +71,4 @@ def review_tags(rows: list[dict[str, Any]], start_date: str, end_date: str,
             'counts': counts, 'matched': len(candidates), 'offset': offset,
             'truncated': offset + limit < len(candidates), 'candidates': candidates[offset:offset + limit],
             'source_rows': len(rows),
-            'note': 'Visible non-deleted snapshot; split parents excluded. Missing tags are review candidates, not necessarily errors.'}
+            'note': 'Deleted rows and split parents excluded. Missing tags are review candidates, not necessarily errors.'}
