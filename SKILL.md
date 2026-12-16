@@ -1,6 +1,6 @@
 ---
 name: baselane-mcp
-description: Review Baselane finances and perform explicitly approved retags, transaction splits, and internal transfers.
+description: Review Baselane finances, reports, tax information, and rent collection, and perform explicitly approved changes and transfers.
 ---
 
 # Baselane MCP
@@ -48,6 +48,14 @@ To remove an erroneous unsplit manual entry, use `prepare_manual_transaction_del
 To edit a transaction note or merchant name, use `prepare_live_transaction_metadata`, obtain approval of the exact proposal, then apply it with `apply_live_transaction_metadata`. Check the shared retag receipt and ledger after any uncertain result.
 
 For a P&L review, use `prepare_live_profit_loss`, `prepare_saved_profit_loss`, or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement. For live and saved reports, a nonzero `reconciled_parents_without_child_pending_status` means older separately reconciled parent records did not support comparing every active child's pending status.
+
+For Baselane's native cash-flow report, use `get_live_cash_flow_report` with the relevant Baselane filters; its results are distinct from the classification-based P&L review. Check the README for supported filter names and reconcile reports against the underlying ledger.
+
+For rent collection, use `list_live_leases` with Baselane lease states and page through the results, `get_live_rent_invoice_summary` for status totals, and `list_live_rent_invoices` for invoices filtered by lease, invoice ID, or state. Lease pages can change between requests. The invoice query has no verified pagination or completeness guarantee and may need a narrower filter for large responses. Populated invoice results have not been validated against a live account.
+
+For tax-center review, use `list_live_tax_forms` for form metadata, `list_live_tax_entities` for entities, and `list_live_unmapped_tax_accounts` for Baselane's external-account mapping review. These reads do not download forms or modify mappings, and availability depends on the account.
+
+To request a receipts package, first identify and review the transaction IDs, date range, and optional entity IDs with the user. Call `prepare_tax_receipts_package`, obtain explicit approval of the entire returned proposal and digest, then submit it unchanged through `apply_live_graphql_mutation` with `confirm=true`. Treat any returned package URL as private; the response does not verify its contents or download. This mutation has not been submitted to a live account. If the result is uncertain, investigate the receipt and Baselane state before any further action.
 
 Use `run_live_graphql_query` for a single read-only GraphQL query when the dedicated tools do not expose a needed field. Limit requested data to what is needed and treat the response as private. Prefer dedicated approval workflows for changes. For other API changes, use `prepare_live_graphql_mutation`, obtain explicit approval of the entire proposal and digest, and submit that exact proposal with `apply_live_graphql_mutation`. Check the resulting state independently. If the result is uncertain, inspect `get_graphql_mutation_receipt` by digest, or use `list_graphql_mutation_receipts`, and check live state before any further action; identical digests are blocked, but equivalent requests and other tools are not deduplicated. A missing receipt does not prove that the action did not occur.
 
