@@ -38,6 +38,7 @@ from baselane_mcp.baselane_views import active_tenants as _active_tenants
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
+from baselane_mcp.rent_review import review_payment_dates as _review_payment_dates
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -390,6 +391,31 @@ def list_live_rent_invoices_by_payment_date(start_date: str, end_date: str,
                                             lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
     """Read an inclusive payment-date range, splitting oversized responses into smaller windows."""
     return _invoices_by_payment_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
+
+
+@mcp.tool()
+def review_rent_payment_dates(invoices: list[dict[str, Any]], start_date: str, end_date: str,
+                              limit: int = 100, offset: int = 0, property_id: str | None = None,
+                              include_amounts: bool = False) -> dict[str, Any]:
+    """Summarize supplied invoices by recorded payment date, month, and property."""
+    return _review_payment_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts)
+
+
+@mcp.tool()
+def review_live_rent_payment_dates(start_date: str, end_date: str, lease_id: str | None = None,
+                                   state: str | None = None, limit: int = 100, offset: int = 0,
+                                   property_id: str | None = None, include_amounts: bool = False) -> dict[str, Any]:
+    """Summarize live invoices by payment date; amounts are not cash received."""
+    _review_payment_dates([], start_date, end_date, limit, offset, property_id, include_amounts)
+    for label, value in (('lease_id', lease_id), ('state', state)):
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f'{label} must be a nonempty string')
+    source = _invoices_by_payment_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
+    result = _review_payment_dates(source['invoices'], start_date, end_date, limit, offset, property_id, include_amounts)
+    result.update({'lease_id': lease_id, 'baselane_filter_state': state, 'baselane_count': source['count'],
+                   'windows_read': source['windows_read']})
+    result['note'] += ' ' + source['note']
+    return result
 
 
 @mcp.tool()

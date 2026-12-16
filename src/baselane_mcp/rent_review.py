@@ -25,6 +25,71 @@ def _format_cents(value):
     return f'{sign}{whole}.{fractional:02d}'
 
 
+def review_payment_dates(invoices, start_date, end_date, limit=100, offset=0,
+                         property_id=None, include_amounts=False):
+    """Summarize invoice records by their recorded payment dates, not cash settlement."""
+    start, end = _date(start_date), _date(end_date)
+    if start > end:
+        raise ValueError('start_date must not be after end_date')
+    if not isinstance(invoices, list):
+        raise ValueError('invoices must be a list')
+    if type(limit) is not int or not 1 <= limit <= 500 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
+    if property_id is not None and (not isinstance(property_id, str) or not property_id.strip()):
+        raise ValueError('property_id must be a nonempty string or null')
+    if type(include_amounts) is not bool:
+        raise ValueError('include_amounts must be a boolean')
+    seen, matches, months, properties = set(), [], {}, {}
+    for invoice in invoices:
+        if not isinstance(invoice, dict):
+            raise ValueError('invoice records must be objects')
+        ident = invoice.get('id')
+        if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
+            raise ValueError('invoice IDs must be present and distinct')
+        seen.add(str(ident))
+        charge = invoice.get('invoiceCharge')
+        try:
+            payment_date = transaction_date(charge.get('paymentDate') if isinstance(charge, dict) else None)
+        except ValueError as exc:
+            raise ValueError('invoices must have a valid payment date') from exc
+        if not start <= payment_date <= end:
+            raise ValueError('invoice payment date is outside the requested range')
+        unit = invoice.get('propertyUnit')
+        prop = unit.get('propertyId') if isinstance(unit, dict) else None
+        prop = str(prop) if type(prop) in (str, int) and str(prop).strip() else None
+        if property_id is not None and prop != property_id:
+            continue
+        month = payment_date.isoformat()[:7]
+        for groups, key in ((months, month), (properties, prop)):
+            if key not in groups:
+                groups[key] = {'count': 0, 'cents': 0}
+            groups[key]['count'] += 1
+        if include_amounts:
+            cents = _cents(invoice.get('amount'))
+            months[month]['cents'] += cents
+            properties[prop]['cents'] += cents
+        matches.append((payment_date, str(ident), invoice))
+    matches.sort(key=lambda row: (row[0], row[1]))
+    def summary(key_name, key, group):
+        row = {key_name: key, 'invoice_count': group['count']}
+        if include_amounts:
+            row['gross_invoice_amount'] = _format_cents(group['cents'])
+        return row
+    result = {'start_date': start_date, 'end_date': end_date, 'property_id': property_id,
+              'source_rows': len(invoices), 'matched': len(matches), 'offset': offset,
+              'truncated': offset + limit < len(matches),
+              'months': [summary('month', key, months[key]) for key in sorted(months)],
+              'properties': [summary('property_id', key, properties[key])
+                             for key in sorted(properties, key=lambda value: (value is None, value or ''))],
+              'invoices': [invoice for _, _, invoice in matches[offset:offset + limit]],
+              'note': ('Recorded payment dates and current invoice records do not establish payment settlement, '
+                       'cash received, or historical status. Source completeness is not verified.')}
+    if include_amounts:
+        result['gross_invoice_amount'] = _format_cents(sum(group['cents'] for group in months.values()))
+        result['note'] += ' Gross invoice amounts are face amounts, not payments or balances.'
+    return result
+
+
 def review_lease_expirations(leases, start_date, end_date, limit=100, offset=0):
     start, end = _date(start_date), _date(end_date)
     if start > end:
