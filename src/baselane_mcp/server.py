@@ -230,9 +230,11 @@ def get_live_rent_invoice_summary() -> dict[str, Any]:
 
 @mcp.tool()
 def list_live_rent_invoices(lease_id: str | None = None, invoice_id: str | None = None,
-                            state: str | None = None) -> dict[str, Any]:
-    """List rent invoices, optionally filtered by lease, invoice ID, or Baselane state."""
-    return _invoices(Connector.from_environment()._request, lease_id, invoice_id, state)
+                            state: str | None = None, start_date: str | None = None,
+                            end_date: str | None = None, date_type: str = 'DUE_DATE') -> dict[str, Any]:
+    """List invoices filtered by lease, ID, state, and due-date or payment-date range."""
+    return _invoices(Connector.from_environment()._request, lease_id, invoice_id, state,
+                     start_date, end_date, date_type)
 
 
 @mcp.tool()

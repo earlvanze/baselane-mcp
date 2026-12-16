@@ -147,8 +147,19 @@ def invoice_summary(request: Callable) -> dict[str, Any]:
 
 
 def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | None = None,
-             state: str | None = None) -> dict[str, Any]:
-    filters = {'dateType': 'DUE_DATE'}
+             state: str | None = None, start_date: str | None = None, end_date: str | None = None,
+             date_type: str = 'DUE_DATE') -> dict[str, Any]:
+    if date_type not in ('DUE_DATE', 'PAYMENT_DATE'):
+        raise ValueError('date_type must be DUE_DATE or PAYMENT_DATE')
+    start = _date(start_date) if start_date is not None else None
+    end = _date(end_date) if end_date is not None else None
+    if start is not None and end is not None and start > end:
+        raise ValueError('start_date must not be after end_date')
+    filters = {'dateType': date_type}
+    if start_date is not None:
+        filters['fromDate'] = start_date
+    if end_date is not None:
+        filters['toDate'] = end_date
     for key, value in (('leaseId', lease_id), ('invoiceId', invoice_id), ('state', state)):
         if value is not None:
             if not isinstance(value, str) or not value.strip():
