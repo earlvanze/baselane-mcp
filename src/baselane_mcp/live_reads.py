@@ -118,9 +118,19 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
                 raise InconsistentSnapshot('transaction response lacks a valid requested review or document status')
         if merchant is not None and ('merchantName' not in row or not isinstance(row['merchantName'], (str, type(None)))):
             raise InconsistentSnapshot('transaction response lacks a valid merchant name')
-        text_fields = ('merchantName', 'description', 'name', 'note')
-        if text is not None and any(field not in row or not isinstance(row[field], (str, type(None))) for field in text_fields):
-            raise InconsistentSnapshot('transaction response lacks valid text fields')
+        text_values = None
+        if text is not None:
+            fields = ('merchantName', 'description', 'name', 'note')
+            if any(field not in row for field in fields):
+                raise InconsistentSnapshot('transaction response lacks valid text fields')
+            note = row['note']
+            if isinstance(note, dict):
+                note = note.get('text')
+                if not isinstance(note, str):
+                    raise InconsistentSnapshot('transaction response lacks valid text fields')
+            text_values = [row['merchantName'], row['description'], row['name'], note]
+            if any(not isinstance(value, (str, type(None))) for value in text_values):
+                raise InconsistentSnapshot('transaction response lacks valid text fields')
         amount = None
         if minimum is not None or maximum is not None:
             try:
@@ -141,7 +151,7 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
             continue
         if merchant is not None and merchant.casefold() not in (row['merchantName'] or '').casefold():
             continue
-        if text is not None and not any(text.casefold() in (row[field] or '').casefold() for field in text_fields):
+        if text is not None and not any(text.casefold() in (value or '').casefold() for value in text_values):
             continue
         if (minimum is not None and amount < minimum) or (maximum is not None and amount > maximum):
             continue

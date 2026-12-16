@@ -93,7 +93,7 @@ class LiveReadTests(unittest.TestCase):
 
     def test_text_filter_searches_transaction_details(self):
         rows = [
-            {'id': '1', 'merchantName': 'Shop', 'description': None, 'name': '', 'note': 'Roof Repair'},
+            {'id': '1', 'merchantName': 'Shop', 'description': None, 'name': '', 'note': {'text': 'Roof Repair'}},
             {'id': '2', 'merchantName': None, 'description': 'REPAIR supplies', 'name': None, 'note': ''},
             {'id': '3', 'merchantName': 'Other', 'description': '', 'name': 'repair service', 'note': None},
             {'id': '4', 'merchantName': 'Repair Shop', 'description': '', 'name': '', 'note': ''},
@@ -103,6 +103,7 @@ class LiveReadTests(unittest.TestCase):
         result = search_transactions(request, text='RePaIr', limit=2, offset=1)
         self.assertEqual([row['id'] for row in result['transactions']], ['2', '3'])
         self.assertEqual(result['matched'], 4)
+        self.assertEqual(search_transaction_snapshot(rows, text='roof')['transactions'][0]['id'], '1')
         self.assertEqual(search_snapshot_tool(rows, text='repair', merchant='shop')['matched'], 2)
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'ledger.json'
@@ -119,7 +120,9 @@ class LiveReadTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 search_transactions(lambda _: self.fail('unexpected request'), text=invalid)
         for invalid_row in ({'id': 'x', 'merchantName': '', 'description': '', 'name': ''},
-                            {'id': 'x', 'merchantName': '', 'description': '', 'name': '', 'note': 7}):
+                            {'id': 'x', 'merchantName': '', 'description': '', 'name': '', 'note': 7},
+                            {'id': 'x', 'merchantName': '', 'description': '', 'name': '', 'note': {}},
+                            {'id': 'x', 'merchantName': '', 'description': '', 'name': '', 'note': {'text': None}}):
             with self.subTest(row=invalid_row), self.assertRaises(InconsistentSnapshot):
                 search_transaction_snapshot([invalid_row], text='repair')
 
