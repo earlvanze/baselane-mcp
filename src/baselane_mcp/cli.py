@@ -21,6 +21,17 @@ def main() -> None:
     export = sub.add_parser('export-transactions', help='Export a checked live transaction snapshot to private JSON')
     export.add_argument('--output', required=True, help='Absolute path to a new file in a private directory')
     export.add_argument('--include-split-parents', action='store_true', help='Include omitted parents for offline P&L reconciliation')
+    search = sub.add_parser('search-transactions', help='Search a saved transaction snapshot without connecting')
+    search.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
+    for option in ('start-date', 'end-date', 'account-id', 'property-id', 'category-id', 'merchant', 'min-amount', 'max-amount'):
+        search.add_argument('--' + option)
+    status = search.add_mutually_exclusive_group()
+    status.add_argument('--pending', dest='pending', action='store_const', const=True, default=None)
+    status.add_argument('--posted', dest='pending', action='store_const', const=False)
+    search.add_argument('--missing-property', action='store_true')
+    search.add_argument('--missing-category', action='store_true')
+    search.add_argument('--limit', type=int, default=100, help='Maximum results per page (1–500)')
+    search.add_argument('--offset', type=int, default=0, help='Number of matching transactions to skip')
     report = sub.add_parser('profit-loss', help='Report on an exported transaction snapshot')
     report.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     report.add_argument('--classifications', required=True, help='JSON object mapping category IDs to income, expense, or exclude')
@@ -79,12 +90,17 @@ def main() -> None:
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return
-        if args.command in ('review-tags', 'review-transfers'):
+        if args.command in ('review-tags', 'review-transfers', 'search-transactions'):
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
                 raise ValueError('ledger JSON must contain a transactions array')
-            if args.command == 'review-tags':
+            if args.command == 'search-transactions':
+                from baselane_mcp.live_reads import search_transaction_snapshot
+                result = search_transaction_snapshot(ledger['transactions'], args.start_date, args.end_date,
+                    args.account_id, args.property_id, args.category_id, args.pending, args.limit, args.offset,
+                    args.missing_property, args.missing_category, args.merchant, args.min_amount, args.max_amount)
+            elif args.command == 'review-tags':
                 from baselane_mcp.tag_review import review_tags
                 result = review_tags(ledger['transactions'], args.start_date, args.end_date,
                                      args.include_pending, args.limit, args.offset)
