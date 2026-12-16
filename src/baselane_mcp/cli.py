@@ -21,6 +21,9 @@ def main() -> None:
     export = sub.add_parser('export-transactions', help='Export a checked live transaction snapshot to private JSON')
     export.add_argument('--output', required=True, help='Absolute path to a new file in a private directory')
     export.add_argument('--include-split-parents', action='store_true', help='Include omitted parents for offline P&L reconciliation')
+    csv_export = sub.add_parser('snapshot-to-csv', help='Convert a saved transaction snapshot to spreadsheet CSV')
+    csv_export.add_argument('--ledger', required=True, help='Saved transaction snapshot JSON')
+    csv_export.add_argument('--output', required=True, help='Absolute path to a new file in a private directory')
     search = sub.add_parser('search-transactions', help='Search a saved transaction snapshot without connecting')
     search.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     for option in ('start-date', 'end-date', 'account-id', 'property-id', 'category-id', 'merchant', 'min-amount', 'max-amount'):
@@ -76,6 +79,15 @@ def main() -> None:
     transfers.add_argument('--offset', type=int, default=0, help='Number of matching pairs to skip')
     args = parser.parse_args()
     try:
+        if args.command == 'snapshot-to-csv':
+            from baselane_mcp.export import snapshot_to_csv
+            with open(args.ledger, encoding='utf-8-sig') as handle:
+                ledger = json.load(handle)
+            if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
+                raise ValueError('ledger JSON must contain a transactions array')
+            count = snapshot_to_csv(ledger['transactions'], Path(args.output))
+            print(json.dumps({'status': 'exported', 'transactions': count, 'path': args.output}))
+            return
         if args.command == 'compare-transactions':
             from baselane_mcp.snapshot_diff import compare_snapshots
             snapshots = []

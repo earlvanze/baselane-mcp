@@ -1,10 +1,70 @@
 """Private, lossless export of the visible live transaction snapshot."""
 import json
+import csv
 import os
 from pathlib import Path
 
 from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.live_reads import read_transactions
+
+
+def _spreadsheet_text(value):
+    # Guard leading whitespace and control characters as well as direct formulas.
+    if value.startswith(('\t', '\r', '\n')) or value.lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
+
+
+def snapshot_to_csv(rows, path: Path) -> int:
+    """Export supplied snapshot rows to a new private spreadsheet-oriented CSV."""
+    from baselane_mcp.live_reads import search_transaction_snapshot
+    from baselane_mcp.workflows import _amount
+    if not isinstance(path, Path) or not path.is_absolute():
+        raise ValueError('export path must be absolute')
+    # Validate row IDs without relying on or asserting snapshot completeness.
+    search_transaction_snapshot(rows, limit=1)
+    keys = {key for row in rows for key in row}
+    if any(not isinstance(key, str) or not key for key in keys):
+        raise ValueError('transaction field names must be nonempty strings')
+    fields = sorted(keys)
+    headers = [_spreadsheet_text(field) for field in fields]
+    if len(set(headers)) != len(headers):
+        raise ValueError('transaction field names collide after spreadsheet escaping')
+    converted = []
+    for row in rows:
+        values = []
+        for field in fields:
+            value = row.get(field)
+            if value is None:
+                cell = ''
+            elif field == 'amount':
+                cell = str(_amount(value))
+            elif isinstance(value, str):
+                cell = _spreadsheet_text(value)
+            else:
+                cell = _spreadsheet_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False))
+            values.append(cell)
+        converted.append(values)
+    _state_directory(path.parent)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        _private_file(path)
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as handle:
+            fd = -1
+            writer = csv.writer(handle)
+            writer.writerow(headers)
+            writer.writerows(converted)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        if fd != -1:
+            os.close(fd)
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+    return len(rows)
 
 
 def export_transactions(graphql, path: Path, read_parents=None) -> int:
