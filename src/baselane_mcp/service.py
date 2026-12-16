@@ -7,9 +7,12 @@ from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Any
 
+SNAPSHOT_LIMITATION = ('Pagination checks cannot guarantee a complete point-in-time snapshot; '
+                       'concurrent ledger changes may go undetected.')
+
 
 class InconsistentSnapshot(ValueError):
-    """The pages cannot be established as a complete, stable snapshot."""
+    """A detectable pagination or transaction inconsistency was found."""
 
 
 def transaction_date(value: Any) -> date:

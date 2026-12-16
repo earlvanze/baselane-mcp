@@ -7,6 +7,7 @@ from pathlib import Path
 
 from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.live_reads import read_transactions
+from baselane_mcp.service import SNAPSHOT_LIMITATION
 
 
 def _spreadsheet_text(value):
@@ -69,7 +70,7 @@ def snapshot_to_csv(rows, path: Path) -> int:
 
 
 def export_transactions(graphql, path: Path, read_parents=None) -> int:
-    """Write one complete checked snapshot to a new private JSON file."""
+    """Write one pagination-checked snapshot to a new private JSON file."""
     if not isinstance(path, Path) or not path.is_absolute():
         raise ValueError('export path must be absolute')
     _state_directory(path.parent)
@@ -77,7 +78,8 @@ def export_transactions(graphql, path: Path, read_parents=None) -> int:
         raise FileExistsError('export file already exists')
     started_at = datetime.now(timezone.utc).isoformat()
     rows = read_transactions(graphql)
-    payload = {'source': 'visible non-deleted Baselane transactions', 'transactions': rows}
+    payload = {'source': 'visible non-deleted Baselane transactions', 'snapshot_note': SNAPSHOT_LIMITATION,
+               'transactions': rows}
     if read_parents is not None:
         from baselane_mcp.profit_loss import _id
         ids = {_id(row['id']) for row in rows}

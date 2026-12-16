@@ -23,6 +23,7 @@ class LiveReadTests(unittest.TestCase):
         request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
         result = search_transactions(request, reviewed=False, document_uploaded=False)
         self.assertEqual([row['id'] for row in result['transactions']], ['1'])
+        self.assertIn('cannot guarantee', result['snapshot_note'])
         self.assertEqual(search_transaction_snapshot(rows, reviewed=True)['transactions'][0]['id'], '2')
         self.assertEqual(search_snapshot_tool(rows, document_uploaded=True)['transactions'][0]['id'], '3')
         with tempfile.TemporaryDirectory() as root:

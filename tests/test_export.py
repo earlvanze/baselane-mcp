@@ -60,6 +60,7 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(export_transactions(request, path, read_parents), 2)
             saved = json.loads(path.read_text(encoding='utf-8'))
             self.assertEqual(saved['transactions'], rows)
+            self.assertIn('cannot guarantee', saved['snapshot_note'])
             self.assertEqual(saved['split_parents'][0]['id'], 'p')
             self.assertEqual(calls, [['p']])
             missing = Path(root) / 'missing.json'
