@@ -32,6 +32,14 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaises(RetagError):
             list_categories(lambda _: {'data': {'tag': [{'type': 'x', 'subType': [duplicate, duplicate]}]}})
 
+    def test_property_structured_address_and_invalid_address(self):
+        address = {'address': '123 Example Road', 'city': 'Example', 'state': 'CA', 'unit': '', 'zipCode': '00000'}
+        request = lambda _: {'data': {'property': [{'id': '1', 'name': 'Example', 'address': address}]}}
+        self.assertEqual(list_properties(request)['properties'][0]['address'], address)
+        for invalid in ([], {'city': []}, {'city': True}):
+            with self.subTest(address=invalid), self.assertRaises(RetagError):
+                list_properties(lambda _: {'data': {'property': [{'id': '1', 'name': 'Example', 'address': invalid}]}})
+
     def test_graphql_error_is_not_an_empty_list(self):
         with self.assertRaises(RetagError):
             list_categories(lambda _: {'errors': [{'message': 'failed'}], 'data': {'tag': []}})
