@@ -99,6 +99,18 @@ def search_saved_snapshot(state, name, **filters):
     return result
 
 
+def delete_snapshot(state, name, confirm=False):
+    """Delete one named private snapshot after explicit confirmation."""
+    name = _name(name)
+    if confirm is not True:
+        raise ValueError('confirm must be true to delete the named snapshot')
+    with _snapshots(state) as directory:
+        path = directory / (name + '.json')
+        _private_file(path)
+        path.unlink()
+    return {'name': name, 'deleted': True}
+
+
 def list_snapshots(state, limit=100, offset=0):
     if type(limit) is not int or not 1 <= limit <= 500 or type(offset) is not int or offset < 0:
         raise ValueError('limit must be 1 to 500 and offset must be nonnegative')

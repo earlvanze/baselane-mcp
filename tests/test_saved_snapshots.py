@@ -13,6 +13,24 @@ from baselane_mcp.connector import Connector
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_delete_requires_confirmation_and_preserves_other_snapshots(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            connector = Connector(Path(root) / 'headers', Path(root) / 'state')
+            connector._request = lambda _: {'data': {'transactions': {'total': 0, 'data': []}}}
+            with patch.object(server.Connector, 'from_environment', return_value=connector):
+                server.save_live_transaction_snapshot('one')
+                server.save_live_transaction_snapshot('two')
+                for confirmation in (False, 1, 'true'):
+                    with self.assertRaises(ValueError):
+                        server.delete_saved_transaction_snapshot('one', confirmation)
+                with self.assertRaises(ValueError):
+                    server.delete_saved_transaction_snapshot('../two', True)
+                connector._request = lambda _: self.fail('unexpected live request')
+                self.assertEqual(server.delete_saved_transaction_snapshot('one', True), {'name': 'one', 'deleted': True})
+                self.assertEqual(server.list_saved_transaction_snapshots()['snapshots'], ['two'])
+                with self.assertRaises(FileNotFoundError):
+                    server.delete_saved_transaction_snapshot('one', True)
+
     def test_capture_times_are_inspectable_and_legacy_snapshots_still_work(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'
