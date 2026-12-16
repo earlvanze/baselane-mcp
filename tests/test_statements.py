@@ -1,8 +1,11 @@
 import json
+import hashlib
+import shutil
+import subprocess
 import unittest
 from unittest.mock import MagicMock, patch
 
-from baselane_mcp.statements import download_browser_statement, list_browser_statements
+from baselane_mcp.statements import _SCRIPT, download_browser_statement, list_browser_statements
 
 
 def opener(targets):
@@ -22,6 +25,41 @@ FP = 'a' * 64
 
 
 class StatementTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_browser_script_rechecks_rows_after_async_hashing(self):
+        harness = r'''
+const nodeCrypto = require('crypto');
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+global.location = {protocol:'https:', hostname:'app.baselane.com', port:'', pathname:'/banking/statements'};
+let clicked = false;
+const button = {value:'account,period', innerText:'', isConnected:true, disabled:false,
+ querySelector:() => ({}), getClientRects:() => [1], getAttribute:() => null, click:() => {clicked = true;}};
+const row = {innerText:'Account January', isConnected:true, contains:b => b === button,
+ querySelectorAll:() => [button]};
+button.parentElement = row;
+global.document = {body:{innerText:'Account Name Statement Period Download'}, querySelectorAll:() => [button]};
+Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) => {
+ const hash = nodeCrypto.createHash('sha256').update(bytes).digest();
+ if (input.change === 'value') button.value = 'other,period';
+ if (input.change === 'text') row.innerText = 'Account February';
+ if (input.change === 'page') location.pathname = '/other';
+ return hash;
+}}}});
+(async () => {const crypto = globalThis.crypto; const result = await eval(input.script); process.stdout.write(JSON.stringify({result, clicked}));})()
+ .catch(() => process.exit(1));
+'''
+        fingerprint = hashlib.sha256(json.dumps(['account,period', 'Account January'], separators=(',', ':')).encode()).hexdigest()
+        script = _SCRIPT.replace('MODE', json.dumps('download'), 1).replace('WANTED', json.dumps(fingerprint), 1)
+        for change in ('none', 'value', 'text', 'page'):
+            with self.subTest(change=change):
+                result = subprocess.run(['node', '-e', harness], input=json.dumps({'script': script, 'change': change}),
+                                        text=True, capture_output=True, check=True, timeout=10)
+                result = json.loads(result.stdout)
+                if change == 'none':
+                    self.assertEqual(result, {'result': {'status': 'requested', 'fingerprint': fingerprint}, 'clicked': True})
+                else:
+                    self.assertEqual(result, {'result': {'error': 'statements_changed'}, 'clicked': False})
+
     def test_selects_exact_page_and_returns_only_valid_rows(self):
         value = {'status': 'ok', 'statements': [{'fingerprint': FP, 'text': 'Account statement January'}]}
         ws = socket(value)

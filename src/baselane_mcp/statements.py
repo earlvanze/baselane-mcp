@@ -16,31 +16,40 @@ from baselane_mcp.connector import _NoRedirect
 # currently displayed row, so stale or ambiguous selections fail closed.
 _SCRIPT = r'''(async () => {
  const mode = MODE, wanted = WANTED;
- if (location.protocol !== 'https:' || location.hostname !== 'app.baselane.com' ||
-     (location.port && location.port !== '443') || location.pathname.replace(/\/$/, '') !== '/banking/statements')
+ const validPage = () => location.protocol === 'https:' && location.hostname === 'app.baselane.com' &&
+     (!location.port || location.port === '443') && location.pathname.replace(/\/$/, '') === '/banking/statements';
+ if (!validPage())
    return {error: 'wrong_page'};
  if (!/Account Name[\s\S]*Statement Period[\s\S]*Download/i.test(document.body?.innerText || ''))
    return {error: 'statements_not_ready'};
- const buttons = [...document.querySelectorAll('button[value]')].filter(b =>
+ const visibleButtons = () => [...document.querySelectorAll('button[value]')].filter(b =>
    b.value.includes(',') && b.querySelector('svg') && b.getClientRects().length);
+ const buttons = visibleButtons();
+ const rowText = row => (row.innerText || '').trim().replace(/\s+/g, ' ');
  if (buttons.length > 500) return {error: 'too_many_statements'};
  const rows = [];
  for (const button of buttons) {
    let row = button.parentElement;
    while (row && row !== document.body) {
-     const text = (row.innerText || '').trim().replace(/\s+/g, ' ');
+     const text = rowText(row);
      if (text.length >= 8 && text !== (button.innerText || '').trim().replace(/\s+/g, ' ') && [...row.querySelectorAll('button[value]')].filter(b =>
        b.value.includes(',') && b.querySelector('svg') && b.getClientRects().length).length === 1) {
        if (text.length > 2000) return {error: 'row_too_large'};
-       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([button.value, text])));
+       const value = button.value;
+       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([value, text])));
        const fingerprint = [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, '0')).join('');
-       rows.push({fingerprint, text, button});
+       rows.push({fingerprint, text, value, button, row});
        break;
      }
      row = row.parentElement;
    }
    if (!row || row === document.body) return {error: 'unrecognized_statement_row'};
  }
+ const currentButtons = visibleButtons();
+ if (!validPage() || currentButtons.length !== buttons.length ||
+     currentButtons.some((button, i) => button !== buttons[i]) || rows.some(r =>
+       !r.button.isConnected || !r.row.isConnected || !r.row.contains(r.button) ||
+       r.button.value !== r.value || rowText(r.row) !== r.text)) return {error: 'statements_changed'};
  if (new Set(rows.map(r => r.fingerprint)).size !== rows.length) return {error: 'ambiguous_statements'};
  if (mode === 'list') return {status: 'ok', statements: rows.map(({fingerprint, text}) => ({fingerprint, text})),
    note: 'Only currently displayed statements are listed; use the Baselane page to load more.'};
@@ -102,7 +111,7 @@ def _run(mode, fingerprint=None):
                 value = (result.get('result') or {}).get('value')
                 if result.get('exceptionDetails') or not isinstance(value, dict):
                     break
-                if value.get('error') in {'wrong_page', 'statements_not_ready', 'too_many_statements', 'row_too_large', 'ambiguous_statements', 'unrecognized_statement_row', 'statement_not_found', 'download_unavailable'}:
+                if value.get('error') in {'wrong_page', 'statements_not_ready', 'too_many_statements', 'row_too_large', 'ambiguous_statements', 'unrecognized_statement_row', 'statement_not_found', 'download_unavailable', 'statements_changed'}:
                     return {'error': value['error']}
                 if mode == 'download' and value == {'status': 'requested', 'fingerprint': fingerprint}:
                     return value
