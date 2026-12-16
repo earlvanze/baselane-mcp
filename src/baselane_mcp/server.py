@@ -33,6 +33,7 @@ from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
+from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -257,6 +258,25 @@ def list_live_leases(states: list[str], page: int = 1, page_size: int = 10) -> d
 def list_all_live_leases(states: list[str], page_size: int = 100) -> dict[str, Any]:
     """Read all lease pages for the supplied states, checking counts and IDs."""
     return _all_leases(Connector.from_environment()._request, states, page_size)
+
+
+@mcp.tool()
+def review_lease_expirations(leases: list[dict[str, Any]], start_date: str, end_date: str,
+                             limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review lease end dates in caller-supplied records over an inclusive date range."""
+    return _review_lease_expirations(leases, start_date, end_date, limit, offset)
+
+
+@mcp.tool()
+def review_live_lease_expirations(states: list[str], start_date: str, end_date: str,
+                                  limit: int = 100, offset: int = 0, page_size: int = 100) -> dict[str, Any]:
+    """Review end dates for all current leases in the supplied Baselane states."""
+    _review_lease_expirations([], start_date, end_date, limit, offset)
+    source = _all_leases(Connector.from_environment()._request, states, page_size)
+    result = _review_lease_expirations(source['leases'], start_date, end_date, limit, offset)
+    result.update({'requested_states': states, 'pages_read': source['pages_read'], 'page_size': source['page_size']})
+    result['note'] += ' ' + source['note']
+    return result
 
 
 @mcp.tool()
