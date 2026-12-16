@@ -12,6 +12,26 @@ from baselane_mcp.server import review_live_rent_due_dates
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_date_reviews_break_down_current_invoice_states_across_all_pages(self):
+        rows = [
+            {'id': 'a', 'state': 'PAID', 'dueDate': '2026-02-01', 'invoiceCharge': {'paymentDate': '2026-02-01'}, 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'b', 'state': 'OUTSTANDING', 'dueDate': '2026-02-02', 'invoiceCharge': {'paymentDate': '2026-02-02'}, 'amount': '-1.25', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'c', 'state': None, 'dueDate': '2026-02-03', 'invoiceCharge': {'paymentDate': '2026-02-03'}, 'amount': '0.20', 'propertyUnit': None},
+        ]
+        for review in (review_due_dates, review_payment_dates):
+            with self.subTest(review=review.__name__):
+                result = review(rows, '2026-02-01', '2026-02-28', limit=1, include_amounts=True)
+                self.assertEqual(result['states'], [
+                    {'state': 'OUTSTANDING', 'invoice_count': 1, 'gross_invoice_amount': '-1.25'},
+                    {'state': 'PAID', 'invoice_count': 1, 'gross_invoice_amount': '10.10'},
+                    {'state': None, 'invoice_count': 1, 'gross_invoice_amount': '0.20'},
+                ])
+                self.assertTrue(result['truncated'])
+                selected = review(rows, '2026-02-01', '2026-02-28', property_id='7')
+                self.assertEqual([x['state'] for x in selected['states']], ['OUTSTANDING', 'PAID'])
+                self.assertNotIn('gross_invoice_amount', selected['states'][0])
+                self.assertEqual(review([], '2026-02-01', '2026-02-28')['states'], [])
+
     def test_due_date_review_groups_all_matches_with_pagination_and_property_filter(self):
         rows = [
             {'id': 'b', 'dueDate': '2026-02-01T23:00:00-05:00', 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},
