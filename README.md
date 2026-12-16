@@ -13,6 +13,12 @@ baselane-mcp
 
 Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
 
+## Check an existing session
+
+`check_browser_session` finds an existing Baselane tab in a local Chromium-based browser with its debugging endpoint enabled, then runs a fixed read-only account query inside that tab. Set `BASELANE_CDP_PORT` if the local debugging port differs from `9222`. The tool does not launch a browser, log in, close tabs, or return cookies or account records. Keep the debugging endpoint bound to loopback: it grants powerful access to the browser. The connector does not use or extract the browser's session headers; configure its private headers file separately for live connector workflows.
+
+`verify_connector_authentication` runs the same read-only account query through the configured connector and returns a status without account records. Both checks return `unverified` if the query fails, including when a session needs an additional token or permission; this does not prove that the user is logged out. Browser authentication has not been tested against a live Baselane session in this release.
+
 ## Offline workflows
 
 Supply a local CSV ledger export with the applicable columns. The review flags missing property or category values, duplicate or missing Baselane IDs, and invalid amounts. Some untagged rows may be valid; each finding requires human review. Parent and split rows are not aggregated.
