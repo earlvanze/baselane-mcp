@@ -184,6 +184,8 @@ To review a named snapshot without another live request, save it with `save_live
 
 When a split touches the reporting period, the live report checks all of its visible allocations across the snapshot, including allocations dated outside the period. If its parent is omitted, the report reads it and verifies its active child list, including pending status. Older saved parent records may lack child pending status, so that comparison is unavailable for those records; the report counts them in `reconciled_parents_without_child_pending_status`. Save a new snapshot to include that comparison. Verified parents are used for reconciliation only and are not counted in report totals. Missing, changed, or unbalanced splits affecting the period stop the report; reconcile the ledger and retry. Splits entirely outside the period are not validated. Additional parent reads can take time on large ledgers.
 
+A report was generated from a live read-only transaction snapshot with an empty classification map. This verifies that the read and report completed for that session; it does not validate classifications, totals against Baselane, or every split scenario.
+
 Transaction dates must be valid dates or timestamps. For timestamps, the report uses the calendar date stated in the ledger without timezone conversion, matching the live transaction filters.
 
 For split allocations, the manual-entry filter uses the parent's `isManual` value: Baselane may mark an allocation manual even when its parent is a bank-sourced transaction.
