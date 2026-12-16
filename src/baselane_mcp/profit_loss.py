@@ -100,6 +100,25 @@ def report_snapshot(snapshot, read_parents, classifications, start_date, end_dat
     return result
 
 
+def report_saved_snapshot(ledger, classifications, start_date, end_date, currency,
+                          property_id=None, include_manual=True, include_pending=False):
+    """Report a saved export, requiring split parents where reconciliation needs them."""
+    if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
+        raise ValueError('ledger JSON must contain a transactions array')
+    parents = ledger.get('split_parents', [])
+    if not isinstance(parents, list) or any(not isinstance(parent, dict) for parent in parents):
+        raise ValueError('split_parents must be an array of objects')
+    indexed = {_id(parent.get('id')): parent for parent in parents}
+    if len(indexed) != len(parents):
+        raise ValueError('duplicate split parent ID')
+    def read_parents(ids):
+        if any(ident not in indexed for ident in ids):
+            raise ValueError('snapshot lacks split parent data; save or export another snapshot with split parents')
+        return [indexed[ident] for ident in ids]
+    return report_snapshot(ledger['transactions'], read_parents, classifications, start_date, end_date,
+                           currency, property_id, include_manual, include_pending)
+
+
 def profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], start_date: str, end_date: str,
                 currency: str, property_id: str | None = None, include_manual: bool = True,
                 include_pending: bool = False) -> dict[str, Any]:

@@ -32,15 +32,15 @@ def _snapshots(state):
         os.close(fd)
 
 
-def save_snapshot(state, name, request):
+def save_snapshot(state, name, request, read_parents=None):
     name = _name(name)
     with _snapshots(state) as directory:
-        count = export_transactions(request, directory / (name + '.json'))
+        count = export_transactions(request, directory / (name + '.json'), read_parents)
     return {'name': name, 'transactions': count, 'source': 'visible non-deleted Baselane transactions',
             'note': 'The saved snapshot contains private financial data and may become stale.'}
 
 
-def _read(directory, name):
+def _read_ledger(directory, name):
     path = directory / (_name(name) + '.json')
     _private_file(path)
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
@@ -48,14 +48,21 @@ def _read(directory, name):
         ledger = json.load(handle)
     if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
         raise ValueError('invalid saved transaction snapshot')
-    return ledger['transactions']
+    return ledger
+
+
+def load_snapshot_ledger(state, name):
+    """Read the complete named snapshot under the private snapshot lock."""
+    name = _name(name)
+    with _snapshots(state) as directory:
+        return _read_ledger(directory, name)
 
 
 def load_snapshots(state, *names):
     """Read named snapshots under the same lock without returning their paths."""
     names = [_name(name) for name in names]
     with _snapshots(state) as directory:
-        return [_read(directory, name) for name in names]
+        return [_read_ledger(directory, name)['transactions'] for name in names]
 
 
 def search_saved_snapshot(state, name, **filters):

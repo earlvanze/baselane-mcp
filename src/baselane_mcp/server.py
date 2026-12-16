@@ -13,7 +13,7 @@ from baselane_mcp.manual_transactions import preview_manual_transaction as _prev
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
-from baselane_mcp.profit_loss import report_snapshot
+from baselane_mcp.profit_loss import report_snapshot, report_saved_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, TransferAuthenticationRequired
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
@@ -21,7 +21,7 @@ from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
-from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots
+from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -202,10 +202,27 @@ def search_transaction_snapshot(rows: list[dict[str, Any]], start_date: str | No
 
 
 @mcp.tool()
-def save_live_transaction_snapshot(name: str) -> dict[str, Any]:
-    """Save a checked live transaction snapshot under a new private local name."""
+def save_live_transaction_snapshot(name: str, include_split_parents: bool = False) -> dict[str, Any]:
+    """Save a checked private snapshot, optionally including omitted split parents."""
+    if type(include_split_parents) is not bool:
+        raise ValueError('include_split_parents must be a boolean')
     connector = Connector.from_environment()
-    return _save_snapshot(connector.state_dir, name, connector._request)
+    return _save_snapshot(connector.state_dir, name, connector._request,
+                          connector.read_split_parents if include_split_parents else None)
+
+
+@mcp.tool()
+def prepare_saved_profit_loss(name: str, classifications: dict[str, str], start_date: str, end_date: str,
+                              currency: str, property_id: str | None = None, include_manual: bool = True,
+                              include_pending: bool = False) -> dict[str, Any]:
+    """Report a named local snapshot, checking split allocations without a live request."""
+    _profit_loss([], classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
+    ledger = _load_snapshot_ledger(Connector.from_environment().state_dir, name)
+    result = report_saved_snapshot(ledger, classifications, start_date, end_date, currency,
+                                   property_id, include_manual, include_pending)
+    result['snapshot_name'] = name
+    result['source'] = 'saved local snapshot; freshness and completeness are not independently verified'
+    return result
 
 
 @mcp.tool()
