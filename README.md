@@ -11,7 +11,7 @@ python -m pip install .
 baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. P&L operations are not yet implemented.
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Manual accounting entries can be previewed and explicitly approved for creation.
 
 ## Check an existing session
 
@@ -74,6 +74,12 @@ The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use 
 3. The server rereads the transaction, rejects changed inputs, records an `applying` receipt, sends one property-only mutation and verifies readback. An unresolved receipt blocks another attempt for that transaction. If a submission times out or readback fails, independently reconcile the live transaction before any further action. Receipt recovery is a manual operator procedure; the server does not clear uncertain receipts.
 
 The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The retag workflow has synthetic tests but has not been validated against a live account in this release. Retagging does not move cash.
+
+### Manual accounting entries
+
+`prepare_manual_transaction` creates an exact preview of a non-cash manual entry, such as an accrual. Supply a signed decimal amount, date, property and category IDs, merchant name, note, and supporting evidence. Review the proposal and approve it explicitly before calling `apply_manual_transaction` with the unchanged proposal, digest, and `confirm=true`. The bank account is always unset; this does not transfer money.
+
+The server checks visible transactions for a matching manual entry, records a durable submission receipt before sending, and reads back the created entry. Duplicate checks cover visible, non-deleted transactions and can miss entries outside that scope; review your books independently. Matching amounts, dates, property, category and merchant are treated as the same entry even if notes differ. A timeout or failed readback leaves the outcome uncertain: inspect `get_manual_transaction_receipt` and the ledger before taking further action. Never bypass an uncertain receipt by altering an entry. Preserve the private state directory across restarts. These operations have synthetic tests but have not been validated against a live account.
 
 ### Transaction splitting
 

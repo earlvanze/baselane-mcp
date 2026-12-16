@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
+from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, reconcile_transfer
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
@@ -14,7 +15,7 @@ from baselane_mcp.operations import balance_rollforward as _rollforward, transfe
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
 mcp = FastMCP('baselane', instructions=(
-    'Live retags, transaction splits, and cash transfers require an exact preview and explicit user approval.'
+    'Live retags, manual entries, transaction splits, and cash transfers require an exact preview and explicit user approval.'
 ))
 
 
@@ -46,6 +47,27 @@ def download_browser_statement(fingerprint: str, confirm: bool = False) -> dict[
 def verify_connector_authentication() -> dict[str, Any]:
     """Check the configured connector with a read-only request."""
     return _verify_connector()
+
+
+@mcp.tool()
+def prepare_manual_transaction(merchant_name: str, amount: str, transaction_date: str, property_id: str,
+                               category_id: str, note: str, evidence: str) -> dict[str, Any]:
+    """Preview a non-cash manual accounting entry; amount is a signed decimal string."""
+    return _preview_manual(merchant_name, amount, transaction_date, property_id, category_id, note, evidence)
+
+
+@mcp.tool()
+def apply_manual_transaction(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Create exactly the approved manual accounting entry and verify its readback."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact manual entry is required')
+    return _apply_manual(Connector.from_environment(), proposal, sha256)
+
+
+@mcp.tool()
+def get_manual_transaction_receipt(proposal: dict[str, Any], sha256: str) -> dict[str, Any]:
+    """Inspect local submission status after a manual accounting entry attempt."""
+    return _manual_receipt(Connector.from_environment(), proposal, sha256)
 
 
 @mcp.tool()
