@@ -1,5 +1,6 @@
 """Private named snapshots for stable, paginated MCP searches."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -72,9 +73,21 @@ def inspect_snapshot(state, name):
     if 'split_parents' in ledger and (not isinstance(parents, list) or
                                       any(not isinstance(parent, dict) for parent in parents)):
         raise ValueError('split_parents must be an array of objects')
+    times = []
+    for field in ('capture_started_at', 'capture_finished_at'):
+        value = ledger.get(field)
+        if value is not None:
+            try:
+                parsed = datetime.fromisoformat(value)
+                if parsed.utcoffset() != timezone.utc.utcoffset(None):
+                    raise ValueError()
+            except (TypeError, ValueError) as exc:
+                raise ValueError('invalid snapshot capture time') from exc
+        times.append(value)
     return {'name': name, 'transaction_count': len(ledger['transactions']),
             'split_parents_captured': 'split_parents' in ledger,
             'split_parent_count': len(parents) if parents is not None else None,
+            'capture_started_at': times[0], 'capture_finished_at': times[1],
             'source': 'saved local snapshot; freshness and completeness are not independently verified'}
 
 

@@ -1,7 +1,9 @@
 import os
 import copy
+import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +13,30 @@ from baselane_mcp.connector import Connector
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_capture_times_are_inspectable_and_legacy_snapshots_still_work(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            before = datetime.now(timezone.utc)
+            save_snapshot(state, 'new', lambda _: {'data': {'transactions': {'total': 0, 'data': []}}})
+            after = datetime.now(timezone.utc)
+            from baselane_mcp.saved_snapshots import inspect_snapshot
+            inspected = inspect_snapshot(state, 'new')
+            started = datetime.fromisoformat(inspected['capture_started_at'])
+            finished = datetime.fromisoformat(inspected['capture_finished_at'])
+            self.assertLessEqual(before, started)
+            self.assertLessEqual(started, finished)
+            self.assertLessEqual(finished, after)
+            legacy = state / 'snapshots' / 'legacy.json'
+            legacy.write_text(json.dumps({'transactions': []}), encoding='utf-8')
+            if os.name != 'nt':
+                legacy.chmod(0o600)
+            result = inspect_snapshot(state, 'legacy')
+            self.assertIsNone(result['capture_started_at'])
+            self.assertIsNone(result['capture_finished_at'])
+            legacy.write_text(json.dumps({'transactions': [], 'capture_started_at': {'invalid': 'data'}}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'invalid snapshot capture time'):
+                inspect_snapshot(state, 'legacy')
+
     def test_profit_loss_saved_split_parents_and_missing_or_changed_children(self):
         def row(ident, amount, category, **changes):
             value = {'id': ident, 'amount': amount, 'date': '2026-01-15', 'propertyId': 'home',
