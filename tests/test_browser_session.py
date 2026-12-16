@@ -66,6 +66,19 @@ class BrowserSessionTests(unittest.TestCase):
         with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), patch('baselane_mcp.browser_session.connect', return_value=socket):
             self.assertEqual(check_browser_session(refresh=True), {'status': 'unverified', 'reason': 'browser_appcheck_unavailable'})
 
+    def test_refresh_ignores_redirected_request_headers(self):
+        from baselane_mcp.browser_session import _capture_appcheck_after_reload
+        messages = [
+            {'id': 10, 'result': {}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'a', 'request': {'url': 'https://other.invalid/', 'method': 'POST'}}},
+            {'method': 'Network.requestWillBeSentExtraInfo', 'params': {'requestId': 'a', 'headers': {'x-firebase-appcheck': 'synthetic-check'}}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'a', 'redirectResponse': {}, 'request': {'url': 'https://orchestration.baselane.com/graphql', 'method': 'POST'}}},
+        ]
+        socket = MagicMock()
+        socket.recv.side_effect = [*(json.dumps(m) for m in messages), TimeoutError()]
+        with self.assertRaises(TimeoutError):
+            _capture_appcheck_after_reload(socket)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required to execute the browser expression')
     def test_browser_expression_rejects_navigation_before_or_during_query(self):
         targets = [{'type': 'page', 'url': 'https://app.baselane.com/transactions', 'id': 'abc'}]

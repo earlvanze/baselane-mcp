@@ -69,7 +69,7 @@ def capture_browser_headers(port):
         else:
             raise ValueError('network observation unavailable')
         ws.send(json.dumps({'id': 3, 'method': 'Page.reload'}))
-        requests, headers = {}, {}
+        requests, headers, redirected = {}, {}, set()
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
             message = json.loads(ws.recv(timeout=max(0.01, deadline - time.monotonic())))
@@ -78,6 +78,14 @@ def capture_browser_headers(port):
             params = message.get('params') or {}
             request_id = params.get('requestId')
             if not isinstance(request_id, str):
+                continue
+            if message.get('method') == 'Network.requestWillBeSent' and 'redirectResponse' in params:
+                redirected.add(request_id)
+                requests.pop(request_id, None)
+                headers.pop(request_id, None)
+            if len(redirected) > 2000:
+                raise ValueError('too many browser requests')
+            if request_id in redirected:
                 continue
             if message.get('method') == 'Network.requestWillBeSent':
                 request = params.get('request') or {}
