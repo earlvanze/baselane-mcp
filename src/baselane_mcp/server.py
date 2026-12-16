@@ -26,7 +26,7 @@ from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
-from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
+from baselane_mcp.baselane_views import current_workspace as _current_workspace, cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
 from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
@@ -67,6 +67,12 @@ def download_browser_statement(fingerprint: str, confirm: bool = False) -> dict[
 def verify_connector_authentication() -> dict[str, Any]:
     """Check the configured connector with a read-only request."""
     return _verify_connector()
+
+
+@mcp.tool()
+def get_live_workspace() -> dict[str, Any]:
+    """Read the selected workspace ID and name from the configured live session."""
+    return _current_workspace(Connector.from_environment()._request)
 
 
 @mcp.tool()
