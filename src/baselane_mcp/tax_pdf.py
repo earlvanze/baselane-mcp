@@ -1,12 +1,14 @@
 """Retrieve a listed tax form through Baselane's Unit integration."""
 import base64
 import math
+import os
 import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from baselane_mcp.baselane_views import tax_forms, _read
-from baselane_mcp.connector import _NoRedirect
+from baselane_mcp.connector import _NoRedirect, _private_file, _state_directory
 from baselane_mcp.retag import RetagError
 
 TOKEN_QUERY = '''query unitAPINonSensitiveToken($bankId: Float!) {
@@ -15,7 +17,7 @@ TOKEN_QUERY = '''query unitAPINonSensitiveToken($bankId: Float!) {
 MAX_PDF_BYTES = 5_000_000
 
 
-def tax_form_pdf(request, form_id):
+def _download_tax_form(request, form_id):
     if not isinstance(form_id, str) or not form_id.strip() or form_id != form_id.strip():
         raise ValueError('form_id must be a nonempty ID without surrounding whitespace')
     forms = tax_forms(request)['tax_forms']
@@ -44,5 +46,38 @@ def tax_form_pdf(request, form_id):
         raise RetagError('tax form exceeds the 5 MB download limit')
     if not pdf.startswith(b'%PDF-'):
         raise RetagError('tax form download is not a PDF')
+    return pdf
+
+
+def tax_form_pdf(request, form_id):
+    pdf = _download_tax_form(request, form_id)
     return {'form_id': form_id, 'content_type': 'application/pdf',
             'pdf_base64': base64.b64encode(pdf).decode('ascii')}
+
+
+def save_tax_form_pdf(request, form_id, output_path):
+    if not isinstance(output_path, str) or not Path(output_path).is_absolute():
+        raise ValueError('output_path must be an absolute path')
+    path = Path(output_path)
+    _state_directory(path.parent)
+    if os.path.lexists(path):
+        raise FileExistsError('output file already exists')
+    pdf = _download_tax_form(request, form_id)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        _private_file(path)
+        with os.fdopen(fd, 'wb') as handle:
+            fd = -1
+            handle.write(pdf)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        if fd != -1:
+            os.close(fd)
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+    return {'form_id': form_id, 'path': output_path, 'bytes_written': len(pdf),
+            'content_type': 'application/pdf'}
