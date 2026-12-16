@@ -32,6 +32,18 @@ class SnapshotDiffTests(unittest.TestCase):
                 compare_snapshots(rows, [])
         self.assertEqual(compare_snapshots([{'id': 1, 'v': True}], [{'id': 1, 'v': 1}])['counts']['changed'], 1)
 
+    def test_counts_cover_all_changes_across_and_beyond_pages(self):
+        before = [{'id': 'a'}, {'id': 'b', 'value': 1}, {'id': 'd'}]
+        after = [{'id': 'b', 'value': 2}, {'id': 'c'}, {'id': 'd'}]
+        expected = {'added': 1, 'removed': 1, 'changed': 1}
+        for offset, identifiers, truncated in [(0, ['a'], True), (1, ['b'], True),
+                                               (2, ['c'], False), (10, [], False)]:
+            result = compare_snapshots(before, after, limit=1, offset=offset)
+            self.assertEqual(result['counts'], expected)
+            self.assertEqual(result['matched'], 3)
+            self.assertEqual([change['id'] for change in result['changes']], identifiers)
+            self.assertEqual(result['truncated'], truncated)
+
     def test_offline_command(self):
         with tempfile.TemporaryDirectory() as root:
             old, new = Path(root) / 'old.json', Path(root) / 'new.json'
