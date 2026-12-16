@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import stat
 import urllib.error
@@ -269,6 +270,55 @@ class Connector:
             return {'receipts': [_retag_receipt(row) for row in rows[:limit]],
                     'offset': offset, 'truncated': len(rows) > limit}
 
+    def resolve_transaction_receipt(self, transaction_id: str, digest: str, outcome: str,
+                                    evidence: str, confirm: bool = False) -> dict[str, Any]:
+        """Record an investigation of a shared transaction mutation receipt."""
+        if confirm is not True:
+            raise RetagError('explicit confirmation of this resolution is required')
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise RetagError('transaction ID is required')
+        if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+            raise RetagError('sha256 must be a lowercase SHA-256 digest')
+        if outcome not in ('verified_applied', 'verified_not_applied'):
+            raise RetagError('invalid resolution outcome')
+        if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 4000:
+            raise RetagError('evidence must be a nonempty string of at most 4000 characters')
+        _state_directory(self.state_dir)
+        path = self.state_dir / 'retag-receipts.sqlite3'
+        lock_path = self.state_dir / 'retag.lock'
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        try:
+            _private_file(lock_path)
+            with locked(lock_fd):
+                if not path.exists():
+                    raise RetagError('receipt not found')
+                _private_file(path)
+                with closing(sqlite3.connect(path)) as db:
+                    db.execute('PRAGMA synchronous=FULL')
+                    row = db.execute('SELECT ' + _receipt_select(db) + ' FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
+                    if not row or row[1] != digest or row[2] != 'applying':
+                        raise RetagError('matching uncertain receipt not found')
+                    db.execute('CREATE TABLE IF NOT EXISTS resolutions (transaction_id TEXT NOT NULL, digest TEXT NOT NULL, proposal TEXT, outcome TEXT NOT NULL, evidence TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(transaction_id, digest))')
+                    db.execute("INSERT INTO resolutions VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+                               (transaction_id, digest, row[3], outcome, evidence.strip()))
+                    db.execute("UPDATE receipts SET status='resolved' WHERE transaction_id=? AND digest=? AND status='applying'", (transaction_id, digest))
+                    db.commit()
+        finally:
+            os.close(lock_fd)
+        return {'transaction_id': transaction_id, 'sha256': digest, 'status': 'resolved', 'outcome': outcome,
+                'note': 'Resolution is a user assertion; independently verify the live result before any new action.'}
+
+    def list_transaction_resolutions(self, limit: int = 50, offset: int = 0) -> dict[str, Any]:
+        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+            raise RetagError('limit must be 1 to 100 and offset must be nonnegative')
+        with _read_retag_db(self.state_dir) as db:
+            if db is None or not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='resolutions'").fetchone():
+                return {'resolutions': [], 'offset': offset, 'truncated': False}
+            rows = db.execute('SELECT transaction_id, digest, proposal, outcome, evidence, recorded_at FROM resolutions ORDER BY rowid DESC LIMIT ? OFFSET ?', (limit + 1, offset)).fetchall()
+            entries = [{'transaction_id': row[0], 'sha256': row[1], 'proposal': json.loads(row[2]) if row[2] is not None else None,
+                        'outcome': row[3], 'evidence': row[4], 'recorded_at': row[5]} for row in rows[:limit]]
+            return {'resolutions': entries, 'offset': offset, 'truncated': len(rows) > limit}
+
     def _apply_with_lock(self, proposal: dict[str, Any], digest: str, apply_fn: Any, read_fn: Any = None) -> dict[str, Any]:
         _state_directory(self.state_dir)
         path = self.state_dir / 'retag-receipts.sqlite3'
@@ -292,19 +342,22 @@ class Connector:
             db.execute('CREATE TABLE IF NOT EXISTS receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
             if 'proposal' not in {row[1] for row in db.execute('PRAGMA table_info(receipts)')}:
                 db.execute('ALTER TABLE receipts ADD COLUMN proposal TEXT')
+            db.execute('CREATE TABLE IF NOT EXISTS resolutions (transaction_id TEXT NOT NULL, digest TEXT NOT NULL, proposal TEXT, outcome TEXT NOT NULL, evidence TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY(transaction_id, digest))')
             # The file lock serializes reread through readback across processes.
             # Commit applying before sending, so a crash leaves a hard stop.
             def save(receipt: dict[str, Any]) -> None:
                 transaction_id = str(receipt['proposal']['before']['id'])
                 if receipt['status'] == 'check':
                     old = db.execute('SELECT status, digest FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
-                    if old and (old[0] != 'verified' or old[1] == receipt['sha256']):
+                    if ((old and (old[0] not in ('verified', 'resolved') or old[1] == receipt['sha256'])) or
+                            db.execute('SELECT 1 FROM resolutions WHERE transaction_id=? AND digest=?', (transaction_id, receipt['sha256'])).fetchone()):
                         raise RetagError('previous retag is unresolved or already verified; reconcile before retry')
                 elif receipt['status'] == 'applying':
                     db.execute('BEGIN IMMEDIATE')
                     try:
                         old = db.execute('SELECT status, digest FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
-                        if old and (old[0] != 'verified' or old[1] == receipt['sha256']):
+                        if ((old and (old[0] not in ('verified', 'resolved') or old[1] == receipt['sha256'])) or
+                                db.execute('SELECT 1 FROM resolutions WHERE transaction_id=? AND digest=?', (transaction_id, receipt['sha256'])).fetchone()):
                             raise RetagError('previous retag is unresolved or already verified; reconcile before retry')
                         proposal_json = json.dumps(receipt['proposal'], ensure_ascii=True, separators=(',', ':'), allow_nan=False)
                         db.execute('INSERT INTO receipts (transaction_id, digest, status, proposal) VALUES (?, ?, ?, ?) ON CONFLICT(transaction_id) DO UPDATE SET digest=excluded.digest, status=excluded.status, proposal=excluded.proposal',
