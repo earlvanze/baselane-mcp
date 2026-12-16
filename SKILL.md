@@ -103,4 +103,6 @@ Review named snapshots using `review_saved_transaction_tags`, `suggest_saved_tra
 
 For live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. The optional `--from-browser` mode reloads one signed-in local Baselane tab, captures its headers, and verifies the session; ask the user to save any unsaved browser work first. Never ask them to paste session headers into the conversation.
 
+For unattended refresh of an existing session, the setup command supports `--refresh --from-browser --non-interactive` when `BASELANE_EXPECTED_WORKSPACE_ID` is set in the process environment. It verifies the workspace and account query before replacing headers and keeps the existing state. Use a dedicated signed-in browser tab without unsaved work; each refresh reloads it. Workspace matching does not prove account ownership.
+
 To check a signed-in local browser when the default `check_browser_session` is unverified, ask the user to save any unsaved work before calling it with `refresh=true`. This reloads a Baselane tab and temporarily observes its App Check header to run a fixed read-only query. It does not configure the separate connector session.
