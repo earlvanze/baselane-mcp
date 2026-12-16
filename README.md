@@ -11,13 +11,17 @@ python -m pip install .
 baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Statement exports, transaction splitting, and P&L operations are not yet implemented.
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. P&L operations are not yet implemented.
 
 ## Check an existing session
 
 `check_browser_session` finds an existing Baselane tab in a local Chromium-based browser with its debugging endpoint enabled, then runs a fixed read-only account query inside that tab. Set `BASELANE_CDP_PORT` if the local debugging port differs from `9222`. The tool does not launch a browser, log in, close tabs, or return cookies or account records. Keep the debugging endpoint bound to loopback: it grants powerful access to the browser. The connector does not use or extract the browser's session headers; configure its private headers file separately for live connector workflows.
 
 `verify_connector_authentication` runs the same read-only account query through the configured connector and returns a status without account records. Both checks return `unverified` if the query fails, including when a session needs an additional token or permission; this does not prove that the user is logged out. Browser authentication has not been tested against a live Baselane session in this release.
+
+### Browser statement downloads
+
+Open and sign in to Baselane in a local Chromium browser with debugging enabled, then open its Banking > Statements page. `list_browser_statements` lists the statements currently displayed, with a fingerprint for each row. Load additional rows in Baselane and list again as needed. Review a row and call `download_browser_statement` with its fingerprint and `confirm=true` to request that download. Only one statements tab may be open. The browser controls its normal download destination and prompts; a `requested` result does not verify that a file was saved. If the result is uncertain, check the browser before retrying. These tools do not log in, change download settings, or return download button values. The workflow has synthetic tests and has not been validated against a live account; Baselane UI changes may require updates.
 
 ## Offline workflows
 
