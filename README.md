@@ -62,6 +62,8 @@ The output is JSON printed to standard output and can contain private financial 
 
 ## Funds and transaction review tools
 
+`list_live_bank_balances` reads current and available balances for the bank accounts visible to the configured session. It returns account IDs, labels, institution names, and only the last four digits of account numbers. A null balance means Baselane did not provide one; it is not zero. Balances are current responses, not historical cutoff balances or proof of account ownership, and may change. The tool has synthetic tests but has not been validated against a live account.
+
 These MCP tools accept caller-supplied data and perform no network requests:
 
 - `estimate_bank_balance` rolls an end-of-day account snapshot forward or backward using uniquely identified posted movements. The caller must explicitly assert that the movement list is complete; the tool cannot verify that assertion or determine account ownership.
