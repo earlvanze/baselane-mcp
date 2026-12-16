@@ -37,6 +37,14 @@ def main() -> None:
     tags.add_argument('--include-pending', action='store_true', help='Include pending transactions')
     tags.add_argument('--limit', type=int, default=100, help='Maximum candidates per page (1–500)')
     tags.add_argument('--offset', type=int, default=0, help='Number of matching candidates to skip')
+    transfers = sub.add_parser('review-transfers', help='Review possible transfers in an exported transaction snapshot')
+    transfers.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
+    transfers.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD for both legs')
+    transfers.add_argument('--end-date', required=True, help='Inclusive YYYY-MM-DD for both legs')
+    transfers.add_argument('--max-lag-days', type=int, default=5, help='Maximum days between legs (0–31)')
+    transfers.add_argument('--include-pending', action='store_true', help='Include pending transactions')
+    transfers.add_argument('--limit', type=int, default=100, help='Maximum pairs per page')
+    transfers.add_argument('--offset', type=int, default=0, help='Number of matching pairs to skip')
     args = parser.parse_args()
     try:
         if args.command == 'export-transactions':
@@ -71,14 +79,19 @@ def main() -> None:
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return
-        if args.command == 'review-tags':
-            from baselane_mcp.tag_review import review_tags
+        if args.command in ('review-tags', 'review-transfers'):
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
                 raise ValueError('ledger JSON must contain a transactions array')
-            result = review_tags(ledger['transactions'], args.start_date, args.end_date,
-                                 args.include_pending, args.limit, args.offset)
+            if args.command == 'review-tags':
+                from baselane_mcp.tag_review import review_tags
+                result = review_tags(ledger['transactions'], args.start_date, args.end_date,
+                                     args.include_pending, args.limit, args.offset)
+            else:
+                from baselane_mcp.live_reads import review_transfer_snapshot
+                result = review_transfer_snapshot(ledger['transactions'], args.start_date, args.end_date,
+                                                  args.max_lag_days, args.include_pending, args.limit, args.offset)
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return
