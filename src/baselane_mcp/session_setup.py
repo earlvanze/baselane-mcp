@@ -14,7 +14,21 @@ from baselane_mcp.connector import Connector, _private_file, _state_directory
 _HEADER_NAMES = ('cookie', 'authorization', 'x-firebase-appcheck', 'x-firebase-gmpid')
 
 
-def write_headers(directory: Path, headers: dict[str, str], refresh: bool = False) -> tuple[Path, Path]:
+class VerificationFailed(Exception):
+    """The staged or newly created session could not be verified."""
+
+
+def _verify_headers(path: Path, state: Path) -> None:
+    try:
+        result = Connector(path, state)._request(_account_query())
+        if not _account_query_succeeded(result):
+            raise ValueError()
+    except Exception:
+        raise VerificationFailed() from None
+
+
+def write_headers(directory: Path, headers: dict[str, str], refresh: bool = False,
+                  verify_before_replace: bool = False) -> tuple[Path, Path]:
     """Create a session, or explicitly replace its headers while retaining state."""
     if not directory.is_absolute():
         raise ValueError('directory must be an absolute path')
@@ -47,6 +61,8 @@ def write_headers(directory: Path, headers: dict[str, str], refresh: bool = Fals
             file.flush()
             os.fsync(file.fileno())
         if refresh:
+            if verify_before_replace:
+                _verify_headers(destination, state_dir)
             _private_file(path)
             os.replace(destination, path)
     except BaseException:
@@ -94,7 +110,11 @@ def main() -> None:
                 value = getpass.getpass(f'{name}: ')
                 if value:
                     headers[name] = value
-        path, state = write_headers(args.directory, headers, refresh=args.refresh)
+        path, state = write_headers(args.directory, headers, refresh=args.refresh,
+                                    verify_before_replace=args.refresh and args.verify)
+    except VerificationFailed:
+        print('Authentication unverified. Existing headers and state were retained; check the session and required headers.', file=sys.stderr)
+        raise SystemExit(1) from None
     except (Exception, KeyboardInterrupt):
         # Never include exception text: it might contain a pasted value.
         print('Setup failed. Check directory privacy, header values, and whether the session exists as expected.', file=sys.stderr)
@@ -102,13 +122,12 @@ def main() -> None:
     print('Private headers refreshed; existing state retained.' if args.refresh else 'Private headers file and state directory created.')
     print(json.dumps({'BASELANE_HEADERS_FILE': str(path), 'BASELANE_STATE_DIR': str(state)}, indent=2))
     if args.verify:
-        try:
-            result = Connector(path, state)._request(_account_query())
-            if not _account_query_succeeded(result):
-                raise ValueError()
-        except Exception:
-            print('Authentication unverified. Check the session and required headers; no account records were displayed.', file=sys.stderr)
-            raise SystemExit(1) from None
+        if not args.refresh:
+            try:
+                _verify_headers(path, state)
+            except VerificationFailed:
+                print('Authentication unverified. Check the session and required headers; no account records were displayed.', file=sys.stderr)
+                raise SystemExit(1) from None
         print('Authentication verified with a read-only query.')
 
 
