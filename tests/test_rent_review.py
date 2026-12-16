@@ -26,6 +26,21 @@ class RentReviewTests(unittest.TestCase):
             with self.subTest(states=states), self.assertRaises(ValueError):
                 review_invoice_aging([], '2026-03-31', states)
 
+    def test_property_breakdown_covers_all_matches_not_only_page(self):
+        rows = [
+            {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-03-01', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'b', 'state': 'OPEN', 'dueDate': '2026-01-01', 'propertyUnit': {'propertyId': '7'}},
+            {'id': 'c', 'state': 'OPEN', 'dueDate': '2026-02-01', 'propertyUnit': None},
+            {'id': 'd', 'state': 'OPEN', 'dueDate': '2026-03-01', 'propertyUnit': {'propertyId': True}},
+            {'id': 'e', 'state': 'PAID', 'dueDate': '2026-01-01', 'propertyUnit': {'propertyId': 'other'}},
+        ]
+        result = review_invoice_aging(rows, '2026-03-31', ['OPEN'], limit=1, offset=1)
+        self.assertEqual(result['matched'], 4)
+        self.assertEqual(result['property_breakdown'], [
+            {'property_id': '7', 'matched': 2, 'bucket_counts': {'1_30': 1, '31_60': 0, '61_90': 1, 'over_90': 0}},
+            {'property_id': None, 'matched': 2, 'bucket_counts': {'1_30': 1, '31_60': 1, '61_90': 0, 'over_90': 0}},
+        ])
+
     def test_live_wrapper_reports_upstream_count_and_validates_before_request(self):
         row = {'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'}
         with patch('baselane_mcp.server.Connector.from_environment') as connector, \
