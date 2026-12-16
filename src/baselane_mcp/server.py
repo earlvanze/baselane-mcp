@@ -25,6 +25,7 @@ from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
+from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -173,6 +174,30 @@ def preview_property_retag(row: dict[str, Any], new_property_id: str, evidence: 
 def build_transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
     """Build a fixed read-only Baselane GraphQL request without executing it."""
     return _query(page, page_size)
+
+
+@mcp.tool()
+def get_live_cash_flow_report(filters: dict[str, Any]) -> dict[str, Any]:
+    """Get Baselane's native cash-flow report for the supplied Baselane filters."""
+    return _cash_flow(Connector.from_environment()._request, filters)
+
+
+@mcp.tool()
+def list_live_tax_forms() -> dict[str, Any]:
+    """List available tax form metadata; this does not download the documents."""
+    return _tax_forms(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_leases(states: list[str], page: int = 1, page_size: int = 10) -> dict[str, Any]:
+    """List a page of leases for the supplied Baselane lease states."""
+    return _leases(Connector.from_environment()._request, states, page, page_size)
+
+
+@mcp.tool()
+def get_live_rent_invoice_summary() -> dict[str, Any]:
+    """Get Baselane's rent invoice status totals."""
+    return _invoice_summary(Connector.from_environment()._request)
 
 
 @mcp.tool()
