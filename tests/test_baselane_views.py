@@ -2,6 +2,8 @@ import unittest
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, invoice_summary, invoices
 from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
+from baselane_mcp.baselane_views import prepare_tax_receipts_package
+from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError
 
 
@@ -56,3 +58,14 @@ class BaselaneViewsTests(unittest.TestCase):
         self.assertEqual(unmapped_tax_accounts(request)['unmapped_accounts']['accounts'], [])
         with self.assertRaises(RetagError):
             unmapped_tax_accounts(lambda _: {'data': {'getUnmappedExternalAccounts': {}}})
+
+    def test_receipts_package_preview_is_exact_and_validates_inputs(self):
+        preview = prepare_tax_receipts_package(['t1', 't2'], '2026-01-01', '2026-12-31', ['e1'])
+        proposal = preview['proposal']
+        self.assertEqual(proposal['variables']['input'], {'trxIds': ['t1', 't2'], 'fromDate': '2026-01-01',
+                                                          'toDate': '2026-12-31', 'entityIds': ['e1']})
+        self.assertEqual(prepare(proposal['query'], proposal['variables'])['sha256'], preview['sha256'])
+        for ids, start, end in (([], '2026-01-01', '2026-12-31'), (['t', 't'], '2026-01-01', '2026-12-31'),
+                                (['t'], '2026-12-31', '2026-01-01')):
+            with self.subTest(ids=ids, start=start, end=end), self.assertRaises(ValueError):
+                prepare_tax_receipts_package(ids, start, end)
