@@ -217,34 +217,49 @@ def _mask_account_number(value: Any) -> str | None:
 
 
 def _flatten_accounts(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    body = payload.get("data") or {}
-    parents = body.get("bankAccounts") or []
+    body = payload.get("data")
+    if not isinstance(body, dict) or not isinstance(body.get("bankAccounts"), list):
+        raise TransferError("Baselane returned an incomplete transferable-account response")
+    parents = body["bankAccounts"]
     child_parent_ids: dict[Any, Any] = {}
     for parent in parents:
         if not isinstance(parent, dict):
-            continue
+            raise TransferError("Baselane returned an invalid account record")
         parent_id = parent.get("id")
+        if parent.get("subAccounts") is not None and not isinstance(parent["subAccounts"], list):
+            raise TransferError("Baselane returned an invalid subaccount list")
         for subaccount in parent.get("subAccounts") or []:
-            if isinstance(subaccount, dict) and subaccount.get("id") is not None:
-                child_parent_ids[subaccount["id"]] = parent_id
+            if not isinstance(subaccount, dict):
+                raise TransferError("Baselane returned an invalid subaccount record")
+            if subaccount.get("id") is not None:
+                child_id = str(subaccount["id"])
+                if child_id in child_parent_ids and str(child_parent_ids[child_id]) != str(parent_id):
+                    raise TransferError("Baselane returned conflicting subaccount parents")
+                child_parent_ids[child_id] = parent_id
 
     flattened_by_key: dict[tuple[str, Any], dict[str, Any]] = {}
     order: list[tuple[str, Any]] = []
+    bank_transfer_ids: dict[str, str] = {}
 
     def add(account: dict[str, Any], fallback_parent_id: Any) -> None:
         bank_account_id = account.get("id")
         transfer_account_id = account.get("transferAccountId")
+        if bank_account_id is not None and transfer_account_id is not None:
+            bank_key, transfer_key = str(bank_account_id), str(transfer_account_id)
+            if bank_key in bank_transfer_ids and bank_transfer_ids[bank_key] != transfer_key:
+                raise TransferError("Baselane returned conflicting transfer account identities")
+            bank_transfer_ids[bank_key] = transfer_key
         if transfer_account_id is not None:
-            key = ("transfer", transfer_account_id)
+            key = ("transfer", str(transfer_account_id))
         elif bank_account_id is not None:
-            key = ("bank", bank_account_id)
+            key = ("bank", str(bank_account_id))
         else:
             key = ("anonymous", len(order))
 
         normalized = {
             **account,
             "_parent_bank_account_id": child_parent_ids.get(
-                bank_account_id, fallback_parent_id
+                str(bank_account_id), fallback_parent_id
             ),
         }
         if key not in flattened_by_key:
@@ -255,9 +270,27 @@ def _flatten_accounts(payload: dict[str, Any]) -> list[dict[str, Any]]:
         # Baselane can return one subaccount both nested under its bank and as a
         # top-level row. Merge those representations, but retain the parent
         # discovered from the nested relationship for the MFA challenge.
-        merged = {**flattened_by_key[key], **normalized}
+        previous = flattened_by_key[key]
+        for field in ("id", "transferAccountId", "availableBalance", "isExternal", "isBankConnected"):
+            left, right = previous.get(field), normalized.get(field)
+            if left is None or right is None:
+                continue
+            if field == "availableBalance":
+                try:
+                    left, right = Decimal(str(left)), Decimal(str(right))
+                except InvalidOperation as exc:
+                    raise TransferError("Baselane returned an invalid account balance") from exc
+                if not left.is_finite() or not right.is_finite():
+                    raise TransferError("Baselane returned an invalid account balance")
+            elif field in ("id", "transferAccountId"):
+                left, right = str(left), str(right)
+            elif type(left) is not bool or type(right) is not bool:
+                raise TransferError("Baselane returned invalid account status")
+            if left != right:
+                raise TransferError("Baselane returned conflicting account details")
+        merged = {**previous, **{field: value for field, value in normalized.items() if value is not None}}
         merged["_parent_bank_account_id"] = child_parent_ids.get(
-            bank_account_id, normalized["_parent_bank_account_id"]
+            str(bank_account_id), normalized["_parent_bank_account_id"]
         )
         flattened_by_key[key] = merged
 
@@ -306,6 +339,8 @@ def list_active_transfer_accounts(graphql_runner: GraphQLRunner) -> list[dict[st
             "query": TRANSFER_ACCOUNTS_QUERY,
         }
     )
+    if not isinstance(response, dict):
+        raise TransferError("Baselane returned an invalid transferable-account response")
     if response.get("errors"):
         raise TransferError("Baselane rejected the transferable-account query")
     accounts = [
