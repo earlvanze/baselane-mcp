@@ -7,6 +7,8 @@ A Model Context Protocol server for Baselane. Review ledgers and balances, searc
 Requires Python 3.11 or newer on Windows or a Unix-like system. Installation includes the Windows security library when needed.
 
 ```sh
+git clone https://github.com/earlvanze/baselane-mcp.git
+cd baselane-mcp
 python -m pip install .
 baselane-mcp
 ```

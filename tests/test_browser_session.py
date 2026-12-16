@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import unittest
 from unittest.mock import patch, MagicMock
 
@@ -35,6 +37,36 @@ class BrowserSessionTests(unittest.TestCase):
             sent = json.loads(socket.__enter__.return_value.send.call_args.args[0])
             self.assertEqual(sent['method'], 'Runtime.evaluate')
             self.assertNotIn('mutation', sent['params']['expression'].lower())
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required to execute the browser expression')
+    def test_browser_expression_rejects_navigation_before_or_during_query(self):
+        targets = [{'type': 'page', 'url': 'https://app.baselane.com/transactions', 'id': 'abc'}]
+        socket = MagicMock()
+        socket.__enter__.return_value.recv.return_value = json.dumps({'id': 1, 'result': {'result': {'value': True}}})
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), \
+                patch('baselane_mcp.browser_session.connect', return_value=socket):
+            check_browser_session()
+        sent = json.loads(socket.__enter__.return_value.send.call_args.args[0])
+        expression = sent['params']['expression']
+        script = """
+const [origin, pathname, move] = process.argv.slice(1);
+global.location = {origin, pathname};
+global.fetch = async () => ({ok: true, json: async () => {
+  if (move === 'yes') global.location = {origin: 'https://example.test', pathname: '/'};
+  return {data: {bankAccounts: []}};
+}});
+(async () => process.stdout.write(JSON.stringify(await eval(process.env.TEST_EXPRESSION))))();
+"""
+        import os
+        env = dict(os.environ, TEST_EXPRESSION=expression)
+        for origin, path, move, expected in (
+                ('https://app.baselane.com', '/transactions', 'no', True),
+                ('https://example.test', '/transactions', 'no', False),
+                ('https://app.baselane.com', '/login', 'no', False),
+                ('https://app.baselane.com', '/transactions', 'yes', False)):
+            with self.subTest(origin=origin, path=path, move=move):
+                output = subprocess.check_output([shutil.which('node'), '-e', script, origin, path, move], env=env, text=True)
+                self.assertEqual(json.loads(output), expected)
 
     def test_connector_result_does_not_expose_accounts(self):
         with patch('baselane_mcp.browser_session.Connector.from_environment') as factory:
