@@ -214,6 +214,14 @@ baselane-workflows review-tags --ledger /private/ledger.json --start-date 2026-0
 
 Use `--offset` for later pages and `--include-pending` to include pending transactions. Every page uses the same saved file; its completeness and freshness cannot be established by the command. The output contains private financial data.
 
+For merchant-history suggestions, call `suggest_live_transaction_tags` for a live snapshot, `suggest_transaction_tags` for supplied rows, or run:
+
+```sh
+baselane-workflows suggest-tags --ledger /private/ledger.json --start-date 2026-01-01 --end-date 2026-01-31
+```
+
+The report groups exact merchant names after case and whitespace normalization. For each missing field, it shows counts of previously or subsequently tagged rows through the requested end date. It suggests an ID only when at least two rows agree and no other ID appears for that merchant and field. Pending and deleted rows, split parents, and rows without a merchant are excluded. History may be incomplete or misleading: a merchant can serve several properties or purposes, so review evidence independently before preparing a retag. Live pages each fetch a fresh snapshot; the saved-file command uses one snapshot. This report never makes changes.
+
 Review possible transfer pairs from the same saved snapshot, without connecting:
 
 ```sh

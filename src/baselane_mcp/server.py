@@ -19,6 +19,7 @@ from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_a
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
+from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -222,6 +223,24 @@ def get_live_transactions(transaction_ids: list[str]) -> dict[str, Any]:
     """Read transaction details by ID for review, including IDs outside the visible snapshot."""
     return {'results': Connector.from_environment().read_transactions_by_id(transaction_ids),
             'note': 'Direct reads may include hidden or deleted records and do not verify a transfer.'}
+
+
+@mcp.tool()
+def suggest_transaction_tags(rows: list[dict[str, Any]], start_date: str, end_date: str,
+                             limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review missing tags against caller-supplied merchant history; make no changes."""
+    result = _suggest_tags(rows, start_date, end_date, limit, offset)
+    result['source'] = 'caller-supplied rows; completeness and freshness are not verified'
+    return result
+
+
+@mcp.tool()
+def suggest_live_transaction_tags(start_date: str, end_date: str, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review missing tags against the visible live ledger; make no changes."""
+    _tag_review_arguments(start_date, end_date, False, limit, offset)
+    result = _suggest_tags(read_transactions(Connector.from_environment()._request), start_date, end_date, limit, offset)
+    result['source'] = 'visible live snapshot; excludes hidden and deleted rows'
+    return result
 
 
 @mcp.tool()
