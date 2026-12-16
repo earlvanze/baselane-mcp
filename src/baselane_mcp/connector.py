@@ -17,7 +17,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
-from baselane_mcp.retag import RetagError, apply, preview, apply_category, preview_category, preview_metadata, apply_note, apply_merchant
+from baselane_mcp.retag import RetagError, ResponseTooLarge, apply, preview, apply_category, preview_category, preview_metadata, apply_note, apply_merchant
 from baselane_mcp.batch_retag import apply_batch, preview_batch
 from baselane_mcp.splitting import apply_split, preview_split
 from baselane_mcp.platform_support import locked, windows_private
@@ -116,7 +116,7 @@ class Connector:
             with opener.open(req, timeout=30) as response:
                 raw = response.read(2_000_001)
             if len(raw) > 2_000_000:
-                raise ValueError('response too large')
+                raise ResponseTooLarge('Baselane response exceeds the 2 MB connector limit')
             result = json.loads(raw)
             if payload.get('operationName') == 'createTransfer' and is_bank_otp_challenge(result):
                 raise BankOtpChallenge()

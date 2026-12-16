@@ -10,6 +10,7 @@ from baselane_mcp.live_reads import search_transactions, search_transaction_snap
 from baselane_mcp.server import search_transaction_snapshot as search_snapshot_tool
 from baselane_mcp.cli import main
 from baselane_mcp.service import InconsistentSnapshot
+from baselane_mcp.retag import ResponseTooLarge, RetagError
 from baselane_mcp.transfers import build_transfer_plan
 from datetime import date
 
@@ -162,6 +163,31 @@ class LiveReadTests(unittest.TestCase):
             return {'data': {'transactions': {'total': len(rows), 'data': rows[start:start + spec['pageLimit']]}}}
         self.assertEqual(read_transactions(request), rows)
         self.assertEqual(pages, list(range(1, 12)))
+
+    def test_oversized_later_page_restarts_with_smaller_page_size(self):
+        rows = [{'id': str(i)} for i in range(750)]
+        calls = []
+        def request(payload):
+            spec = payload['variables']['input']
+            number, size = spec['page'], spec['pageLimit']
+            calls.append((number, size))
+            if (number, size) == (2, 500):
+                raise ResponseTooLarge('response exceeds limit')
+            start = (number - 1) * size
+            return {'data': {'transactions': {'total': len(rows), 'data': rows[start:start + size]}}}
+        self.assertEqual(read_transactions(request), rows)
+        self.assertEqual(calls, [(1, 500), (2, 500), (1, 250), (2, 250), (3, 250)])
+
+    def test_oversized_single_row_and_other_errors_are_not_retried_indefinitely(self):
+        sizes = []
+        def too_large(payload):
+            sizes.append(payload['variables']['input']['pageLimit'])
+            raise ResponseTooLarge('response exceeds limit')
+        with self.assertRaises(ResponseTooLarge):
+            read_transactions(too_large)
+        self.assertEqual(sizes, [500, 250, 125, 62, 31, 15, 7, 3, 1])
+        with self.assertRaises(RetagError):
+            read_transactions(lambda _: (_ for _ in ()).throw(RetagError('other error')))
 
     def test_live_transfer_review_filters_rows_and_pages_pairs(self):
         def row(ident, account, amount, **changes):

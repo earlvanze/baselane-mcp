@@ -172,7 +172,7 @@ If a confirmation token is lost, `list_cash_transfer_receipts` lists local plans
 
 ### Live transaction review
 
-`list_live_transactions` fetches a complete visible transaction snapshot, checks pagination and IDs, then filters locally by date, account, property, category and pending status. For timestamps, date filters use the calendar date shown in the ledger value without timezone conversion. It returns at most the requested limit and reports truncation. An offset retrieves later matches with a fresh snapshot, which may have changed between calls. There is no fixed transaction count ceiling; large snapshots require more requests and memory. Financial records appear in the tool response; handle them as private data.
+`list_live_transactions` fetches a complete visible transaction snapshot, checks pagination and IDs, then filters locally by date, account, property, category and pending status. For timestamps, date filters use the calendar date shown in the ledger value without timezone conversion. It returns at most the requested limit and reports truncation. An offset retrieves later matches with a fresh snapshot, which may have changed between calls. There is no fixed transaction count ceiling; large snapshots require more requests and memory. If a transaction page exceeds the 2 MB response limit, the reader restarts with a smaller page size; a single transaction exceeding that limit still fails. Financial records appear in the tool response; handle them as private data.
 
 When a filter is requested, its fields must be present and valid throughout the snapshot; incomplete data produces an error instead of silently omitting rows. Date filters use `YYYY-MM-DD`, and account, property and category IDs must be nonempty strings.
 
