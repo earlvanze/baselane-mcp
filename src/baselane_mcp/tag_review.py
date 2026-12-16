@@ -67,6 +67,7 @@ def review_tags(rows: list[dict[str, Any]], start_date: str, end_date: str,
         counts['missing_both'] += property_missing and category_missing
         candidates.append({'transaction': row, 'missing_property': property_missing,
                            'missing_category': category_missing})
+    candidates.sort(key=lambda item: str(item['transaction']['id']))
     return {'start_date': start_date, 'end_date': end_date, 'include_pending': include_pending,
             'counts': counts, 'matched': len(candidates), 'offset': offset,
             'truncated': offset + limit < len(candidates), 'candidates': candidates[offset:offset + limit],

@@ -41,6 +41,7 @@ def suggest_tags(rows, start_date, end_date, limit=100, offset=0):
         if day >= start and not all(tags.values()):
             candidates.append((row, merchant, tags))
 
+    candidates.sort(key=lambda candidate: str(candidate[0]['id']))
     result = []
     for row, merchant, tags in candidates:
         fields = {}

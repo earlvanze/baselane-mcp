@@ -44,6 +44,15 @@ class TagSuggestionsTests(unittest.TestCase):
         self.assertEqual(suggest_tags(rows, '2026-01-01', '2026-01-31', 1, 1)['candidates'][0]['transaction']['id'], '4')
         self.assertIsNone(suggest_tags([rows[0], rows[2]], '2026-01-01', '2026-01-31')['candidates'][0]['missing_tags']['property']['suggested_id'])
 
+    def test_pagination_is_independent_of_source_order(self):
+        rows = [row('c', 'shop', None, None), row('a', 'shop', 'p', None),
+                row('b', 'shop', 'p', 'c'), row('d', 'shop', 'p', 'c')]
+        for offset in range(2):
+            expected = suggest_tags(rows, '2026-01-01', '2026-01-31', 1, offset)
+            actual = suggest_tags(list(reversed(rows)), '2026-01-01', '2026-01-31', 1, offset)
+            self.assertEqual(expected, actual)
+            self.assertEqual(actual['candidates'][0]['transaction']['id'], 'ac'[offset])
+
     def test_invalid_rows_and_offline_command(self):
         with self.assertRaises(InconsistentSnapshot):
             suggest_tags([row('a', 'shop', [], None)], '2026-01-01', '2026-01-31')
