@@ -32,15 +32,29 @@ The server communicates over standard input/output; stop it with Ctrl+C after ch
 
 Live tools need an authenticated session. To create their private configuration, run the following **in your own interactive terminal**, with an absolute per-account directory outside the repository:
 
+On Linux or macOS:
+
 ```sh
 baselane-session-setup --directory /absolute/path/to/private-baselane-session --verify
+```
+
+On Windows, in PowerShell, replace the example with your own private directory:
+
+```powershell
+baselane-session-setup --directory 'C:\Users\YourName\private-baselane-session' --verify
 ```
 
 Sign in to Baselane in your browser and obtain the required request header values locally using your browser's developer tools. At the masked prompts, paste the `cookie` or `authorization` value and any required `x-firebase-appcheck` and `x-firebase-gmpid` values. Leave unavailable fields empty. Do not put these values in command arguments, shell history, chat, logs, or the repository. The command creates `headers.json` and a `state` directory and prints an environment JSON object with their paths for your MCP client configuration. It refuses to overwrite an existing headers file. `--verify` makes a fixed read-only query and reports only whether it succeeded; omit it to create the file without a network request. A failed verification can mean the session expired or a required header is missing.
 
 On Unix the directory and files must be owned by the current user and private (0700 for directories, 0600 for the headers file). On Windows, create the directory under a private, inheritable ACL granting access only to your user, SYSTEM, and Administrators. Setup checks the inherited file ACL before writing. Protect and retain the state directory: receipts there prevent unsafe repeat submissions. Session capture and refresh remain your responsibility; the setup command does not log in, intercept browser traffic, or print credentials. Header requirements and lifetimes may change.
 
-When a session expires, use `baselane-session-setup --directory /absolute/path/to/private-baselane-session --refresh --verify` in your terminal and enter fresh headers for the **same Baselane account**. This checks the new headers before replacing the existing file and preserves the state directory and its receipts. If verification fails, the existing headers and state remain in place. Without `--verify`, replacement occurs without checking authentication. The tool cannot verify account identity; never reuse another account's state directory. Restart the MCP client if it does not pick up the refreshed session.
+When a session expires, run the same setup command with `--refresh --verify` and the existing per-account directory, then enter fresh headers for the **same Baselane account**. For example, on Windows:
+
+```powershell
+baselane-session-setup --directory 'C:\Users\YourName\private-baselane-session' --refresh --verify
+```
+
+Refresh checks the new headers before replacing the existing file and preserves the state directory and its receipts. If verification fails, the existing headers and state remain in place. Without `--verify`, replacement occurs without checking authentication. The tool cannot verify account identity; never reuse another account's state directory. Restart the MCP client if it does not pick up the refreshed session.
 
 ## Connect an MCP client
 

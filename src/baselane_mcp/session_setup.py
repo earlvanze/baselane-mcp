@@ -80,7 +80,7 @@ def write_headers(directory: Path, headers: dict[str, str], refresh: bool = Fals
 def main() -> None:
     parser = argparse.ArgumentParser(description='Create a private Baselane headers file from masked terminal input.')
     parser.add_argument('--directory', type=Path, required=True, help='Absolute path to a private per-account directory')
-    parser.add_argument('--verify', action='store_true', help='Run one read-only account query after saving')
+    parser.add_argument('--verify', action='store_true', help='Run one read-only account query; verify before replacing headers during refresh')
     parser.add_argument('--refresh', action='store_true', help='Replace existing headers while keeping the state directory')
     args = parser.parse_args()
     if not sys.stdin.isatty() or not sys.stderr.isatty():
