@@ -13,7 +13,7 @@ import stat
 import urllib.error
 import urllib.request
 import uuid
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,35 @@ def _state_directory(path: Path) -> None:
     private = windows_private(path) if os.name == 'nt' else info.st_uid == os.getuid() and not info.st_mode & 0o077
     if not stat.S_ISDIR(info.st_mode) or not private:
         raise RetagError('state directory must be owned by the operator with mode 0700 or stricter')
+
+
+@contextmanager
+def _read_retag_db(state_dir: Path):
+    _state_directory(state_dir)
+    path = state_dir / 'retag-receipts.sqlite3'
+    lock_path = state_dir / 'retag.lock'
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        _private_file(lock_path)
+        with locked(lock_fd):
+            if not path.exists() and not path.is_symlink():
+                yield None
+            else:
+                _private_file(path)
+                with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                    yield db
+    finally:
+        os.close(lock_fd)
+
+
+def _receipt_select(db: sqlite3.Connection) -> str:
+    columns = {row[1] for row in db.execute('PRAGMA table_info(receipts)')}
+    return 'transaction_id, digest, status, ' + ('proposal' if 'proposal' in columns else 'NULL')
+
+
+def _retag_receipt(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {'transaction_id': row[0], 'sha256': row[1], 'status': row[2],
+            'proposal': json.loads(row[3]) if row[3] is not None else None}
 
 
 class Connector:
@@ -142,25 +171,25 @@ class Connector:
                 or any(not isinstance(i, str) or not i.strip() for i in transaction_ids)
                 or len(set(transaction_ids)) != len(transaction_ids)):
             raise RetagError('provide 1 to 50 distinct transaction IDs')
-        _state_directory(self.state_dir)
-        path = self.state_dir / 'retag-receipts.sqlite3'
-        lock_path = self.state_dir / 'retag.lock'
-        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
-        try:
-            _private_file(lock_path)
-            with locked(lock_fd):
-                if not path.exists() and not path.is_symlink():
-                    return {'receipts': [{'transaction_id': i, 'status': 'not_found'} for i in transaction_ids]}
-                _private_file(path)
-                with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
-                    results = []
-                    for transaction_id in transaction_ids:
-                        row = db.execute('SELECT digest, status FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
-                        results.append({'transaction_id': transaction_id, 'sha256': row[0], 'status': row[1]} if row
-                                       else {'transaction_id': transaction_id, 'status': 'not_found'})
-                    return {'receipts': results}
-        finally:
-            os.close(lock_fd)
+        with _read_retag_db(self.state_dir) as db:
+            results = []
+            for transaction_id in transaction_ids:
+                row = db.execute('SELECT ' + _receipt_select(db) + ' FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone() if db else None
+                results.append(_retag_receipt(row) if row else {'transaction_id': transaction_id, 'status': 'not_found'})
+            return {'receipts': results}
+
+    def list_retag_receipts(self, limit: int = 50, offset: int = 0) -> dict[str, Any]:
+        """List local receipts and retained proposals without querying Baselane."""
+        if (isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100
+                or isinstance(offset, bool) or not isinstance(offset, int) or offset < 0):
+            raise RetagError('limit must be 1 to 100 and offset must be nonnegative')
+        with _read_retag_db(self.state_dir) as db:
+            if db is None:
+                return {'receipts': [], 'offset': offset, 'truncated': False}
+            rows = db.execute('SELECT ' + _receipt_select(db) + ' FROM receipts ORDER BY transaction_id LIMIT ? OFFSET ?',
+                              (limit + 1, offset)).fetchall()
+            return {'receipts': [_retag_receipt(row) for row in rows[:limit]],
+                    'offset': offset, 'truncated': len(rows) > limit}
 
     def _apply_with_lock(self, proposal: dict[str, Any], digest: str, apply_fn: Any, read_fn: Any = None) -> dict[str, Any]:
         _state_directory(self.state_dir)
@@ -183,6 +212,8 @@ class Connector:
         with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
             db.execute('PRAGMA synchronous=FULL')
             db.execute('CREATE TABLE IF NOT EXISTS receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
+            if 'proposal' not in {row[1] for row in db.execute('PRAGMA table_info(receipts)')}:
+                db.execute('ALTER TABLE receipts ADD COLUMN proposal TEXT')
             # The file lock serializes reread through readback across processes.
             # Commit applying before sending, so a crash leaves a hard stop.
             def save(receipt: dict[str, Any]) -> None:
@@ -197,8 +228,9 @@ class Connector:
                         old = db.execute('SELECT status, digest FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
                         if old and (old[0] != 'verified' or old[1] == receipt['sha256']):
                             raise RetagError('previous retag is unresolved or already verified; reconcile before retry')
-                        db.execute('INSERT INTO receipts VALUES (?, ?, ?) ON CONFLICT(transaction_id) DO UPDATE SET digest=excluded.digest, status=excluded.status',
-                                   (transaction_id, receipt['sha256'], 'applying'))
+                        proposal_json = json.dumps(receipt['proposal'], ensure_ascii=True, separators=(',', ':'), allow_nan=False)
+                        db.execute('INSERT INTO receipts (transaction_id, digest, status, proposal) VALUES (?, ?, ?, ?) ON CONFLICT(transaction_id) DO UPDATE SET digest=excluded.digest, status=excluded.status, proposal=excluded.proposal',
+                                   (transaction_id, receipt['sha256'], 'applying', proposal_json))
                         db.execute('COMMIT')
                     except Exception:
                         db.execute('ROLLBACK')

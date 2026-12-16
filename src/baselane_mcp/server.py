@@ -212,8 +212,14 @@ def apply_live_retag_batch(proposal: dict[str, Any], sha256: str, confirm: bool 
 
 @mcp.tool()
 def get_retag_receipts(transaction_ids: list[str]) -> dict[str, Any]:
-    """Read local retag or split receipt states for up to 50 transactions, without querying Baselane."""
+    """Read local retag or split receipts for up to 50 transaction IDs; no live query."""
     return Connector.from_environment().retag_receipts(transaction_ids)
+
+
+@mcp.tool()
+def list_retag_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List local retag and split receipts, including retained proposals; no live query."""
+    return Connector.from_environment().list_retag_receipts(limit, offset)
 
 
 @mcp.tool()

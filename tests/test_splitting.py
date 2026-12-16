@@ -94,6 +94,7 @@ class SplitTests(unittest.TestCase):
                 with self.assertRaises(UncertainWrite):
                     self.connector.apply_split(p['proposal'], p['sha256'])
                 self.assertEqual(self.connector.retag_receipts(['a'])['receipts'][0]['status'], 'applying')
+                self.assertEqual(self.connector.list_retag_receipts()['receipts'][0]['proposal'], p['proposal'])
                 # A different retag of the same parent cannot bypass the receipt.
                 self.live = parent()
                 retag = self.connector.preview('a', 'new-property', 'reviewed')
