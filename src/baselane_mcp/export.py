@@ -32,21 +32,6 @@ def snapshot_to_csv(rows, path: Path) -> int:
     headers = [_spreadsheet_text(field) for field in fields]
     if len(set(headers)) != len(headers):
         raise ValueError('transaction field names collide after spreadsheet escaping')
-    converted = []
-    for row in rows:
-        values = []
-        for field in fields:
-            value = row.get(field)
-            if value is None:
-                cell = ''
-            elif field == 'amount':
-                cell = str(_amount(value))
-            elif isinstance(value, str):
-                cell = _spreadsheet_text(value)
-            else:
-                cell = _spreadsheet_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False))
-            values.append(cell)
-        converted.append(values)
     _state_directory(path.parent)
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
     try:
@@ -55,7 +40,20 @@ def snapshot_to_csv(rows, path: Path) -> int:
             fd = -1
             writer = csv.writer(handle)
             writer.writerow(headers)
-            writer.writerows(converted)
+            for row in rows:
+                values = []
+                for field in fields:
+                    value = row.get(field)
+                    if value is None:
+                        cell = ''
+                    elif field == 'amount':
+                        cell = str(_amount(value))
+                    elif isinstance(value, str):
+                        cell = _spreadsheet_text(value)
+                    else:
+                        cell = _spreadsheet_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False))
+                    values.append(cell)
+                writer.writerow(values)
             handle.flush()
             os.fsync(handle.fileno())
     except BaseException:
