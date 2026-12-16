@@ -1,17 +1,34 @@
 import os
+import json
 import sqlite3
 import sys
 import tempfile
 import unittest
 from contextlib import closing
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from baselane_mcp.connector import Connector
 from baselane_mcp.retag import RetagError, UncertainWrite
+from baselane_mcp.transfers import BankOtpChallenge
 
 
 class ConnectorTests(unittest.TestCase):
+    def test_structured_transfer_otp_challenge_is_propagated_without_server_message(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            connector = Connector(headers, base / 'state')
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(
+                {'errors': [{'message': 'private detail', 'extensions': {'code': 'OTP_REQUIRED'}}]}).encode()
+            opener = MagicMock(); opener.open.return_value = response
+            with patch('baselane_mcp.connector.windows_private', return_value=True), patch('baselane_mcp.connector.urllib.request.build_opener', return_value=opener):
+                with self.assertRaises(BankOtpChallenge) as caught:
+                    connector._request({'operationName': 'createTransfer'})
+                self.assertNotIn('private detail', str(caught.exception))
+                with self.assertRaises(RetagError):
+                    connector._request({'operationName': 'anotherOperation'})
+
     def setUp(self):
         if os.name == 'nt':
             mock = patch('baselane_mcp.connector.windows_private', return_value=True)

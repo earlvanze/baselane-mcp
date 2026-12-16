@@ -104,7 +104,7 @@ class TransferStateError(TransferError):
 
 
 class TransferAuthenticationRequired(TransferStateError):
-    """Baselane rejected the transfer before cash movement pending bank MFA."""
+    """Baselane reported an OTP challenge; the transfer outcome remains uncertain."""
 
     def __init__(
         self,
@@ -116,7 +116,25 @@ class TransferAuthenticationRequired(TransferStateError):
         super().__init__(message)
         self.bank_account_id = bank_account_id
         self.confirmation_token = confirmation_token
-        self.cash_movement_may_require_reconciliation = False
+        self.cash_movement_may_require_reconciliation = True
+
+
+class BankOtpChallenge(Exception):
+    """A structured OTP challenge was returned by the transfer operation."""
+
+
+def is_bank_otp_challenge(result: Any) -> bool:
+    """Recognize a single structured challenge without exposing server messages."""
+    if not isinstance(result, dict):
+        return False
+    errors = result.get("errors")
+    if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], dict):
+        return False
+    error = errors[0]
+    extensions = error.get("extensions")
+    return (isinstance(extensions, dict) and extensions.get("code") == "OTP_REQUIRED"
+            and error.get("path") in (None, ["createTransfer"])
+            and result.get("data") in (None, {"createTransfer": None}))
 
 
 GraphQLRunner = Callable[[dict[str, Any]], dict[str, Any]]
@@ -597,8 +615,19 @@ def execute_transfer(
                     "query": CREATE_TRANSFER_MUTATION,
                 }
             )
+            if is_bank_otp_challenge(response):
+                raise BankOtpChallenge()
+        except BankOtpChallenge as exc:
+            state["transfers"][expected_token] = {
+                "status": "verification_failed", "plan": plan, "challenge_type": "bank_otp"
+            }
+            _write_state(state_path, state)
+            raise TransferAuthenticationRequired(
+                "Baselane requested bank verification; transfer outcome is unknown, reconcile before further action",
+                bank_account_id=None, confirmation_token=expected_token,
+            ) from exc
         except Exception as exc:
-            # Every ambiguous outcome is a hard stop, including authentication errors.
+            # Every ambiguous outcome is a hard stop.
             state["transfers"][expected_token] = {"status": "verification_failed", "plan": plan}
             _write_state(state_path, state)
             raise TransferStateError("transfer outcome unknown; reconcile before retrying") from exc
