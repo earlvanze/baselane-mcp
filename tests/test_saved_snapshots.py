@@ -1,6 +1,7 @@
 import os
 import copy
 import csv
+import hashlib
 import json
 import tempfile
 import unittest
@@ -15,6 +16,32 @@ from baselane_mcp.retag import RetagError
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_snapshot_fingerprint_pins_exact_bytes_for_both_snapshot_types(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            save_snapshot(state, 'month', lambda _: {'data': {'transactions': {'total': 0, 'data': []}}})
+            rent = state / 'rent-invoices' / 'snapshots'
+            rent.mkdir(parents=True, mode=0o700)
+            (state / 'rent-invoices').chmod(0o700)
+            invoice = rent / 'month.json'
+            invoice.write_bytes(b'{"version":1,"invoices":[]}\n')
+            invoice.chmod(0o600)
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
+                    patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
+                for kind, path in (('transactions', state / 'snapshots' / 'month.json'), ('rent_invoices', invoice)):
+                    result = server.fingerprint_saved_snapshot('month', kind)
+                    self.assertEqual(result['sha256'], hashlib.sha256(path.read_bytes()).hexdigest())
+                    self.assertEqual(result['bytes'], path.stat().st_size)
+                    self.assertIsNone(result['matches_expected'])
+                    self.assertTrue(server.fingerprint_saved_snapshot('month', kind, result['sha256'])['matches_expected'])
+                    self.assertFalse(server.fingerprint_saved_snapshot('month', kind, '0' * 64)['matches_expected'])
+                invoice.write_bytes(invoice.read_bytes() + b' ')
+                self.assertFalse(server.fingerprint_saved_snapshot('month', 'rent_invoices', result['sha256'])['matches_expected'])
+                for args in (('../month', 'transactions', None), ('month', 'unknown', None),
+                             ('month', 'transactions', 'bad')):
+                    with self.assertRaises(ValueError):
+                        server.fingerprint_saved_snapshot(*args)
+
     def test_export_saved_csv_is_offline_complete_and_no_overwrite(self):
         rows = [{'id': str(i), 'amount': '-1.25', 'note': '=example'} for i in range(5101)]
         def request(payload):
