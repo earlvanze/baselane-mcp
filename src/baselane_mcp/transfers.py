@@ -463,6 +463,8 @@ def execute_transfer(
             raise TransferStateError(
                 "a prior submission may have moved cash; reconcile it before retrying"
             )
+        if prior is not None:
+            raise TransferStateError("unrecognized transfer state; reconcile before retrying")
 
         accounts = list_active_transfer_accounts(graphql_runner)
         source = _account_by_transfer_id(
@@ -546,6 +548,8 @@ def execute_transfer(
             _write_state(state_path, state)
             raise TransferStateError("transfer outcome unknown; reconcile before retrying") from exc
 
+        if response.get("errors"):
+            raise TransferStateError("Baselane returned errors; reconcile before retrying")
         transfer = (response.get("data") or {}).get("createTransfer")
         if not isinstance(transfer, dict):
             raise TransferStateError(

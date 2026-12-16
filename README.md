@@ -4,7 +4,7 @@ A safety-first starting point for a Baselane Model Context Protocol server. It p
 
 ## Install and run
 
-Requires Python 3.11 or newer.
+Requires Python 3.11 or newer on a Unix-like system. The live connectors use Unix file locking and have not been tested on Windows.
 
 ```sh
 python -m pip install .
@@ -80,5 +80,7 @@ Each nonempty, non-comment line in the denylist is a private term. The generic s
 ```sh
 python -m unittest discover -s tests
 ```
+
+GitHub Actions runs the synthetic test suite and generic privacy scan on supported Python versions. The generic scan does not replace an operator-specific denylist or review.
 
 This project is independent of Baselane and is not an official Baselane product.
