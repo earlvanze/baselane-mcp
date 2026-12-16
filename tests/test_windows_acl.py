@@ -18,8 +18,8 @@ class WindowsAclTests(unittest.TestCase):
             acl = win32security.ACL()
             acl.AddAccessAllowedAce(win32security.ACL_REVISION, 0x1f01ff, user)
             win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
-                win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
-                None, None, acl, None)
+                win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
+                user, None, acl, None)
             self.assertTrue(windows_private(path))
             everyone = win32security.CreateWellKnownSid(win32security.WinWorldSid, None)
             acl.AddAccessAllowedAce(win32security.ACL_REVISION, 0x120089, everyone)

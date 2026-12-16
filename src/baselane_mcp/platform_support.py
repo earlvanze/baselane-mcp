@@ -1,7 +1,6 @@
 """Platform-specific locking and Windows private-file checks."""
 import errno
 import os
-import stat
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -42,12 +41,13 @@ def windows_private(path: Path) -> bool:
     current = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
     sd = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
         win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION)
-    if sd.GetSecurityDescriptorOwner() != current:
+    current_sid = win32security.ConvertSidToStringSid(current)
+    if win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner()) != current_sid:
         return False
     acl = sd.GetSecurityDescriptorDacl()
     if acl is None:
         return False
-    allowed = {win32security.ConvertSidToStringSid(current), 'S-1-5-18', 'S-1-5-32-544'}
+    allowed = {current_sid, 'S-1-5-18', 'S-1-5-32-544'}
     for index in range(acl.GetAceCount()):
         ace = acl.GetAce(index)
         if ace[0][0] != win32security.ACCESS_DENIED_ACE_TYPE:
