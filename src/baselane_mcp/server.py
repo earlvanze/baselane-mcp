@@ -271,7 +271,16 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100
     # Validate caller arguments before making a live request.
     _review_invoice_aging([], as_of_date, [state], limit, offset)
     source = _invoices(Connector.from_environment()._request, state=state)
-    result = _review_invoice_aging(source['invoices'], as_of_date, [state], limit, offset)
+    # The server filter is a summary group, not necessarily an invoice's state.
+    # Review every returned invoice using the actual states in the response.
+    actual_states = set()
+    for invoice in source['invoices']:
+        if not isinstance(invoice, dict) or not isinstance(invoice.get('state'), str) or not invoice['state'].strip():
+            raise ValueError('invoice state must be a nonempty string')
+        actual_states.add(invoice['state'])
+    result = _review_invoice_aging(source['invoices'], as_of_date, sorted(actual_states) or [state], limit, offset)
+    result['states'] = sorted(actual_states)
+    result['baselane_filter_state'] = state
     result['baselane_count'] = source['count']
     result['note'] += ' The live invoice query has no verified pagination or completeness guarantee.'
     return result

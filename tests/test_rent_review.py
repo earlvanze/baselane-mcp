@@ -27,13 +27,17 @@ class RentReviewTests(unittest.TestCase):
                 review_invoice_aging([], '2026-03-31', states)
 
     def test_live_wrapper_reports_upstream_count_and_validates_before_request(self):
-        row = {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01'}
+        row = {'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'}
         with patch('baselane_mcp.server.Connector.from_environment') as connector, \
              patch('baselane_mcp.server._invoices', return_value={'invoices': [row], 'count': 2}) as query:
-            result = review_live_rent_invoice_aging('2026-03-31', 'OPEN')
+            result = review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING')
             self.assertEqual(result['baselane_count'], 2)
             self.assertEqual(result['matched'], 1)
-            query.assert_called_once_with(connector.return_value._request, state='OPEN')
+            self.assertEqual(result['states'], ['AWAITING_VERIFICATION'])
+            self.assertEqual(result['baselane_filter_state'], 'PAYMENT_OUTSTANDING')
+            query.assert_called_once_with(connector.return_value._request, state='PAYMENT_OUTSTANDING')
             with self.assertRaises(ValueError):
                 review_live_rent_invoice_aging('invalid', 'OPEN')
             self.assertEqual(query.call_count, 1)
+            query.return_value = {'invoices': [], 'count': 0}
+            self.assertEqual(review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING')['states'], [])
