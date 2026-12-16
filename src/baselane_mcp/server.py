@@ -25,7 +25,7 @@ from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
-from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary
+from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -198,6 +198,13 @@ def list_live_leases(states: list[str], page: int = 1, page_size: int = 10) -> d
 def get_live_rent_invoice_summary() -> dict[str, Any]:
     """Get Baselane's rent invoice status totals."""
     return _invoice_summary(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_rent_invoices(lease_id: str | None = None, invoice_id: str | None = None,
+                            state: str | None = None) -> dict[str, Any]:
+    """List rent invoices, optionally filtered by lease, invoice ID, or Baselane state."""
+    return _invoices(Connector.from_environment()._request, lease_id, invoice_id, state)
 
 
 @mcp.tool()

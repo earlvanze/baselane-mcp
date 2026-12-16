@@ -26,6 +26,16 @@ INVOICE_SUMMARY = '''query InvoiceSummary { invoiceSummary {
   invoiceProcessingSummary { amount count }
   payoutFailedBankAccounts { id nickName payoutFailedInvoice { count amount } }
 } }'''
+INVOICE_LIST = '''query InvoiceList($input: InvoiceListInput!) {
+  invoiceList(input: $input) { count amount invoices {
+    id state dueDate originalDueDate amount payoutAmount name leaseId type description
+    editable isHidden isOffline invoiceNumber invoiceStateChangeDate invoiceMarkedPaid
+    invoiceMarkedPaidTimestamp
+    propertyUnit { unitId: id unitName: name propertyId propertyName propertyAddress: address }
+    invoiceCharge { status paymentDate payoutStatus paymentTriggerType }
+    lateFeeDetails { lateFeeAmount lateFeeCharged }
+  } }
+}'''
 
 
 def _read(request: Callable, operation: str, query: str, variables: dict, field: str, expected: type) -> Any:
@@ -65,3 +75,17 @@ def leases(request: Callable, states: list[str], page: int, page_size: int) -> d
 
 def invoice_summary(request: Callable) -> dict[str, Any]:
     return {'invoice_summary': _read(request, 'InvoiceSummary', INVOICE_SUMMARY, {}, 'invoiceSummary', dict)}
+
+
+def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | None = None,
+             state: str | None = None) -> dict[str, Any]:
+    filters = {'dateType': 'DUE_DATE'}
+    for key, value in (('leaseId', lease_id), ('invoiceId', invoice_id), ('state', state)):
+        if value is not None:
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f'{key} must be a nonempty string')
+            filters[key] = value
+    result = _read(request, 'InvoiceList', INVOICE_LIST, {'input': filters}, 'invoiceList', dict)
+    if not isinstance(result.get('invoices'), list) or type(result.get('count')) is not int:
+        raise RetagError('invoice response is incomplete')
+    return {'invoices': result['invoices'], 'count': result['count'], 'amount': result.get('amount')}
