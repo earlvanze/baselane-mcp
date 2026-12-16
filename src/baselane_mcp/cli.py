@@ -9,6 +9,30 @@ from baselane_mcp.workflows import plan_monthly_accruals, review_ledger
 from baselane_mcp.retag import RetagError
 
 
+def _add_transaction_filters(parser):
+    for option in ('start-date', 'end-date', 'account-id', 'property-id', 'category-id', 'merchant', 'min-amount', 'max-amount'):
+        parser.add_argument('--' + option)
+    parser.add_argument('--text', help='Case-insensitive substring in merchant, description, name or note')
+    status = parser.add_mutually_exclusive_group()
+    status.add_argument('--pending', dest='pending', action='store_const', const=True, default=None)
+    status.add_argument('--posted', dest='pending', action='store_const', const=False)
+    review_status = parser.add_mutually_exclusive_group()
+    review_status.add_argument('--reviewed', dest='reviewed', action='store_const', const=True, default=None)
+    review_status.add_argument('--unreviewed', dest='reviewed', action='store_const', const=False)
+    document_status = parser.add_mutually_exclusive_group()
+    document_status.add_argument('--document-uploaded', dest='document_uploaded', action='store_const', const=True, default=None)
+    document_status.add_argument('--no-document', dest='document_uploaded', action='store_const', const=False)
+    parser.add_argument('--missing-property', action='store_true')
+    parser.add_argument('--missing-category', action='store_true')
+
+
+def _transaction_filter_values(args):
+    names = ('start_date', 'end_date', 'account_id', 'property_id', 'category_id', 'pending',
+             'missing_property', 'missing_category', 'merchant', 'min_amount', 'max_amount',
+             'reviewed', 'document_uploaded', 'text')
+    return {name: getattr(args, name) for name in names}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description='Review a Baselane ledger or preview recurring accruals locally.')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -24,22 +48,10 @@ def main() -> None:
     csv_export = sub.add_parser('snapshot-to-csv', help='Convert a saved transaction snapshot to spreadsheet CSV')
     csv_export.add_argument('--ledger', required=True, help='Saved transaction snapshot JSON')
     csv_export.add_argument('--output', required=True, help='Absolute path to a new file in a private directory')
+    _add_transaction_filters(csv_export)
     search = sub.add_parser('search-transactions', help='Search a saved transaction snapshot without connecting')
     search.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
-    for option in ('start-date', 'end-date', 'account-id', 'property-id', 'category-id', 'merchant', 'min-amount', 'max-amount'):
-        search.add_argument('--' + option)
-    search.add_argument('--text', help='Case-insensitive substring in merchant, description, name or note')
-    status = search.add_mutually_exclusive_group()
-    status.add_argument('--pending', dest='pending', action='store_const', const=True, default=None)
-    status.add_argument('--posted', dest='pending', action='store_const', const=False)
-    review_status = search.add_mutually_exclusive_group()
-    review_status.add_argument('--reviewed', dest='reviewed', action='store_const', const=True, default=None)
-    review_status.add_argument('--unreviewed', dest='reviewed', action='store_const', const=False)
-    document_status = search.add_mutually_exclusive_group()
-    document_status.add_argument('--document-uploaded', dest='document_uploaded', action='store_const', const=True, default=None)
-    document_status.add_argument('--no-document', dest='document_uploaded', action='store_const', const=False)
-    search.add_argument('--missing-property', action='store_true')
-    search.add_argument('--missing-category', action='store_true')
+    _add_transaction_filters(search)
     search.add_argument('--limit', type=int, default=100, help='Maximum results per page (1–500)')
     search.add_argument('--offset', type=int, default=0, help='Number of matching transactions to skip')
     compare = sub.add_parser('compare-transactions', help='Compare two saved transaction snapshots')
@@ -88,11 +100,13 @@ def main() -> None:
     try:
         if args.command == 'snapshot-to-csv':
             from baselane_mcp.export import snapshot_to_csv
+            from baselane_mcp.live_reads import filter_transaction_snapshot_for_export
             with open(args.ledger, encoding='utf-8-sig') as handle:
                 ledger = json.load(handle)
             if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
                 raise ValueError('ledger JSON must contain a transactions array')
-            count = snapshot_to_csv(ledger['transactions'], Path(args.output))
+            rows = filter_transaction_snapshot_for_export(ledger['transactions'], **_transaction_filter_values(args))
+            count = snapshot_to_csv(rows, Path(args.output))
             print(json.dumps({'status': 'exported', 'transactions': count, 'path': args.output}))
             return
         if args.command == 'compare-transactions':

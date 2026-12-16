@@ -39,6 +39,30 @@ class SavedSnapshotsTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     server.export_saved_transaction_snapshot_csv('month', 'relative.csv')
 
+    def test_export_saved_csv_filters_all_matching_rows(self):
+        rows = [{'id': str(i), 'propertyId': 'keep' if i < 5101 else 'other',
+                 'date': '2026-02-01', 'amount': '-1'} for i in range(5102)]
+        def request(payload):
+            spec = payload['variables']['input']
+            start = (spec['page'] - 1) * spec['pageLimit']
+            return {'data': {'transactions': {'total': len(rows), 'data': rows[start:start + spec['pageLimit']]}}}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            save_snapshot(state, 'month', request)
+            output = Path(root) / 'filtered.csv'
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True):
+                result = server.export_saved_transaction_snapshot_csv('month', str(output),
+                            property_id='keep', start_date='2026-02-01', end_date='2026-02-28')
+                self.assertEqual(result['transactions'], 5101)
+                with output.open(encoding='utf-8', newline='') as handle:
+                    exported = list(csv.DictReader(handle))
+                self.assertEqual(len(exported), 5101)
+                self.assertTrue(all(row['propertyId'] == 'keep' for row in exported))
+                with self.assertRaises(ValueError):
+                    server.export_saved_transaction_snapshot_csv('month', str(Path(root) / 'bad.csv'),
+                                                                  property_id='keep', missing_property=True)
+                self.assertFalse((Path(root) / 'bad.csv').exists())
+
     def test_saved_tools_need_only_an_absolute_state_directory(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'
