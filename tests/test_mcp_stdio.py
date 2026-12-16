@@ -16,10 +16,15 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 names = {tool.name for tool in tools.tools}
                 self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer',
                                  'inspect_saved_transaction_snapshot', 'prepare_saved_profit_loss',
-                                 'export_saved_transaction_snapshot_csv'} <= names)
+                                 'export_saved_transaction_snapshot_csv', 'prepare_live_transaction_review_status',
+                                 'apply_live_transaction_review_status'} <= names)
                 result = await session.call_tool('review_ledger', {'rows': []})
                 self.assertFalse(result.isError)
                 self.assertEqual(result.structuredContent['rows_reviewed'], 0)
+                result = await session.call_tool('apply_live_transaction_review_status',
+                                                 {'proposal': {}, 'sha256': 'x', 'confirm': False})
+                self.assertTrue(result.isError)
+                self.assertIn('explicit confirmation', result.content[0].text)
 
 
 if __name__ == '__main__':
