@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
 from baselane_mcp.graphql_query import run_query as _run_graphql_query
+from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, submit as _submit_graphql_mutation, receipts as _graphql_mutation_receipts
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
@@ -20,7 +21,7 @@ from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 
 mcp = FastMCP('baselane', instructions=(
-    'Live retags, manual entries, transaction splits, and cash transfers require an exact preview and explicit user approval.'
+    'Live mutations require an exact preview and explicit user approval.'
 ))
 
 
@@ -169,6 +170,25 @@ def list_live_transactions(start_date: str | None = None, end_date: str | None =
 def run_live_graphql_query(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
     """Execute one read-only GraphQL query against the configured Baselane connector."""
     return _run_graphql_query(Connector.from_environment()._request, query, variables)
+
+
+@mcp.tool()
+def prepare_live_graphql_mutation(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Preview the exact GraphQL mutation and variables for explicit user approval."""
+    return _prepare_graphql_mutation(query, variables)
+
+
+@mcp.tool()
+def apply_live_graphql_mutation(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Submit an approved mutation once; its response does not verify the resulting state."""
+    connector = Connector.from_environment()
+    return _submit_graphql_mutation(connector._request, connector.state_dir, proposal, sha256, confirm)
+
+
+@mcp.tool()
+def list_graphql_mutation_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List private local mutation receipts to investigate uncertain outcomes."""
+    return _graphql_mutation_receipts(Connector.from_environment().state_dir, limit, offset)
 
 
 @mcp.tool()
