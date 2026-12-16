@@ -95,6 +95,23 @@ class GraphqlMutationTests(unittest.TestCase):
                         preview['proposal'], preview['sha256'], True)
         self.assertEqual(result['status'], 'submitted')
 
+    def test_fragment_fields_must_appear_in_response(self):
+        preview = prepare('mutation { first: change(id: "1") { id } ...Fields } '
+                          'fragment Fields on Mutation { ... on Mutation { ...Nested } } '
+                          'fragment Nested on Mutation { second: change(id: "2") { id } }')
+        with self.assertRaisesRegex(RuntimeError, 'outcome is uncertain'):
+            submit(lambda _: {'data': {'first': {'id': '1'}}}, self.state,
+                   preview['proposal'], preview['sha256'], True)
+        self.assertEqual(get_receipt(self.state, preview['sha256'])['receipt']['status'], 'applying')
+
+    def test_conditional_fragment_may_be_omitted(self):
+        preview = prepare('mutation M($skip: Boolean!) { first: change(id: "1") { id } '
+                          '...Fields @skip(if: $skip) } '
+                          'fragment Fields on Mutation { second: change(id: "2") { id } }', {'skip': True})
+        result = submit(lambda _: {'data': {'first': {'id': '1'}}}, self.state,
+                        preview['proposal'], preview['sha256'], True)
+        self.assertEqual(result['status'], 'submitted')
+
     def test_partial_multi_field_mutation_can_be_recorded_without_replaying(self):
         preview = prepare('mutation { first: change(id: "1") { id } second: change(id: "2") { id } }')
         calls = []

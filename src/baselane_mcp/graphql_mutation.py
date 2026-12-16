@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from graphql import GraphQLError, OperationType, parse
-from graphql.language.ast import FieldNode, FragmentDefinitionNode, OperationDefinitionNode
+from graphql.language.ast import (FieldNode, FragmentDefinitionNode, FragmentSpreadNode,
+                                  InlineFragmentNode, OperationDefinitionNode)
 
 from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.platform_support import locked
@@ -52,12 +53,28 @@ def prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str 
     return {'proposal': proposal, 'sha256': digest}
 
 
-def _required_direct_fields(query: str) -> set[str]:
-    """Find unconditional root response keys without interpreting fragments or directives."""
-    operation = next(node for node in parse(query).definitions if isinstance(node, OperationDefinitionNode))
-    return {field.alias.value if field.alias else field.name.value
-            for field in operation.selection_set.selections
-            if isinstance(field, FieldNode) and not field.directives}
+def _required_root_fields(query: str) -> set[str]:
+    """Find root response keys along paths without directives, conservatively."""
+    document = parse(query)
+    operation = next(node for node in document.definitions if isinstance(node, OperationDefinitionNode))
+    fragments = {node.name.value: node for node in document.definitions if isinstance(node, FragmentDefinitionNode)}
+    pending = list(operation.selection_set.selections)
+    visited = set()
+    required = set()
+    while pending:
+        selection = pending.pop()
+        if selection.directives:
+            continue
+        if isinstance(selection, FieldNode):
+            required.add(selection.alias.value if selection.alias else selection.name.value)
+        elif isinstance(selection, InlineFragmentNode):
+            pending.extend(selection.selection_set.selections)
+        elif isinstance(selection, FragmentSpreadNode) and selection.name.value not in visited:
+            visited.add(selection.name.value)
+            fragment = fragments.get(selection.name.value)
+            if fragment is not None and not fragment.directives:
+                pending.extend(fragment.selection_set.selections)
+    return required
 
 
 @contextmanager
@@ -94,7 +111,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
             or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(sha256, reviewed['sha256'])):
         raise ValueError('mutation proposal or digest does not match preview')
-    required_fields = _required_direct_fields(reviewed['proposal']['query'])
+    required_fields = _required_root_fields(reviewed['proposal']['query'])
     with _database(state_dir) as db:
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
