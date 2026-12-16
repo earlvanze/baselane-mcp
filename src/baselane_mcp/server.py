@@ -13,7 +13,7 @@ from baselane_mcp.operations import balance_rollforward as _rollforward, transfe
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
 mcp = FastMCP('baselane', instructions=(
-    'Live property and category retags require an exact preview and explicit user approval; cash transfers require an exact preview and explicit approval.'
+    'Live retags, transaction splits, and cash transfers require an exact preview and explicit user approval.'
 ))
 
 
@@ -144,8 +144,30 @@ def apply_live_retag_batch(proposal: dict[str, Any], sha256: str, confirm: bool 
 
 @mcp.tool()
 def get_retag_receipts(transaction_ids: list[str]) -> dict[str, Any]:
-    """Read local receipt states for up to 50 retagged transactions, without querying Baselane."""
+    """Read local retag or split receipt states for up to 50 transactions, without querying Baselane."""
     return Connector.from_environment().retag_receipts(transaction_ids)
+
+
+@mcp.tool()
+def get_live_transaction_split(transaction_id: str) -> dict[str, Any]:
+    """Read a transaction and its current split children from Baselane."""
+    if not isinstance(transaction_id, str) or not transaction_id.strip():
+        raise ValueError('transaction ID is required')
+    return Connector.from_environment().read_split_parent(transaction_id)
+
+
+@mcp.tool()
+def prepare_live_transaction_split(transaction_id: str, components: list[dict[str, str]], evidence: str) -> dict[str, Any]:
+    """Preview an amount split; components specify amount, property_id, category_id and merchant_name."""
+    return Connector.from_environment().preview_split(transaction_id, components, evidence)
+
+
+@mcp.tool()
+def apply_live_transaction_split(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Apply an exactly approved split of an unsplit parent and verify each child."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact split is required')
+    return Connector.from_environment().apply_split(proposal, sha256)
 
 
 @mcp.tool()

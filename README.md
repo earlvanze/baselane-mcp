@@ -1,6 +1,6 @@
 # Baselane MCP
 
-A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property and category retagging and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property and category retagging, transaction splitting, and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
 ## Install and run
 
@@ -70,6 +70,12 @@ The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use 
 3. The server rereads the transaction, rejects changed inputs, records an `applying` receipt, sends one property-only mutation and verifies readback. An unresolved receipt blocks another attempt for that transaction. If a submission times out or readback fails, independently reconcile the live transaction before any further action. Receipt recovery is a manual operator procedure; the server does not clear uncertain receipts.
 
 The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The retag workflow has synthetic tests but has not been validated against a live account in this release. Retagging does not move cash.
+
+### Transaction splitting
+
+`get_live_transaction_split` reads a transaction and its current children. To split an unsplit parent, call `prepare_live_transaction_split` with its ID, evidence, and 2–25 components. Each component has `amount` as a decimal string, `property_id`, `category_id`, and `merchant_name`. Components must have the parent's sign and sum to its exact amount. They inherit the parent's date. Review the returned proposal and explicitly approve it before calling `apply_live_transaction_split` with the unchanged proposal, digest, and `confirm=true`.
+
+The server rereads the parent under the same lock used for retagging, saves an `applying` receipt, sends one split mutation and verifies the parent and all children. Existing split history is not modified. A timeout, unexpected response or failed readback leaves the outcome uncertain: use `get_live_transaction_split` and `get_retag_receipts` to investigate before any further changes. This workflow has synthetic tests but has not been validated against a live account.
 
 ### Internal cash transfers
 
