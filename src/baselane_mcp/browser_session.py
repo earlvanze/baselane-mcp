@@ -44,7 +44,7 @@ def _capture_appcheck_after_reload(ws):
         if time.monotonic() >= deadline:
             return None
     ws.send(json.dumps({'id': 11, 'method': 'Page.reload'}))
-    requests, headers = {}, {}
+    requests, headers, redirected = {}, {}, set()
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
         message = json.loads(ws.recv(timeout=max(0.01, deadline - time.monotonic())))
@@ -53,6 +53,14 @@ def _capture_appcheck_after_reload(ws):
         params = message.get('params') or {}
         request_id = params.get('requestId')
         if not isinstance(request_id, str):
+            continue
+        if message.get('method') == 'Network.requestWillBeSent' and 'redirectResponse' in params:
+            redirected.add(request_id)
+            requests.pop(request_id, None)
+            headers.pop(request_id, None)
+        if len(redirected) > 2000:
+            return None
+        if request_id in redirected:
             continue
         if message.get('method') == 'Network.requestWillBeSent':
             request = params.get('request') or {}

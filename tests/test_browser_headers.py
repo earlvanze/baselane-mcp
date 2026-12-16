@@ -59,6 +59,23 @@ class BrowserHeadersTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_capture(events)
 
+    def test_redirected_request_cannot_supply_headers(self):
+        events = [
+            {'id': 1, 'result': {'result': {'value': True}}}, {'id': 2, 'result': {}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'a', 'request': {'url': 'https://other.invalid/', 'method': 'POST'}}},
+            {'method': 'Network.requestWillBeSentExtraInfo', 'params': {'requestId': 'a', 'headers': {'cookie': 'synthetic-cookie', 'x-firebase-appcheck': 'synthetic-check'}}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'a', 'redirectResponse': {}, 'request': {'url': 'https://orchestration.baselane.com/graphql', 'method': 'POST'}}},
+            {'id': 4, 'result': {'result': {'value': True}}},
+        ]
+        with self.assertRaises((ValueError, StopIteration)):
+            self.run_capture(events)
+        events[-1:] = [
+            {'method': 'Network.requestWillBeSentExtraInfo', 'params': {'requestId': 'b', 'headers': {'cookie': 'fresh-cookie', 'x-firebase-appcheck': 'fresh-check'}}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'b', 'request': {'url': 'https://orchestration.baselane.com/graphql', 'method': 'POST'}}},
+            {'id': 4, 'result': {'result': {'value': True}}},
+        ]
+        self.assertEqual(self.run_capture(events), {'cookie': 'fresh-cookie', 'x-firebase-appcheck': 'fresh-check'})
+
 
 if __name__ == '__main__':
     unittest.main()
