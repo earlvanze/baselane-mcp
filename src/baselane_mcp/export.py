@@ -2,6 +2,7 @@
 import json
 import csv
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from baselane_mcp.connector import _private_file, _state_directory
@@ -74,6 +75,7 @@ def export_transactions(graphql, path: Path, read_parents=None) -> int:
     _state_directory(path.parent)
     if os.path.lexists(path):
         raise FileExistsError('export file already exists')
+    started_at = datetime.now(timezone.utc).isoformat()
     rows = read_transactions(graphql)
     payload = {'source': 'visible non-deleted Baselane transactions', 'transactions': rows}
     if read_parents is not None:
@@ -89,6 +91,8 @@ def export_transactions(graphql, path: Path, read_parents=None) -> int:
                        for ident, parent in zip(missing, parents))):
             raise ValueError('split parent export response is incomplete')
         payload['split_parents'] = parents
+    payload['capture_started_at'] = started_at
+    payload['capture_finished_at'] = datetime.now(timezone.utc).isoformat()
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
     try:
         _private_file(path)
