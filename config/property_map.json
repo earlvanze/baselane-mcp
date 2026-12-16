@@ -1,5 +1,4 @@
 {
-  "description": "Property address to Baselane entity ID mappings",
-  "properties": {},
-  "note": "Add entries as: { \"[REDACTED]\": { \"entity_id\": \"abc123\", \"split_profile\": \"mortgage_standard\" } }"
+  "description": "Example configuration; no property mappings are bundled.",
+  "properties": {}
 }
