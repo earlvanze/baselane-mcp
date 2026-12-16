@@ -138,6 +138,19 @@ def inspect(state, name):
             'note': 'Private local capture may be stale or incomplete; collection is not point-in-time.'}
 
 
+def export_csv(state, name, output_path):
+    """Export all captured invoices to a new private spreadsheet file offline."""
+    from baselane_mcp.export import snapshot_to_csv
+    from pathlib import Path
+    if not isinstance(output_path, str) or not Path(output_path).is_absolute():
+        raise ValueError('output_path must be an absolute path')
+    capture = _load(state, name)
+    _reviewer(capture.get('date_type'))(capture.get('invoices'), capture.get('start_date'), capture.get('end_date'), limit=1)
+    count = snapshot_to_csv(capture['invoices'], Path(output_path))
+    return {'snapshot_name': name, 'invoices': count, 'path': output_path,
+            'note': 'Private local capture may be stale or incomplete; CSV is not a lossless backup.'}
+
+
 def review_aging(state, name, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False):
     # Validate request arguments before accessing the capture.
     review_invoice_aging([], as_of_date, states, limit, offset, property_id, include_amounts)

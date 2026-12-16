@@ -516,6 +516,13 @@ def inspect_saved_rent_invoice_snapshot(name: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def export_saved_rent_invoice_snapshot_csv(name: str, output_path: str) -> dict[str, Any]:
+    """Export all invoices in a saved capture to a new private spreadsheet CSV, offline."""
+    from baselane_mcp.saved_rent import export_csv
+    return export_csv(_local_state(), name, output_path)
+
+
+@mcp.tool()
 def review_saved_rent_invoice_aging(name: str, as_of_date: str, states: list[str], limit: int = 100,
                                     offset: int = 0, property_id: str | None = None,
                                     include_amounts: bool = False) -> dict[str, Any]:
