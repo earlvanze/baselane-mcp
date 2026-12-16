@@ -6,6 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
+from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, reconcile_transfer
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
@@ -27,6 +28,18 @@ def get_auth_status() -> dict[str, Any]:
 def check_browser_session() -> dict[str, Any]:
     """Check an existing local browser session using a read-only request."""
     return _browser_session()
+
+
+@mcp.tool()
+def list_browser_statements() -> dict[str, Any]:
+    """List currently displayed statements in one existing local Baselane statements tab."""
+    return _list_statements()
+
+
+@mcp.tool()
+def download_browser_statement(fingerprint: str, confirm: bool = False) -> dict[str, Any]:
+    """Request a specific listed statement download in the existing browser; completion is not verified."""
+    return _download_statement(fingerprint, confirm)
 
 
 @mcp.tool()
