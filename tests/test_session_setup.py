@@ -173,3 +173,41 @@ class SessionSetupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_headers(self.directory, {'cookie': 'synthetic'})
         self.assertFalse((self.directory / 'headers.json').exists())
+
+    def test_browser_setup_verifies_and_never_prints_captured_headers(self):
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory), '--from-browser']), \
+             patch('sys.stdin.isatty', return_value=True), \
+             patch('baselane_mcp.session_setup.capture_browser_headers', return_value={'cookie': 'synthetic-cookie', 'x-firebase-appcheck': 'synthetic-check'}) as capture, \
+             patch('baselane_mcp.session_setup.Connector') as connector, \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            connector.return_value._request.return_value = {'data': {'bankAccounts': []}}
+            main()
+        capture.assert_called_once()
+        self.assertIn('verified', out.getvalue())
+        self.assertNotIn('synthetic-cookie', out.getvalue() + err.getvalue())
+        self.assertNotIn('synthetic-check', out.getvalue() + err.getvalue())
+
+    def test_failed_browser_setup_does_not_replace_or_leave_credentials(self):
+        for refresh in (False, True):
+            with self.subTest(refresh=refresh):
+                if refresh:
+                    path, _ = write_headers(self.directory, {'cookie': 'old'})
+                out, err = io.StringIO(), io.StringIO()
+                err.isatty = lambda: True
+                argv = ['baselane-session-setup', '--directory', str(self.directory), '--from-browser']
+                if refresh:
+                    argv.append('--refresh')
+                with patch('sys.argv', argv), patch('sys.stdin.isatty', return_value=True), \
+                     patch('baselane_mcp.session_setup.capture_browser_headers', return_value={'cookie': 'synthetic-cookie'}), \
+                     patch('baselane_mcp.session_setup.Connector') as connector, \
+                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    connector.return_value._request.side_effect = ValueError('private')
+                    with self.assertRaises(SystemExit) as result:
+                        main()
+                self.assertEqual(result.exception.code, 1)
+                if refresh:
+                    self.assertEqual(json.loads(path.read_text()), {'cookie': 'old'})
+                else:
+                    self.assertFalse((self.directory / 'headers.json').exists())

@@ -61,6 +61,6 @@ After explicit approval for the named file, `delete_saved_transaction_snapshot` 
 
 Review named snapshots using `review_saved_transaction_tags`, `suggest_saved_transaction_tags`, `review_saved_duplicate_transactions`, and `find_saved_transfer_candidates`. Compare two names with `compare_saved_transaction_snapshots`; a missing row does not establish deletion. These reviews are offline and do not authorize changes.
 
-For initial live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. Never ask them to paste session headers into the conversation.
+For live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. The optional `--from-browser` mode reloads one signed-in local Baselane tab, captures its headers, and verifies the session; ask the user to save any unsaved browser work first. Never ask them to paste session headers into the conversation.
 
 To check a signed-in local browser when the default `check_browser_session` is unverified, ask the user to save any unsaved work before calling it with `refresh=true`. This reloads a Baselane tab and temporarily observes its App Check header to run a fixed read-only query. It does not configure the separate connector session.
