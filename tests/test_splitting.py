@@ -77,6 +77,23 @@ class SplitTests(unittest.TestCase):
             self.connector.apply_split(p['proposal'], p['sha256'])
         self.assertEqual(self.calls, [])
 
+    def test_split_date_validation(self):
+        self.connector._request = self.send
+        self.live['date'] = '2026-02-01Tinvalid'
+        with self.assertRaises(RetagError):
+            self.connector.preview_split('a', components(), 'reviewed')
+        self.assertEqual(self.calls, [])
+        self.live['date'] = '2026-02-01T23:00:00-05:00'
+        p = self.connector.preview_split('a', components(), 'reviewed')
+        def malformed(payload):
+            result = self.send(payload)
+            self.live['splitTransactions'][0]['date'] = '2026-02-01Tinvalid'
+            return result
+        self.connector._request = malformed
+        with self.assertRaises(UncertainWrite):
+            self.connector.apply_split(p['proposal'], p['sha256'])
+        self.assertEqual(self.connector.retag_receipts(['a'])['receipts'][0]['status'], 'applying')
+
     def test_unexpected_child_or_timeout_leaves_hard_stop(self):
         for mode in ('bad child', 'timeout'):
             with self.subTest(mode=mode):
