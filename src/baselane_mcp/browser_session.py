@@ -31,8 +31,48 @@ def verify_connector_authentication():
     return {'status': 'verified', 'method': 'connector_read_only_query'}
 
 
-def check_browser_session():
+def _capture_appcheck_after_reload(ws):
+    """Capture only the App Check header from this tab's Baselane GraphQL traffic."""
+    ws.send(json.dumps({'id': 10, 'method': 'Network.enable'}))
+    deadline = time.monotonic() + 8
+    while True:
+        message = json.loads(ws.recv(timeout=max(0.01, deadline - time.monotonic())))
+        if message.get('id') == 10:
+            if 'error' in message:
+                return None
+            break
+        if time.monotonic() >= deadline:
+            return None
+    ws.send(json.dumps({'id': 11, 'method': 'Page.reload'}))
+    requests, headers = {}, {}
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        message = json.loads(ws.recv(timeout=max(0.01, deadline - time.monotonic())))
+        if message.get('id') == 11 and 'error' in message:
+            return None
+        params = message.get('params') or {}
+        request_id = params.get('requestId')
+        if not isinstance(request_id, str):
+            continue
+        if message.get('method') == 'Network.requestWillBeSent':
+            request = params.get('request') or {}
+            requests[request_id] = (request.get('url', '').split('?', 1)[0], request.get('method'))
+        elif message.get('method') == 'Network.requestWillBeSentExtraInfo':
+            values = params.get('headers') or {}
+            headers[request_id] = next((v for k, v in values.items() if isinstance(k, str) and k.lower() == 'x-firebase-appcheck'), None)
+        if len(requests) > 2000 or len(headers) > 2000:
+            return None
+        if requests.get(request_id) == ('https://orchestration.baselane.com/graphql', 'POST'):
+            token = headers.get(request_id)
+            if isinstance(token, str) and 0 < len(token) <= 32768 and all(32 <= ord(c) < 127 for c in token):
+                return token
+    return None
+
+
+def check_browser_session(refresh: bool = False):
     """Reuse a local Baselane tab for a fixed read-only authentication check."""
+    if not isinstance(refresh, bool):
+        raise ValueError('refresh must be a boolean')
     try:
         port = int(os.environ.get('BASELANE_CDP_PORT', '9222'))
         if not 1 <= port <= 65535:
@@ -70,11 +110,20 @@ def check_browser_session():
     if not isinstance(target_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', target_id):
         return {'status': 'unverified', 'reason': 'invalid_browser_target'}
 
-    # The expression returns a boolean only: account records and credentials never leave the browser.
     payload = json.dumps(_account_query(), separators=(',', ':'))
-    expression = "(async () => { try { const validPage = () => location.origin === 'https://app.baselane.com' && !/^\\/(login|signin)/i.test(location.pathname); if (!validPage()) return false; const r = await fetch('https://orchestration.baselane.com/graphql', {method:'POST', credentials:'include', headers:{'content-type':'application/json'}, body:JSON.stringify(" + payload + ")}); const j = await r.json(); return validPage() && r.ok && !j.errors && Array.isArray(j.data?.bankAccounts); } catch (_) { return false; } })()"
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as ws:
+            try:
+                token = _capture_appcheck_after_reload(ws) if refresh else None
+            except TimeoutError:
+                token = None
+            if refresh and not token:
+                return {'status': 'unverified', 'reason': 'browser_appcheck_unavailable'}
+            headers = {'content-type': 'application/json'}
+            if token:
+                headers['x-firebase-appcheck'] = token
+            # Only a boolean leaves the evaluated page; the optional token stays in memory.
+            expression = "(async () => { try { const validPage = () => location.origin === 'https://app.baselane.com' && !/^\\/(login|signin)/i.test(location.pathname); if (!validPage()) return false; const r = await fetch('https://orchestration.baselane.com/graphql', {method:'POST', credentials:'include', headers:" + json.dumps(headers) + ", body:JSON.stringify(" + payload + ")}); const j = await r.json(); return validPage() && r.ok && !j.errors && Array.isArray(j.data?.bankAccounts); } catch (_) { return false; } })()"
             ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': expression, 'awaitPromise': True, 'returnByValue': True, 'timeout': 8000}}))
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:

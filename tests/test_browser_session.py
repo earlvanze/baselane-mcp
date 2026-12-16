@@ -38,6 +38,34 @@ class BrowserSessionTests(unittest.TestCase):
             self.assertEqual(sent['method'], 'Runtime.evaluate')
             self.assertNotIn('mutation', sent['params']['expression'].lower())
 
+    def test_refresh_captures_only_correlated_graphql_appcheck(self):
+        targets = [{'type': 'page', 'url': 'https://app.baselane.com/transactions', 'id': 'abc'}]
+        messages = [
+            {'id': 10, 'result': {}},
+            {'method': 'Network.requestWillBeSentExtraInfo', 'params': {'requestId': 'other', 'headers': {'x-firebase-appcheck': 'wrong'}}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'other', 'request': {'url': 'https://example.test/graphql', 'method': 'POST'}}},
+            {'method': 'Network.requestWillBeSentExtraInfo', 'params': {'requestId': 'actual', 'headers': {'X-Firebase-AppCheck': 'synthetic-appcheck', 'Cookie': 'synthetic-cookie'}}},
+            {'method': 'Network.requestWillBeSent', 'params': {'requestId': 'actual', 'request': {'url': 'https://orchestration.baselane.com/graphql', 'method': 'POST'}}},
+            {'id': 1, 'result': {'result': {'value': True}}},
+        ]
+        socket = MagicMock()
+        socket.__enter__.return_value.recv.side_effect = [json.dumps(m) for m in messages]
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), patch('baselane_mcp.browser_session.connect', return_value=socket):
+            result = check_browser_session(refresh=True)
+        self.assertEqual(result, {'status': 'verified', 'method': 'browser_read_only_query'})
+        calls = [json.loads(c.args[0]) for c in socket.__enter__.return_value.send.call_args_list]
+        self.assertEqual([c['method'] for c in calls], ['Network.enable', 'Page.reload', 'Runtime.evaluate'])
+        self.assertIn('synthetic-appcheck', calls[-1]['params']['expression'])
+        self.assertNotIn('synthetic-cookie', calls[-1]['params']['expression'])
+        self.assertNotIn('synthetic-appcheck', json.dumps(result))
+
+    def test_refresh_failure_does_not_expose_protocol_errors(self):
+        targets = [{'type': 'page', 'url': 'https://app.baselane.com/transactions', 'id': 'abc'}]
+        socket = MagicMock()
+        socket.__enter__.return_value.recv.return_value = json.dumps({'id': 10, 'error': {'message': 'sensitive'}})
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), patch('baselane_mcp.browser_session.connect', return_value=socket):
+            self.assertEqual(check_browser_session(refresh=True), {'status': 'unverified', 'reason': 'browser_appcheck_unavailable'})
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required to execute the browser expression')
     def test_browser_expression_rejects_navigation_before_or_during_query(self):
         targets = [{'type': 'page', 'url': 'https://app.baselane.com/transactions', 'id': 'abc'}]
