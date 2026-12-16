@@ -25,6 +25,8 @@ For an uncertain general GraphQL mutation, independently investigate before usin
 
 For uncertain retags, metadata changes, splits, or manual deletions, independently investigate before using `resolve_transaction_mutation_receipt`. The resolution is a user assertion; any later action still needs a fresh preview and approval. Use `list_transaction_mutation_resolutions` to inspect retained evidence.
 
+For an uncertain cash transfer, independently investigate before recording a user conclusion with `record_cash_transfer_reconciliation`. A resolution is a user assertion, not proof of settlement. A separately approved identical transfer requires a distinct intent and a new preview; never use an intent to bypass unresolved uncertainty.
+
 Use `review_live_duplicate_transactions`, `review_duplicate_transactions`, or `baselane-workflows review-duplicates` to find possible duplicate entries. Matching entries can be legitimate; verify evidence independently before taking action.
 
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.
