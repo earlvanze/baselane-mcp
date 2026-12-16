@@ -97,7 +97,7 @@ The connector sends requests only to the fixed Baselane GraphQL endpoint and doe
 
 `prepare_live_profit_loss` reads the visible, non-deleted transaction snapshot; `prepare_profit_loss` accepts caller-supplied rows in the same Baselane GraphQL format. Supply inclusive start and end dates, an assumed three-letter currency, and a mapping from category IDs to `income`, `expense`, or `exclude`. Use `list_live_categories` to discover IDs and review the classification of transfers, principal, and other non-operating activity. A property ID is optional. Manual entries are included and pending transactions excluded by default; both choices are configurable.
 
-When a visible split child has an omitted parent, the live report reads that parent and verifies its active child list against the snapshot. Verified parents are used for reconciliation only and are not counted in report totals. Missing, changed, or unbalanced split records stop the report; reconcile the ledger and retry. Additional parent reads can take time on large ledgers.
+When a visible split child in the reporting period has an omitted parent, the live report reads that parent and verifies its active child list against the period's snapshot. Verified parents are used for reconciliation only and are not counted in report totals. Missing, changed, or unbalanced splits affecting the period stop the report; reconcile the ledger and retry. Splits entirely outside the period are not validated. Additional parent reads can take time on large ledgers.
 
 Transaction dates must be valid dates or timestamps. For timestamps, the report uses the calendar date stated in the ledger without timezone conversion, matching the live transaction filters.
 

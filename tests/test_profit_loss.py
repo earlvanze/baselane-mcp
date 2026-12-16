@@ -130,3 +130,19 @@ class ProfitLossTests(unittest.TestCase):
             result = prepare_live_profit_loss({'rent': 'income'}, '2026-01-01', '2026-01-31', 'USD')
         self.assertEqual(result['classified_net'], '12.00')
         self.assertIn('excludes hidden', result['source'])
+
+    def test_live_report_ignores_unrelated_historical_split_but_not_current_split(self):
+        historic = row('old', '-10', 'repair', date='2025-01-15', parentId='missing')
+        current = row('current', '12', 'rent')
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'transactions': {'total': 2, 'data': [historic, current]}}}
+            result = prepare_live_profit_loss({'rent': 'income'}, '2026-01-01', '2026-01-31', 'USD')
+            factory.return_value.read_split_parents.assert_not_called()
+        self.assertEqual(result['income'], '12.00')
+        self.assertEqual(result['source_rows'], 2)
+        self.assertEqual(result['skipped_counts']['outside_period'], 1)
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'transactions': {'total': 1, 'data': [dict(historic, date='2026-01-15')]}}}
+            factory.return_value.read_split_parents.return_value = []
+            with self.assertRaises(ValueError):
+                prepare_live_profit_loss({}, '2026-01-01', '2026-01-31', 'USD')

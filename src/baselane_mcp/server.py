@@ -11,6 +11,7 @@ from baselane_mcp.manual_transactions import preview_manual_transaction as _prev
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
+from baselane_mcp.service import transaction_date
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, TransferAuthenticationRequired
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
@@ -104,11 +105,19 @@ def prepare_live_profit_loss(classifications: dict[str, str], start_date: str, e
                              property_id: str | None = None, include_manual: bool = True,
                              include_pending: bool = False) -> dict[str, Any]:
     """Report a paginated visible live transaction snapshot using caller-supplied classifications."""
+    # Validate report arguments before the potentially lengthy live reads.
+    _profit_loss([], classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
     connector = Connector.from_environment()
-    rows = read_transactions(connector._request)
+    snapshot = read_transactions(connector._request)
+    rows = [row for row in snapshot if start_date <= transaction_date(row.get('date')).isoformat() <= end_date]
+    outside_period = len(snapshot) - len(rows)
     from baselane_mcp.profit_loss import reconcile_live_split_parents
     rows = reconcile_live_split_parents(rows, connector.read_split_parents)
     result = _profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
+    result['source_rows'] = len(snapshot)
+    result['reconciled_parent_count'] = len(rows) - (len(snapshot) - outside_period)
+    if outside_period:
+        result['skipped_counts']['outside_period'] = outside_period
     result['source'] = 'visible live transaction snapshot; excludes hidden and deleted rows, except verified split parents used only for reconciliation'
     return result
 
