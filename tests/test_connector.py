@@ -1,5 +1,6 @@
 import os
 import json
+import re
 import sqlite3
 import sys
 import tempfile
@@ -90,6 +91,29 @@ class ConnectorTests(unittest.TestCase):
             c._request = lambda _: {'data': data}
             with self.subTest(data=data), self.assertRaises(RetagError):
                 c.read_transactions_by_id(['a'])
+
+    def test_read_only_lookup_batches_shrink_on_large_responses(self):
+        c = Connector(Path(tempfile.gettempdir()) / 'unused-headers', Path(tempfile.gettempdir()) / 'unused-state')
+        identifiers = ['a', 'b', 'c', 'd', 'e', 'f']
+        row = {'date': '2026-01-01', 'amount': '1', 'bankAccountId': '1', 'propertyId': None,
+               'tagId': None, 'pending': False, 'isDeleted': False, 'merchantName': 'Example',
+               'note': None, 'isManual': False, 'parentId': None, 'isSplit': False}
+        for method, alias in ((c.read_transactions_by_id, 't'), (c.read_split_parents, 'p')):
+            sizes = []
+            def request(payload):
+                ids = re.findall(r'transactionById\(id: "([a-z])"\)', payload['query'])
+                sizes.append(len(ids))
+                if len(ids) > 2:
+                    raise ResponseTooLarge('too large')
+                return {'data': {alias + str(i): dict(row, id=ident, splitTransactions=[])
+                                 for i, ident in enumerate(ids)}}
+            c._request = request
+            result = method(identifiers)
+            self.assertEqual([x.get('transaction_id', x.get('id')) for x in result], identifiers)
+            self.assertEqual(sizes, [5, 2, 2, 2])
+            c._request = lambda _: (_ for _ in ()).throw(ResponseTooLarge('too large'))
+            with self.assertRaises(ResponseTooLarge):
+                method(['a'])
 
     def test_transaction_lookup_mcp_tool_uses_connector(self):
         from baselane_mcp.server import get_live_transactions

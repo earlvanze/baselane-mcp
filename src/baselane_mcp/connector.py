@@ -78,6 +78,22 @@ def _retag_receipt(row: tuple[Any, ...]) -> dict[str, Any]:
             'proposal': json.loads(row[3]) if row[3] is not None else None}
 
 
+def _read_batches(identifiers, request_batch):
+    """Reduce read-only batch size when the connector response is too large."""
+    start, size = 0, 5
+    while start < len(identifiers):
+        batch = identifiers[start:start + size]
+        try:
+            response = request_batch(batch)
+        except ResponseTooLarge:
+            if len(batch) == 1:
+                raise
+            size = max(1, len(batch) // 2)
+            continue
+        yield batch, response
+        start += len(batch)
+
+
 class Connector:
     def __init__(self, credential_file: Path | None, state_dir: Path):
         if (credential_file is not None and not credential_file.is_absolute()) or not state_dir.is_absolute():
@@ -156,12 +172,12 @@ class Connector:
         fields = FIELDS + ' merchantName note isManual parentId isSplit'
         required = fields.split()
         rows = []
-        for start in range(0, len(transaction_ids), 5):
-            batch = transaction_ids[start:start + 5]
+        def fetch(batch):
             selections = ' '.join('t' + str(i) + ': transactionById(id: ' + json.dumps(ident) + ') { ' + fields + ' }'
                                   for i, ident in enumerate(batch))
-            response = self._request({'operationName': 'TransactionLookup',
-                                      'query': 'query TransactionLookup { ' + selections + ' }', 'variables': {}})
+            return self._request({'operationName': 'TransactionLookup',
+                                  'query': 'query TransactionLookup { ' + selections + ' }', 'variables': {}})
+        for batch, response in _read_batches(transaction_ids, fetch):
             data = response.get('data')
             if not isinstance(data, dict):
                 raise RetagError('transaction lookup response incomplete')
@@ -192,12 +208,12 @@ class Connector:
         """Fetch split parents in bounded read-only GraphQL batches."""
         fields = FIELDS + ' isManual parentId isSplit splitTransactions { id amount date propertyId tagId parentId isDeleted pending }'
         rows = []
-        for start in range(0, len(transaction_ids), 5):
-            batch = transaction_ids[start:start + 5]
+        def fetch(batch):
             selections = ' '.join('p' + str(i) + ': transactionById(id: ' + json.dumps(ident) + ') { ' + fields + ' }'
                                   for i, ident in enumerate(batch))
-            result = self._request({'operationName': 'SplitReportReads',
-                                    'query': 'query SplitReportReads { ' + selections + ' }', 'variables': {}})
+            return self._request({'operationName': 'SplitReportReads',
+                                  'query': 'query SplitReportReads { ' + selections + ' }', 'variables': {}})
+        for batch, result in _read_batches(transaction_ids, fetch):
             data = result.get('data')
             if not isinstance(data, dict):
                 raise RetagError('split parent batch response incomplete')
