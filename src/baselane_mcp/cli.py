@@ -20,6 +20,15 @@ def main() -> None:
     accrual.add_argument('--month', required=True, help='YYYY-MM')
     export = sub.add_parser('export-transactions', help='Export a checked live transaction snapshot to private JSON')
     export.add_argument('--output', required=True, help='Absolute path to a new file in a private directory')
+    report = sub.add_parser('profit-loss', help='Report on an exported transaction snapshot')
+    report.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
+    report.add_argument('--classifications', required=True, help='JSON object mapping category IDs to income, expense, or exclude')
+    report.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD')
+    report.add_argument('--end-date', required=True, help='Inclusive YYYY-MM-DD')
+    report.add_argument('--currency', required=True, help='Assumed three-letter currency code')
+    report.add_argument('--property-id', help='Restrict the report to this property')
+    report.add_argument('--exclude-manual', action='store_true', help='Exclude manual transactions')
+    report.add_argument('--include-pending', action='store_true', help='Include pending transactions')
     args = parser.parse_args()
     try:
         if args.command == 'export-transactions':
@@ -27,6 +36,19 @@ def main() -> None:
             from baselane_mcp.export import export_transactions
             count = export_transactions(Connector.from_environment()._request, Path(args.output))
             print(json.dumps({'status': 'exported', 'transactions': count, 'path': args.output}))
+            return
+        if args.command == 'profit-loss':
+            from baselane_mcp.profit_loss import profit_loss
+            with open(args.ledger, encoding='utf-8-sig') as handle:
+                ledger = json.load(handle)
+            if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
+                raise ValueError('ledger JSON must contain a transactions array')
+            with open(args.classifications, encoding='utf-8-sig') as handle:
+                classifications = json.load(handle)
+            result = profit_loss(ledger['transactions'], classifications, args.start_date, args.end_date,
+                                 args.currency, args.property_id, not args.exclude_manual, args.include_pending)
+            result['source'] = 'caller-supplied export; completeness and freshness are not verified'
+            print(json.dumps(result, indent=2))
             return
         with open(args.ledger, encoding='utf-8-sig', newline='') as handle:
             reader = csv.DictReader(handle)
