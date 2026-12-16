@@ -6,7 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
-from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt
+from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, reconcile_transfer, read_transactions
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
@@ -63,6 +63,12 @@ def apply_manual_transaction(proposal: dict[str, Any], sha256: str, confirm: boo
     if confirm is not True:
         raise ValueError('explicit confirmation of this exact manual entry is required')
     return _apply_manual(Connector.from_environment(), proposal, sha256)
+
+
+@mcp.tool()
+def list_manual_transaction_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List locally recorded manual-entry receipts and recover stored proposals."""
+    return _list_manual_receipts(Connector.from_environment(), limit, offset)
 
 
 @mcp.tool()

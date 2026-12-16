@@ -11,6 +11,8 @@ Use `list_live_transactions` for a pagination-checked live snapshot and `reconci
 
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.
 
+Use `list_manual_transaction_receipts` to recover local manual-entry proposals and statuses; older receipts may not contain proposals. Check the ledger independently before acting on an uncertain entry.
+
 Use `list_browser_statements` to inspect currently displayed rows in an existing local Baselane statements tab. After the user approves a specific row, `download_browser_statement` requests its download using the returned fingerprint and `confirm=true`. Check the browser for the file; the tool cannot confirm completion.
 
 For non-cash accruals and other manual accounting entries, use `prepare_manual_transaction`, get explicit approval of the exact proposal, then call `apply_manual_transaction` with its digest and `confirm=true`. Inspect `get_manual_transaction_receipt` and reconcile the ledger before any further action after an uncertain result.
