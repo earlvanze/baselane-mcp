@@ -35,6 +35,42 @@ class ConnectorTests(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
 
+    def test_transaction_lookup_batches_preserves_order_and_checks_completeness(self):
+        c = Connector(Path(tempfile.gettempdir()) / 'unused-headers', Path(tempfile.gettempdir()) / 'unused-state')
+        identifiers = ['a', 'b', 'c', 'd', 'e', 'f']
+        row = {'id': '', 'date': '2026-01-01', 'amount': '1', 'bankAccountId': '1',
+               'propertyId': None, 'tagId': None, 'pending': False, 'isDeleted': False,
+               'merchantName': 'Example', 'note': None, 'isManual': False, 'parentId': None, 'isSplit': False}
+        requests = []
+        def request(payload):
+            requests.append(payload)
+            batch = identifiers[(len(requests) - 1) * 5:len(requests) * 5]
+            return {'data': {'t' + str(i): None if ident == 'c' else dict(row, id=ident)
+                             for i, ident in enumerate(batch)}}
+        c._request = request
+        result = c.read_transactions_by_id(identifiers)
+        self.assertEqual([x['transaction_id'] for x in result], identifiers)
+        self.assertEqual(result[2]['status'], 'not_found')
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(all(call['query'].startswith('query ') for call in requests))
+        for invalid in ([], ['a', 'a'], [''], [123]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                c.read_transactions_by_id(invalid)
+        for data in ({}, {'t0': {}}, {'t0': dict(row, id='other')}):
+            c._request = lambda _: {'data': data}
+            with self.subTest(data=data), self.assertRaises(RetagError):
+                c.read_transactions_by_id(['a'])
+
+    def test_transaction_lookup_mcp_tool_uses_connector(self):
+        from baselane_mcp.server import get_live_transactions
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value.read_transactions_by_id.return_value = [
+                {'transaction_id': 'a', 'status': 'not_found', 'transaction': None}]
+            result = get_live_transactions(['a'])
+            factory.return_value.read_transactions_by_id.assert_called_once_with(['a'])
+            self.assertEqual(result['results'][0]['status'], 'not_found')
+            self.assertIn('hidden or deleted', result['note'])
+
     def test_receipt_blocks_uncertain_retry_and_verified_readback(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
