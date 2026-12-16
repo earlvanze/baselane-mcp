@@ -18,6 +18,9 @@ CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
   }
 }'''
 TAX_FORMS = '''query tax { taxForms { id bankId taxYear taxFormType externalFormId entityName } }'''
+ACTIVE_TENANTS = '''query activeTenantProfiles { landLordTenantSummary { activeTenants {
+  id firstName lastName phoneNumber email status hasPaymentMethod
+} } }'''
 TAX_ENTITIES = '''query GetTaxEntities { getTaxEntities { id name description type entityType firstName } }'''
 UNMAPPED_TAX_ACCOUNTS = '''query GetUnmappedExternalAccounts { getUnmappedExternalAccounts {
   taxYear shouldShowBanner deadline daysLeft
@@ -83,6 +86,14 @@ def cash_flow(request: Callable, filters: dict[str, Any]) -> dict[str, Any]:
 
 def tax_forms(request: Callable) -> dict[str, Any]:
     return {'tax_forms': _read(request, 'tax', TAX_FORMS, {}, 'taxForms', list)}
+
+
+def active_tenants(request: Callable) -> dict[str, Any]:
+    summary = _read(request, 'activeTenantProfiles', ACTIVE_TENANTS, {}, 'landLordTenantSummary', dict)
+    tenants = summary.get('activeTenants')
+    if not isinstance(tenants, list) or any(not isinstance(tenant, dict) for tenant in tenants):
+        raise RetagError('active tenant response is incomplete')
+    return {'active_tenants': tenants}
 
 
 def tax_entities(request: Callable) -> dict[str, Any]:

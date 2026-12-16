@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts
+from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
@@ -11,6 +11,17 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_active_tenants_returns_directory_and_rejects_incomplete_response(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'landLordTenantSummary': {'activeTenants': [{'id': '1', 'email': 'tenant@example.test'}]}}}
+        self.assertEqual(active_tenants(request)['active_tenants'][0]['id'], '1')
+        self.assertEqual(calls[0]['operationName'], 'activeTenantProfiles')
+        for value in (None, {}, {'activeTenants': None}, {'activeTenants': [None]}):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                active_tenants(lambda _: {'data': {'landLordTenantSummary': value}})
+
     def test_current_workspace_requires_a_valid_identity_and_name(self):
         calls = []
         def request(payload):
