@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, TransferStateError, TransferValidationError
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, TransferError, TransferStateError, TransferValidationError
 
 
 def plan():
@@ -20,6 +20,32 @@ def accounts():
 
 
 class TransferTests(unittest.TestCase):
+    def test_incomplete_or_conflicting_account_response_stops_before_mutation(self):
+        conflicting = accounts()
+        conflicting['data']['bankAccounts'].append(
+            {'id': 'different', 'transferAccountId': 101, 'isExternal': False,
+             'isBankConnected': True, 'availableBalance': '100.00'})
+        for response in ({'data': {}}, conflicting):
+            with self.subTest(response=response), tempfile.TemporaryDirectory() as root:
+                calls = []
+                def run(payload):
+                    calls.append(payload['operationName'])
+                    return response
+                p = plan()
+                with self.assertRaises(TransferError):
+                    execute_transfer(plan=p, confirmation_token=p['confirmation_token'],
+                                     graphql_runner=run, state_path=Path(root) / 'state.json')
+                self.assertEqual(calls, ['BankAccountsActive'])
+                self.assertFalse((Path(root) / 'state.json').exists())
+
+    def test_consistent_nested_and_top_level_account_is_merged(self):
+        child = {'id': '2', 'transferAccountId': 102, 'isExternal': False,
+                 'isBankConnected': True, 'availableBalance': '10.00'}
+        response = {'data': {'bankAccounts': [{'id': '1', 'subAccounts': [child]}, dict(child)]}}
+        listed = list_active_transfer_accounts(lambda _: response)
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]['mfa_bank_account_id'], '1')
+
     def test_unrecognized_receipt_state_blocks_submission(self):
         with tempfile.TemporaryDirectory() as root:
             p = plan(); path = Path(root) / 'state.json'; calls = []
