@@ -1,0 +1,80 @@
+import json
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, TransferStateError, TransferValidationError
+
+
+def plan():
+    return build_transfer_plan(from_transfer_account_id=101, to_transfer_account_id=102, amount='10.00',
+        bookkeeping_note='Example transfer', property_id=103, tag_id=104, transfer_date=date.today().isoformat())
+
+
+def accounts():
+    return {'data': {'bankAccounts': [
+        {'id': '1', 'transferAccountId': 101, 'isExternal': False, 'isBankConnected': True, 'availableBalance': '20.00'},
+        {'id': '2', 'transferAccountId': 102, 'isExternal': False, 'isBankConnected': True, 'availableBalance': '0.00'}]}}
+
+
+class TransferTests(unittest.TestCase):
+    def test_unrecognized_receipt_state_blocks_submission(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); path = Path(root) / 'state.json'; calls = []
+            path.write_text(json.dumps({'transfers': {p['confirmation_token']: {'status': 'unexpected'}}}))
+            with self.assertRaises(TransferStateError):
+                execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=calls.append, state_path=path)
+            self.assertEqual(calls, [])
+
+    def test_graphql_errors_block_retry_even_with_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); calls = []
+            def run(payload):
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                calls.append(payload)
+                return {'errors': [{'message': 'partial failure'}], 'data': {'createTransfer': {'id': 'example'}}}
+            kw = dict(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=run, state_path=Path(root) / 'state.json')
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            self.assertEqual(len(calls), 1)
+
+    def test_submit_once_and_replay_returns_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); calls = []
+            def run(payload):
+                calls.append(payload)
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                return {'data': {'createTransfer': {'id': 'transfer-a', 'fromTransferAccountId': 101,
+                    'toTransferAccountId': 102, 'amount': '10.00', 'type': 'INTERNAL_TRANSFER', 'transferDate': p['transfer_date']}}}
+            kw = dict(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=run, state_path=Path(root) / 'state.json')
+            self.assertEqual(execute_transfer(**kw)['status'], 'submitted')
+            self.assertEqual(execute_transfer(**kw)['status'], 'already_submitted')
+            self.assertEqual(len([c for c in calls if c['operationName'] == 'createTransfer']), 1)
+
+    def test_timeout_blocks_retry(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); calls = []
+            def run(payload):
+                if payload['operationName'] == 'BankAccountsActive': return accounts()
+                calls.append(payload); raise TimeoutError()
+            kw = dict(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=run, state_path=Path(root) / 'state.json')
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            with self.assertRaises(TransferStateError): execute_transfer(**kw)
+            self.assertEqual(len(calls), 1)
+
+    def test_tampered_plan_and_insufficient_funds_block(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = plan(); p['amount'] = '15.00'; calls = []
+            with self.assertRaises(TransferValidationError):
+                execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=calls.append, state_path=Path(root) / 'state.json')
+            self.assertEqual(calls, [])
+            p = plan()
+            def low(payload):
+                response = accounts(); response['data']['bankAccounts'][0]['availableBalance'] = '1.00'; return response
+            with self.assertRaises(TransferValidationError):
+                execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=low, state_path=Path(root) / 'state2.json')
+
+
+if __name__ == '__main__': unittest.main()

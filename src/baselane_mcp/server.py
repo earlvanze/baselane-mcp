@@ -1,201 +1,110 @@
-#!/usr/bin/env python3
-"""Baselane MCP Server - Property finance automation"""
-
-from __future__ import annotations
-from typing import Annotated, Any
-from pydantic import Field
-import subprocess
-import json
+"""Baselane MCP server: fail closed until a verified connector is configured."""
+from typing import Any
 import os
-from pathlib import Path
 
-try:
-    from mcp.server.fastmcp import FastMCP
-except Exception as exc:
-    FastMCP = None
-    _IMPORT_ERROR = exc
-else:
-    _IMPORT_ERROR = None
+from mcp.server.fastmcp import FastMCP
 
-SCRIPTS_DIR = Path("[REDACTED].openclaw/workspace/scripts")
-CONFIG_DIR = Path(__file__).parent.parent / "config"
+from baselane_mcp.connector import Connector, _state_directory
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
+from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
+from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
-if FastMCP is not None:
-    _P = {
-        "entity_id": "Baselane entity ID (property, account, or transaction)",
-        "property_address": "Property address for lookup",
-        "start_date": "Start date (YYYY-MM-DD)",
-        "end_date": "End date (YYYY-MM-DD)",
-        "split_type": "Split type: mortgage, expense, income",
-        "dry_run": "Preview changes without applying",
-        "force": "Force operation even if preconditions not met",
-        "output_dir": "Output directory for exports",
-        "include_pdfs": "Include PDF statements in export",
-        "account_type": "Account type: checking, savings, credit_card, loan",
-    }
-    
-    def _F(name: str, default=None, **field_kwargs):
-        desc = _P.get(name, name)
-        if default is not None:
-            return Field(default=default, description=desc, **field_kwargs)
-        return Field(description=desc, **field_kwargs)
-    
-    mcp = FastMCP(
-        "baselane",
-        instructions=(
-            "Baselane MCP server for property finance automation. "
-            "Use CDP-based tools for auth-heavy operations (exports, splits). "
-            "Always dry_run=true first before applying changes."
-        ),
-    )
-    
-    @mcp.tool()
-    def export_statements(
-        property_address: Annotated[str | None, _F("property_address")] = None,
-        start_date: Annotated[str | None, _F("start_date")] = None,
-        end_date: Annotated[str | None, _F("end_date")] = None,
-        include_pdfs: Annotated[bool, _F("include_pdfs")] = False,
-        dry_run: Annotated[bool, _F("dry_run")] = True,
-    ) -> dict[str, Any]:
-        """Export Baselane statements via CDP. Requires authenticated Brave browser session."""
-        cmd = [
-            "python3", str(SCRIPTS_DIR / "baselane_download_statements_cdp.js"),
-        ]
-        if property_address:
-            cmd.extend(["--property", property_address])
-        if start_date:
-            cmd.extend(["--start", start_date])
-        if end_date:
-            cmd.extend(["--end", end_date])
-        if dry_run:
-            return {"status": "dry_run", "command": " ".join(cmd)}
-        
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-        return {"status": "success" if result.returncode == 0 else "error", "output": result.stdout, "error": result.stderr}
-    
-    @mcp.tool()
-    def split_mortgage(
-        property_address: Annotated[str, _F("property_address")],
-        split_type: Annotated[str, _F("split_type")] = "mortgage",
-        dry_run: Annotated[bool, _F("dry_run")] = True,
-    ) -> dict[str, Any]:
-        """Split mortgage payments across properties using automation script."""
-        cmd = [
-            "python3", str(SCRIPTS_DIR / "baselane_mortgage_split_automation.py"),
-            "--property", property_address,
-            "--type", split_type,
-        ]
-        if dry_run:
-            return {"status": "dry_run", "command": " ".join(cmd)}
-        
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        return {"status": "success" if result.returncode == 0 else "error", "output": result.stdout, "error": result.stderr}
-    
-    @mcp.tool()
-    def export_ledger(
-        entity_id: Annotated[str | None, _F("entity_id")] = None,
-        start_date: Annotated[str | None, _F("start_date")] = None,
-        end_date: Annotated[str | None, _F("end_date")] = None,
-        output_dir: Annotated[str | None, _F("output_dir")] = None,
-        dry_run: Annotated[bool, _F("dry_run")] = True,
-    ) -> dict[str, Any]:
-        """Export general ledger from Baselane."""
-        cmd = ["python3", str(SCRIPTS_DIR / "baselane_export_ledger_cdp.py")]
-        if entity_id:
-            cmd.extend(["--entity", entity_id])
-        if start_date:
-            cmd.extend(["--start", start_date])
-        if end_date:
-            cmd.extend(["--end", end_date])
-        if output_dir:
-            cmd.extend(["--output", output_dir])
-        if dry_run:
-            return {"status": "dry_run", "command": " ".join(cmd)}
-        
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-        return {"status": "success" if result.returncode == 0 else "error", "output": result.stdout, "error": result.stderr}
-    
-    @mcp.tool()
-    def batch_split(
-        start_date: Annotated[str | None, _F("start_date")] = None,
-        end_date: Annotated[str | None, _F("end_date")] = None,
-        dry_run: Annotated[bool, _F("dry_run")] = True,
-    ) -> dict[str, Any]:
-        """Batch split multiple transactions."""
-        cmd = ["python3", str(SCRIPTS_DIR / "baselane_batch_split.py")]
-        if start_date:
-            cmd.extend(["--start", start_date])
-        if end_date:
-            cmd.extend(["--end", end_date])
-        if dry_run:
-            return {"status": "dry_run", "command": " ".join(cmd)}
-        
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-        return {"status": "success" if result.returncode == 0 else "error", "output": result.stdout, "error": result.stderr}
-    
-    @mcp.tool()
-    def get_auth_status() -> dict[str, Any]:
-        """Check Baselane authentication status via CDP."""
-        cmd = ["python3", str(SCRIPTS_DIR / "baselane_attached_login_and_tokens.py"), "--check"]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        try:
-            return json.loads(result.stdout) if result.stdout else {"status": "unknown", "error": result.stderr}
-        except json.JSONDecodeError:
-            return {"status": "error", "output": result.stdout, "error": result.stderr}
-    
-    @mcp.tool()
-    def weekly_unprocessed_report(
-        start_date: Annotated[str | None, _F("start_date")] = None,
-        end_date: Annotated[str | None, _F("end_date")] = None,
-    ) -> dict[str, Any]:
-        """Generate weekly unprocessed transactions report."""
-        cmd = ["python3", str(SCRIPTS_DIR / "baselane_weekly_unprocessed_report.py")]
-        if start_date:
-            cmd.extend(["--start", start_date])
-        if end_date:
-            cmd.extend(["--end", end_date])
-        
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-        return {"status": "success" if result.returncode == 0 else "error", "output": result.stdout, "error": result.stderr}
-    
-    @mcp.tool()
-    def get_pl_entry(
-        entity_id: Annotated[str, _F("entity_id")],
-        year: Annotated[int | None, _F("year")] = None,
-        month: Annotated[int | None, _F("month")] = None,
-    ) -> dict[str, Any]:
-        """Get P&L entry for entity."""
-        # Placeholder - would wrap actual P&L query logic
-        return {"status": "not_implemented", "note": "P&L tools need Baselane API integration"}
-    
-    @mcp.tool()
-    def create_pl_entry(
-        entity_id: Annotated[str, _F("entity_id")],
-        year: Annotated[int | None, _F("year")] = None,
-        month: Annotated[int | None, _F("month")] = None,
-        pl_entry: Annotated[dict[str, Any] | None, "P&L entry fields"] = None,
-        dry_run: Annotated[bool, _F("dry_run")] = True,
-    ) -> dict[str, Any]:
-        """Create P&L entry."""
-        return {"status": "dry_run", "note": "P&L write operations require Baselane API access"}
-    
-    @mcp.tool()
-    def update_pl_entry(
-        entity_id: Annotated[str, _F("entity_id")],
-        year: Annotated[int | None, _F("year")] = None,
-        month: Annotated[int | None, _F("month")] = None,
-        pl_entry: Annotated[dict[str, Any] | None, "P&L entry fields to update"] = None,
-        dry_run: Annotated[bool, _F("dry_run")] = True,
-    ) -> dict[str, Any]:
-        """Update P&L entry."""
-        return {"status": "dry_run", "note": "P&L write operations require Baselane API access"}
+mcp = FastMCP('baselane', instructions=(
+    'Live property retags require an exact preview and explicit user approval; cash transfers require an exact preview and explicit approval.'
+))
+
+
+@mcp.tool()
+def get_auth_status() -> dict[str, Any]:
+    """Report connector availability without accessing or exposing credentials."""
+    return {'status': 'configured' if os.environ.get('BASELANE_HEADERS_FILE') and os.environ.get('BASELANE_STATE_DIR') else 'unconfigured', 'note': 'Configuration presence only; live authentication has not been checked.'}
+
+
+@mcp.tool()
+def review_ledger(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Review caller-supplied ledger rows for missing tags, IDs and invalid amounts."""
+    return _review(rows)
+
+
+@mcp.tool()
+def preview_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], month: str) -> dict[str, Any]:
+    """Preview recurring accounting accruals against supplied ledger rows; no writes."""
+    return _plan(config, rows, month)
+
+
+@mcp.tool()
+def estimate_bank_balance(snapshot_date: str, snapshot_balance: str, cutoff: str, movements: list[dict[str, Any]], complete: bool) -> dict[str, Any]:
+    """Estimate a cutoff balance from an end-of-day snapshot and supplied movements."""
+    return _rollforward(snapshot_date, snapshot_balance, cutoff, movements, complete)
+
+
+@mcp.tool()
+def find_transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5) -> dict[str, Any]:
+    """Find possible opposite-account transfer legs; independent verification is required."""
+    return _transfers(rows, max_lag_days)
+
+
+@mcp.tool()
+def preview_property_retag(row: dict[str, Any], new_property_id: str, evidence: str) -> dict[str, Any]:
+    """Prepare an evidence-bound property retag proposal; does not modify Baselane."""
+    return _retag(row, new_property_id, evidence)
+
+
+@mcp.tool()
+def build_transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
+    """Build a fixed read-only Baselane GraphQL request without executing it."""
+    return _query(page, page_size)
+
+
+@mcp.tool()
+def prepare_live_property_retag(transaction_id: str, new_property_id: str, evidence: str) -> dict[str, Any]:
+    """Read a live transaction and prepare a property retag for explicit approval."""
+    return Connector.from_environment().preview(transaction_id, new_property_id, evidence)
+
+
+@mcp.tool()
+def apply_live_property_retag(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Apply a specifically approved live retag preview and verify its readback."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact proposal is required')
+    return Connector.from_environment().apply(proposal, sha256)
+
+
+@mcp.tool()
+def list_transfer_accounts() -> dict[str, Any]:
+    """List eligible internal accounts, with account numbers masked."""
+    connector = Connector.from_environment()
+    return {'accounts': list_active_transfer_accounts(connector._request)}
+
+
+@mcp.tool()
+def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True) -> dict[str, Any]:
+    """Prepare an internal cash transfer for explicit approval; no money moves."""
+    return build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
+
+
+@mcp.tool()
+def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, confirmation_token: str, same_day: bool = True, confirm: bool = False) -> dict[str, Any]:
+    """Submit an explicitly approved exact preview for an internal cash transfer."""
+    if confirm is not True:
+        raise ValueError('explicit approval of this exact transfer is required')
+    connector = Connector.from_environment()
+    plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
+    _state_directory(connector.state_dir)
+    return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=connector._request, state_path=connector.state_dir / 'transfers.json')
+
+
+@mcp.tool()
+def get_cash_transfer_status(confirmation_token: str) -> dict[str, Any]:
+    """Read the local submission receipt; this does not query Baselane."""
+    connector = Connector.from_environment()
+    _state_directory(connector.state_dir)
+    return get_transfer_state(confirmation_token=confirmation_token, state_path=connector.state_dir / 'transfers.json')
 
 
 def main() -> None:
-    if FastMCP is None:
-        raise SystemExit("MCP package not installed. Run: pip install mcp") from _IMPORT_ERROR
     mcp.run()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

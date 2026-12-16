@@ -1,0 +1,146 @@
+"""Scoped Baselane GraphQL connector and durable retag receipts.
+
+Credentials come from a private file selected by the operator. They are never
+included in tool responses. Only transaction reads and property retags are
+exposed by this module; the endpoint cannot be configured by callers.
+"""
+from __future__ import annotations
+
+import json
+import fcntl
+import os
+import sqlite3
+import stat
+import urllib.error
+import urllib.request
+import uuid
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+from baselane_mcp.retag import RetagError, apply, preview
+
+ENDPOINT = 'https://orchestration.baselane.com/graphql'
+FIELDS = 'id date amount bankAccountId propertyId tagId pending isDeleted'
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def _private_file(path: Path) -> None:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RetagError('credential file must be a regular file owned by the operator with mode 0600 or stricter')
+
+
+def _state_directory(path: Path) -> None:
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RetagError('state directory must be owned by the operator with mode 0700 or stricter')
+
+
+class Connector:
+    def __init__(self, credential_file: Path, state_dir: Path):
+        if not credential_file.is_absolute() or not state_dir.is_absolute():
+            raise RetagError('credential file and state directory must be absolute paths')
+        self.credential_file = credential_file
+        self.state_dir = state_dir
+
+    @classmethod
+    def from_environment(cls) -> Connector:
+        credentials = os.environ.get('BASELANE_HEADERS_FILE')
+        state = os.environ.get('BASELANE_STATE_DIR')
+        if not credentials or not state:
+            raise RetagError('set BASELANE_HEADERS_FILE and BASELANE_STATE_DIR to private absolute paths')
+        return cls(Path(credentials), Path(state))
+
+    def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
+        _private_file(self.credential_file)
+        try:
+            with self.credential_file.open(encoding='utf-8') as file:
+                configured = json.load(file)
+            if not isinstance(configured, dict):
+                raise ValueError('invalid headers')
+            allowed = {'cookie', 'x-firebase-appcheck', 'x-firebase-gmpid', 'authorization'}
+            if any(not isinstance(k, str) or k.lower() not in allowed or not isinstance(v, str) or '\n' in v or '\r' in v for k, v in configured.items()):
+                raise ValueError('invalid headers')
+            headers = {'Content-Type': 'application/json', 'Origin': 'https://app.baselane.com',
+                       'Referer': 'https://app.baselane.com/'}
+            headers.update(configured)
+            payload = dict(payload)
+            request_headers = payload.pop('requestHeaders', {})
+            if request_headers:
+                if not isinstance(request_headers, dict) or set(request_headers) != {'x-idempotency-key'}:
+                    raise ValueError('invalid request headers')
+                key = str(uuid.UUID(request_headers['x-idempotency-key']))
+                headers['x-idempotency-key'] = key
+            req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(), headers=headers, method='POST')
+            opener = urllib.request.build_opener(_NoRedirect())
+            with opener.open(req, timeout=30) as response:
+                raw = response.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise ValueError('response too large')
+            result = json.loads(raw)
+            if not isinstance(result, dict) or result.get('errors'):
+                raise ValueError('GraphQL request failed')
+            return result
+        except (OSError, ValueError, TypeError, urllib.error.URLError) as exc:
+            raise RetagError('Baselane request failed; check the session and connector configuration') from exc
+
+    def read(self, transaction_id: str) -> dict[str, Any]:
+        # JSON encoding makes the ID a GraphQL string literal, never query syntax.
+        query = 'query RetagRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + FIELDS + ' } }'
+        result = self._request({'operationName': 'RetagRead', 'query': query, 'variables': {}})
+        row = (result.get('data') or {}).get('transactionById')
+        if not isinstance(row, dict):
+            raise RetagError('transaction not found or read response incomplete')
+        return row
+
+    def preview(self, transaction_id: str, property_id: str, evidence: str) -> dict[str, Any]:
+        return preview(self.read, transaction_id, property_id, evidence)
+
+    def apply(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        _state_directory(self.state_dir)
+        path = self.state_dir / 'retag-receipts.sqlite3'
+        if path.exists() or path.is_symlink():
+            _private_file(path)
+        else:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+        lock_path = self.state_dir / 'retag.lock'
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            _private_file(lock_path)
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            return self._apply_locked(path, proposal, digest)
+        finally:
+            os.close(lock_fd)
+
+    def _apply_locked(self, path: Path, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
+            db.execute('PRAGMA synchronous=FULL')
+            db.execute('CREATE TABLE IF NOT EXISTS receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
+            # The file lock serializes reread through readback across processes.
+            # Commit applying before sending, so a crash leaves a hard stop.
+            def save(receipt: dict[str, Any]) -> None:
+                transaction_id = str(receipt['proposal']['before']['id'])
+                if receipt['status'] == 'applying':
+                    db.execute('BEGIN IMMEDIATE')
+                    try:
+                        old = db.execute('SELECT status, digest FROM receipts WHERE transaction_id=?', (transaction_id,)).fetchone()
+                        if old and (old[0] != 'verified' or old[1] == receipt['sha256']):
+                            raise RetagError('previous retag is unresolved or already verified; reconcile before retry')
+                        db.execute('INSERT INTO receipts VALUES (?, ?, ?) ON CONFLICT(transaction_id) DO UPDATE SET digest=excluded.digest, status=excluded.status',
+                                   (transaction_id, receipt['sha256'], 'applying'))
+                        db.execute('COMMIT')
+                    except Exception:
+                        db.execute('ROLLBACK')
+                        raise
+                else:
+                    cursor = db.execute("UPDATE receipts SET status='verified' WHERE transaction_id=? AND digest=? AND status='applying'", (transaction_id, receipt['sha256']))
+                    if cursor.rowcount != 1:
+                        raise RetagError('retag receipt changed unexpectedly')
+            return apply(self.read, self._request, save, proposal, digest)

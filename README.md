@@ -1,0 +1,86 @@
+# Baselane MCP
+
+A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property-retag and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+
+## Install and run
+
+Requires Python 3.11 or newer on a Unix-like system. The live connectors use Unix file locking and have not been tested on Windows.
+
+```sh
+python -m pip install .
+baselane-mcp
+```
+
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
+
+## Offline workflows
+
+Supply a local CSV ledger export with the applicable columns. The review flags missing property or category values, duplicate or missing Baselane IDs, and invalid amounts. Some untagged rows may be valid; each finding requires human review. Parent and split rows are not aggregated.
+
+```sh
+baselane-workflows review-ledger --ledger /path/to/ledger.csv
+baselane-workflows preview-accruals --ledger /path/to/ledger.csv --config /path/to/accruals.json --month 2026-02
+```
+
+The preview reads the ledger `Notes`, `Amount`, and `Property` columns and an operator-provided configuration like this synthetic example:
+
+```json
+{
+  "posting_day": 28,
+  "account": "Example account",
+  "templates": [{
+    "property": "Example property", "kind": "tax", "amount": "10.25",
+    "label": "Tax Accrual", "category": "Taxes", "marker": "ACCRUAL",
+    "effective_from_month": "2026-01", "effective_through_month": null
+  }]
+}
+```
+
+The output is JSON printed to standard output and can contain private financial information. Store it securely. The planner uses `marker|kind|property|month|amount` in ledger notes to identify existing entries, and stops on conflicting amounts or overlapping active templates. An incomplete or stale export can still lead to an incomplete preview: reconcile against current records before any separate posting. It does not create ledger entries or transfer funds.
+
+## Funds and transaction review tools
+
+These MCP tools accept caller-supplied data and perform no network requests:
+
+- `estimate_bank_balance` rolls an end-of-day account snapshot forward or backward using uniquely identified posted movements. The caller must explicitly assert that the movement list is complete; the tool cannot verify that assertion or determine account ownership.
+- `find_transfer_candidates` suggests opposite-account, equal-and-opposite entries within a chosen date window. A candidate is not proof of a transfer, and one entry may have multiple candidates. Verify account ownership, references and source evidence before any action.
+- `preview_property_retag` creates a property-only proposal tied to the current transaction ID, date, amount, account, existing property and stated evidence. Its SHA-256 digest identifies the proposal; it is not authorization or proof that the supplied data is current. No apply operation is included.
+- `build_transactions_query` constructs a fixed, paginated, read-only GraphQL request for integration with an operator-controlled connector. It does not execute the request or handle credentials. Schema compatibility can change, and consumers must check pagination and GraphQL errors.
+
+### Live property retagging
+
+The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use an operator-controlled authenticated session. Set `BASELANE_HEADERS_FILE` and `BASELANE_STATE_DIR` to absolute paths before starting the server. Use a separate private state directory for each Baselane account. The headers file must be owned by the operator and mode `0600` or stricter; the state directory must be mode `0700` or stricter. The file is a JSON object containing the session headers required by Baselane, such as `cookie` and `x-firebase-appcheck`. Never put credentials in the repository or in an MCP conversation.
+
+1. Prepare a preview with the transaction ID, target property ID and evidence. Review the returned current transaction and proposal.
+2. The user must explicitly approve that exact preview. Pass its unchanged `proposal` and `sha256` to `apply_live_property_retag` with `confirm=true`.
+3. The server rereads the transaction, rejects changed inputs, records an `applying` receipt, sends one property-only mutation and verifies readback. An unresolved receipt blocks another attempt for that transaction. If a submission times out or readback fails, independently reconcile the live transaction before any further action. Receipt recovery is a manual operator procedure; the server does not clear uncertain receipts.
+
+The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The retag workflow has synthetic tests but has not been validated against a live account in this release. Retagging does not move cash.
+
+### Internal cash transfers
+
+With the same private session configuration, `list_transfer_accounts` lists eligible internal accounts with masked account numbers. `prepare_cash_transfer` builds an exact plan and confirmation token. Review the source, destination, amount, date, property, category and note with the user; submit only after the user explicitly approves that exact plan, supplying all the same fields, token and `confirm=true` to `submit_cash_transfer`.
+
+The submission preflight rereads transferable accounts and checks the source balance. It records an in-progress receipt before making one `createTransfer` request with an idempotency key. A timeout or uncertain response blocks retries. `get_cash_transfer_status` reads the local receipt only; it is not an independent Baselane readback. A `submitted` result means Baselane returned a matching creation receipt, not that funds settled or arrived. Verify the transfer independently in Baselane. The required category ID is operator-supplied; confirm it is appropriate for the transfer. Sessions, permissions, limits, and MFA may prevent submission. These tools were tested with synthetic responses and have not been tested live in this release.
+
+## Safety and privacy
+
+The former script wrappers were removed because their arguments did not reliably match the underlying scripts and some could modify live financial data. Use isolated sessions and state directories for each operator, protect credentials and financial records, and require an explicit preview and authorization for each financial mutation. The pagination helper rejects changes in reported totals, missing or duplicate IDs, and incomplete pages; it cannot detect every concurrent change to a live ledger.
+
+Do not commit operator profiles, addresses, account identifiers, credentials, exports, or browser session data. Use synthetic fixtures. Run the privacy check with an operator-specific denylist stored outside this repository:
+
+```sh
+SCRUB_DENYLIST_FILE=/path/outside/repository/denylist.txt python tools/scrub_gate.py
+```
+
+Each nonempty, non-comment line in the denylist is a private term. The generic scanner is heuristic, so review every change and file name as well. Git history can retain previously committed data even after files are removed from the current tree.
+
+## Development
+
+```sh
+python -m unittest discover -s tests
+```
+
+GitHub Actions runs the synthetic test suite and generic privacy scan on supported Python versions. The generic scan does not replace an operator-specific denylist or review.
+
+This project is independent of Baselane and is not an official Baselane product.
