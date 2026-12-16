@@ -49,7 +49,7 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         raise ValueError('property_id must be a nonempty string or null')
     if type(include_amounts) is not bool:
         raise ValueError('include_amounts must be a boolean')
-    seen, matches, months, properties = set(), [], {}, {}
+    seen, matches, months, properties, states = set(), [], {}, {}, {}
     for invoice in invoices:
         if not isinstance(invoice, dict):
             raise ValueError('invoice records must be objects')
@@ -72,7 +72,9 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         if property_id is not None and prop != property_id:
             continue
         month = payment_date.isoformat()[:7]
-        for groups, key in ((months, month), (properties, prop)):
+        state = invoice.get('state')
+        state = state if isinstance(state, str) and state.strip() else None
+        for groups, key in ((months, month), (properties, prop), (states, state)):
             if key not in groups:
                 groups[key] = {'count': 0, 'cents': 0}
             groups[key]['count'] += 1
@@ -80,6 +82,7 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
             cents = _cents(invoice.get('amount'))
             months[month]['cents'] += cents
             properties[prop]['cents'] += cents
+            states[state]['cents'] += cents
         matches.append((payment_date, str(ident), invoice))
     matches.sort(key=lambda row: (row[0], row[1]))
     def summary(key_name, key, group):
@@ -93,6 +96,8 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
               'months': [summary('month', key, months[key]) for key in sorted(months)],
               'properties': [summary('property_id', key, properties[key])
                              for key in sorted(properties, key=lambda value: (value is None, value or ''))],
+              'states': [summary('state', key, states[key])
+                         for key in sorted(states, key=lambda value: (value is None, value or ''))],
               'invoices': [invoice for _, _, invoice in matches[offset:offset + limit]],
               'note': ((('Due dates do not establish expected or received cash, outstanding balances, '
                          'or future invoice creation. ') if date_kind == 'due' else
