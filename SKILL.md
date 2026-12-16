@@ -1,10 +1,10 @@
 ---
 name: baselane-mcp
-description: Review Baselane finances and perform explicitly approved property and category retags and internal transfers.
+description: Review Baselane finances and perform explicitly approved retags, transaction splits, and internal transfers.
 ---
 
 # Baselane MCP
 
-Run `baselane-mcp` as an MCP stdio server. `review_ledger` checks supplied rows and `preview_monthly_accruals` prepares accounting previews. Additional offline tools estimate balances, suggest transfer counterparts, preview property retags and build read-only GraphQL queries. `get_auth_status` reports connector availability. Opt-in live property and category retags, including batches, require a current preview and explicit approval of that exact proposal. Batch application is not atomic; inspect each result and reconcile uncertain writes. Internal cash transfers require a fresh exact preview, explicit user approval, and independent verification of the result. See README.md for installation, privacy, and development details.
+Run `baselane-mcp` as an MCP stdio server. `review_ledger` checks supplied rows and `preview_monthly_accruals` prepares accounting previews. Additional offline tools estimate balances, suggest transfer counterparts, preview property retags and build read-only GraphQL queries. `get_auth_status` reports connector availability. Opt-in live property and category retags, including batches, and transaction splits require a current preview and explicit approval of that exact proposal. Batch application is not atomic; inspect each result and reconcile uncertain writes. Internal cash transfers require a fresh exact preview, explicit user approval, and independent verification of the result. See README.md for installation, privacy, and development details.
 
 Use `list_live_transactions` for a bounded, pagination-checked live snapshot and `reconcile_cash_transfer` to find possible posted ledger legs for a local transfer. Candidate matches are not proof of settlement and do not clear uncertain submissions.

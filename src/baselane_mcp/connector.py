@@ -1,8 +1,8 @@
 """Scoped Baselane GraphQL connector and durable retag receipts.
 
 Credentials come from a private file selected by the operator. They are never
-included in tool responses. Only transaction reads and property or category retags are
-exposed by this module; the endpoint cannot be configured by callers.
+included in tool responses. Transaction reads, retags and splits use a fixed
+endpoint that cannot be configured by callers.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from typing import Any
 
 from baselane_mcp.retag import RetagError, apply, preview, apply_category, preview_category
 from baselane_mcp.batch_retag import apply_batch, preview_batch
+from baselane_mcp.splitting import apply_split, preview_split
 from baselane_mcp.platform_support import locked, windows_private
 
 ENDPOINT = 'https://orchestration.baselane.com/graphql'
@@ -102,6 +103,15 @@ class Connector:
             raise RetagError('transaction not found or read response incomplete')
         return row
 
+    def read_split_parent(self, transaction_id: str) -> dict[str, Any]:
+        fields = FIELDS + ' merchantName note parentId isSplit splitTransactions { id amount date merchantName propertyId tagId parentId isDeleted }'
+        query = 'query SplitRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + fields + ' } }'
+        result = self._request({'operationName': 'SplitRead', 'query': query, 'variables': {}})
+        row = (result.get('data') or {}).get('transactionById')
+        if not isinstance(row, dict):
+            raise RetagError('transaction not found or split read response incomplete')
+        return row
+
     def preview(self, transaction_id: str, property_id: str, evidence: str) -> dict[str, Any]:
         return preview(self.read, transaction_id, property_id, evidence)
 
@@ -119,6 +129,12 @@ class Connector:
 
     def apply_batch(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
         return self._apply_with_lock(proposal, digest, apply_batch)
+
+    def preview_split(self, transaction_id: str, components: list[dict[str, str]], evidence: str) -> dict[str, Any]:
+        return preview_split(self.read_split_parent, transaction_id, components, evidence)
+
+    def apply_split(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        return self._apply_with_lock(proposal, digest, apply_split, self.read_split_parent)
 
     def retag_receipts(self, transaction_ids: list[str]) -> dict[str, Any]:
         """Read local receipt states after an interrupted individual or batch call."""
@@ -146,7 +162,7 @@ class Connector:
         finally:
             os.close(lock_fd)
 
-    def _apply_with_lock(self, proposal: dict[str, Any], digest: str, apply_fn: Any) -> dict[str, Any]:
+    def _apply_with_lock(self, proposal: dict[str, Any], digest: str, apply_fn: Any, read_fn: Any = None) -> dict[str, Any]:
         _state_directory(self.state_dir)
         path = self.state_dir / 'retag-receipts.sqlite3'
         if path.exists() or path.is_symlink():
@@ -159,11 +175,11 @@ class Connector:
         try:
             _private_file(lock_path)
             with locked(lock_fd):
-                return self._apply_locked(path, proposal, digest, apply_fn)
+                return self._apply_locked(path, proposal, digest, apply_fn, read_fn or self.read)
         finally:
             os.close(lock_fd)
 
-    def _apply_locked(self, path: Path, proposal: dict[str, Any], digest: str, apply_fn: Any) -> dict[str, Any]:
+    def _apply_locked(self, path: Path, proposal: dict[str, Any], digest: str, apply_fn: Any, read_fn: Any) -> dict[str, Any]:
         with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
             db.execute('PRAGMA synchronous=FULL')
             db.execute('CREATE TABLE IF NOT EXISTS receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
@@ -191,4 +207,4 @@ class Connector:
                     cursor = db.execute("UPDATE receipts SET status='verified' WHERE transaction_id=? AND digest=? AND status='applying'", (transaction_id, receipt['sha256']))
                     if cursor.rowcount != 1:
                         raise RetagError('retag receipt changed unexpectedly')
-            return apply_fn(self.read, self._request, save, proposal, digest)
+            return apply_fn(read_fn, self._request, save, proposal, digest)
