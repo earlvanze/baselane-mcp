@@ -184,6 +184,23 @@ class GraphqlMutationTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 prepare('mutation { x }', intent_id=invalid)
 
+    def test_query_formatting_cannot_bypass_uncertain_request(self):
+        with self.assertRaises(RuntimeError):
+            self.submit(lambda _: (_ for _ in ()).throw(TimeoutError()))
+        reformatted = prepare('''# Same operation, reformatted
+            mutation Change ($id: ID!) {
+              change (id: $id) { id } # comment
+            }''', {'id': 'example'}, 'different_intent')
+        with self.assertRaisesRegex(ValueError, 'unresolved receipt'):
+            self.submit(lambda _: self.fail('unexpected retry'), proposal=reformatted['proposal'],
+                        sha256=reformatted['sha256'])
+        self.assertEqual(receipts(self.state)['total'], 1)
+        resolve_receipt(self.state, self.preview['sha256'], 'verified_not_applied', 'Checked source', True)
+        calls = []
+        self.submit(lambda payload: (calls.append(payload), {'data': {'change': {'id': 'example'}}})[1],
+                    proposal=reformatted['proposal'], sha256=reformatted['sha256'])
+        self.assertEqual(calls[0]['query'], reformatted['proposal']['query'])
+
     def test_exact_lookup_recovers_uncertain_proposal(self):
         digest = self.preview['sha256']
         self.assertIsNone(get_receipt(self.state, digest)['receipt'])

@@ -11,7 +11,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
-from graphql import GraphQLError, OperationType, parse
+from graphql import GraphQLError, OperationType, parse, print_ast
 from graphql.language.ast import (FieldNode, FragmentDefinitionNode, FragmentSpreadNode,
                                   InlineFragmentNode, OperationDefinitionNode)
 from graphql.utilities import value_from_ast_untyped
@@ -25,6 +25,16 @@ def _json(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise ValueError('proposal must contain JSON values') from exc
+
+
+def _request_fingerprint(payload: dict[str, Any]) -> str:
+    """Normalize GraphQL formatting for comparison without changing the sent request."""
+    try:
+        normalized = dict(payload)
+        normalized['query'] = print_ast(parse(payload['query']))
+        return _json(normalized)
+    except (KeyError, TypeError, GraphQLError, RecursionError) as exc:
+        raise ValueError('cannot compare a stored mutation request') from exc
 
 
 def prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str | None = None) -> dict[str, Any]:
@@ -136,10 +146,11 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this mutation; investigate before any retry')
         payload = {key: value for key, value in reviewed['proposal'].items() if key != 'intent_id'}
+        fingerprint = _request_fingerprint(payload)
         for (prior,) in db.execute('SELECT proposal FROM receipts WHERE status = ? AND digest NOT IN (SELECT digest FROM resolutions)', ('applying',)):
             previous = json.loads(prior)
             previous.pop('intent_id', None)
-            if _json(previous) == _json(payload):
+            if _request_fingerprint(previous) == fingerprint:
                 raise ValueError('an identical request has an unresolved receipt; investigate before any retry')
         db.execute('INSERT INTO receipts VALUES (?, ?, ?)', (sha256, _json(reviewed['proposal']), 'applying'))
         db.commit()
