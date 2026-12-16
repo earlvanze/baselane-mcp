@@ -14,3 +14,5 @@ Use `list_browser_statements` to inspect currently displayed rows in an existing
 For non-cash accruals and other manual accounting entries, use `prepare_manual_transaction`, get explicit approval of the exact proposal, then call `apply_manual_transaction` with its digest and `confirm=true`. Inspect `get_manual_transaction_receipt` and reconcile the ledger before any further action after an uncertain result.
 
 For a P&L review, use `prepare_live_profit_loss` or `prepare_profit_loss` with explicit category classifications and a single-currency assumption. Investigate unclassified rows, excluded transfers, incomplete splits and source completeness; the classified net is not a verified financial statement.
+
+For initial live-session setup, direct the user to run `baselane-session-setup` in their own terminal and configure their MCP client with the resulting paths. Never ask them to paste session headers into the conversation.
