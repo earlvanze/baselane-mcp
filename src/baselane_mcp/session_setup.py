@@ -21,7 +21,9 @@ class VerificationFailed(Exception):
 
 def _verify_headers(path: Path, state: Path) -> None:
     try:
-        result = Connector(path, state)._request(_account_query())
+        expected = os.environ.get('BASELANE_EXPECTED_WORKSPACE_ID')
+        connector = Connector(path, state, expected) if expected is not None else Connector(path, state)
+        result = connector._request(_account_query())
         if not _account_query_succeeded(result):
             raise ValueError()
     except Exception:
@@ -85,6 +87,7 @@ def main() -> None:
     parser.add_argument('--refresh', action='store_true', help='Replace existing headers while keeping the state directory')
     parser.add_argument('--from-browser', action='store_true', help='Reload one signed-in local Baselane tab and capture its session headers; always verifies')
     args = parser.parse_args()
+    workspace_guard = 'BASELANE_EXPECTED_WORKSPACE_ID' in os.environ
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         print('A local interactive terminal is required.', file=sys.stderr)
         raise SystemExit(2)
@@ -117,7 +120,7 @@ def main() -> None:
                     if value:
                         headers[name] = value
         path, state = write_headers(args.directory, headers, refresh=args.refresh,
-                                    verify_before_replace=args.from_browser or (args.refresh and args.verify))
+                                    verify_before_replace=args.from_browser or workspace_guard or (args.refresh and args.verify))
     except VerificationFailed:
         print('Authentication unverified. Any existing headers and state were retained; check the session and required headers.', file=sys.stderr)
         raise SystemExit(1) from None
@@ -127,14 +130,15 @@ def main() -> None:
         raise SystemExit(2) from None
     print('Private headers refreshed; existing state retained.' if args.refresh else 'Private headers file and state directory created.')
     print(json.dumps({'BASELANE_HEADERS_FILE': str(path), 'BASELANE_STATE_DIR': str(state)}, indent=2))
-    if args.verify or args.from_browser:
-        if not args.refresh and not args.from_browser:
+    if args.verify or args.from_browser or workspace_guard:
+        if not args.refresh and not args.from_browser and not workspace_guard:
             try:
                 _verify_headers(path, state)
             except VerificationFailed:
                 print('Authentication unverified. Check the session and required headers; no account records were displayed.', file=sys.stderr)
                 raise SystemExit(1) from None
-        print('Authentication verified with a read-only query.')
+        print('Authentication and configured workspace verified with read-only queries.' if workspace_guard
+              else 'Authentication verified with a read-only query.')
 
 
 if __name__ == '__main__':
