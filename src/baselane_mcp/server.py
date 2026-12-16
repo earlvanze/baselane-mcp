@@ -12,7 +12,7 @@ from baselane_mcp.operations import balance_rollforward as _rollforward, transfe
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
 mcp = FastMCP('baselane', instructions=(
-    'Live property retags require an exact preview and explicit user approval; cash transfers require an exact preview and explicit approval.'
+    'Live property and category retags require an exact preview and explicit user approval; cash transfers require an exact preview and explicit approval.'
 ))
 
 
@@ -96,6 +96,20 @@ def apply_live_property_retag(proposal: dict[str, Any], sha256: str, confirm: bo
     if confirm is not True:
         raise ValueError('explicit confirmation of this exact proposal is required')
     return Connector.from_environment().apply(proposal, sha256)
+
+
+@mcp.tool()
+def prepare_live_category_retag(transaction_id: str, new_category_id: str, evidence: str) -> dict[str, Any]:
+    """Read a live transaction and prepare a category retag for explicit approval."""
+    return Connector.from_environment().preview_category(transaction_id, new_category_id, evidence)
+
+
+@mcp.tool()
+def apply_live_category_retag(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Apply a specifically approved live category retag and verify its readback."""
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this exact proposal is required')
+    return Connector.from_environment().apply_category(proposal, sha256)
 
 
 @mcp.tool()

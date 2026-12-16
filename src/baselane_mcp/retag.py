@@ -36,12 +36,22 @@ def _identity(row: dict[str, Any]) -> dict[str, Any]:
 
 def preview(read: Callable[[str], dict[str, Any]], transaction_id: str,
             property_id: str, evidence: str) -> dict[str, Any]:
-    if not all(isinstance(s, str) and s.strip() for s in (transaction_id, property_id, evidence)):
-        raise RetagError('transaction ID, new property ID and evidence are required')
+    return _preview(read, transaction_id, property_id, evidence, 'propertyId', 'new_property_id')
+
+
+def preview_category(read: Callable[[str], dict[str, Any]], transaction_id: str,
+                     category_id: str, evidence: str) -> dict[str, Any]:
+    return _preview(read, transaction_id, category_id, evidence, 'tagId', 'new_category_id')
+
+
+def _preview(read: Callable[[str], dict[str, Any]], transaction_id: str,
+             target_id: str, evidence: str, field: str, proposal_field: str) -> dict[str, Any]:
+    if not all(isinstance(s, str) and s.strip() for s in (transaction_id, target_id, evidence)):
+        raise RetagError('transaction ID, target ID and evidence are required')
     before = _identity(read(transaction_id))
-    if str(before['id']) != transaction_id or str(before['propertyId'] or '') == property_id:
-        raise RetagError('transaction identity mismatch or property unchanged')
-    proposal = {'before': before, 'new_property_id': property_id, 'evidence': evidence}
+    if str(before['id']) != transaction_id or str(before[field] or '') == target_id:
+        raise RetagError('transaction identity mismatch or target unchanged')
+    proposal = {'before': before, proposal_field: target_id, 'evidence': evidence}
     digest = hashlib.sha256(json.dumps(proposal, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
     return {'proposal': proposal, 'sha256': digest}
 
@@ -53,9 +63,20 @@ def apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]]
     save_receipt must durably persist state and reject an existing applying/unknown
     receipt; it is called before the request. Connector failures are uncertain.
     """
+    return _apply(read, send, save_receipt, proposal, digest, 'propertyId', 'new_property_id')
+
+
+def apply_category(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]], dict[str, Any]],
+                   save_receipt: Callable[[dict[str, Any]], None], proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+    return _apply(read, send, save_receipt, proposal, digest, 'tagId', 'new_category_id')
+
+
+def _apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]], dict[str, Any]],
+           save_receipt: Callable[[dict[str, Any]], None], proposal: dict[str, Any], digest: str,
+           field: str, proposal_field: str) -> dict[str, Any]:
     try:
         before = proposal['before']
-        current_preview = preview(read, str(before['id']), proposal['new_property_id'], proposal['evidence'])
+        current_preview = _preview(read, str(before['id']), proposal[proposal_field], proposal['evidence'], field, proposal_field)
     except (KeyError, TypeError) as exc:
         raise RetagError('invalid proposal') from exc
     if current_preview['proposal'] != proposal or current_preview['sha256'] != digest:
@@ -63,7 +84,7 @@ def apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]]
     receipt = {'status': 'applying', 'sha256': digest, 'proposal': proposal}
     save_receipt(receipt)
     payload = {'operationName': 'UpdateTransaction', 'variables': {'input': [
-        {'id': before['id'], 'propertyId': proposal['new_property_id']}]},
+        {'id': before['id'], field: proposal[proposal_field]}]},
         'query': 'mutation UpdateTransaction($input: [UpdateTransaction!]) { updateTransactions(input: $input) { id } }'}
     try:
         response = send(payload)
@@ -71,8 +92,8 @@ def apply(read: Callable[[str], dict[str, Any]], send: Callable[[dict[str, Any]]
         if not isinstance(changed, list) or len(changed) != 1 or str(changed[0].get('id')) != str(before['id']):
             raise ValueError('mutation response was not confirmed')
         after = _identity(read(str(before['id'])))
-        expected = dict(before, propertyId=proposal['new_property_id'])
-        if str(after['propertyId']) != str(expected['propertyId']) or any(after[k] != expected[k] for k in before if k != 'propertyId'):
+        expected = dict(before, **{field: proposal[proposal_field]})
+        if str(after[field]) != str(expected[field]) or any(after[k] != expected[k] for k in before if k != field):
             raise ValueError('transaction readback does not match the proposal')
         receipt = {'status': 'verified', 'sha256': digest, 'proposal': proposal, 'after': after}
         save_receipt(receipt)

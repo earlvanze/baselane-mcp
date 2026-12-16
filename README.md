@@ -1,6 +1,6 @@
 # Baselane MCP
 
-A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property-retag and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property and category retagging and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
 ## Install and run
 
@@ -53,7 +53,9 @@ These MCP tools accept caller-supplied data and perform no network requests:
 - `preview_property_retag` creates a property-only proposal tied to the current transaction ID, date, amount, account, existing property and stated evidence. Its SHA-256 digest identifies the proposal; it is not authorization or proof that the supplied data is current. No apply operation is included.
 - `build_transactions_query` constructs a fixed, paginated, read-only GraphQL request for integration with an operator-controlled connector. It does not execute the request or handle credentials. Schema compatibility can change, and consumers must check pagination and GraphQL errors.
 
-### Live property retagging
+### Live property and category retagging
+
+For category changes, use `prepare_live_category_retag` and `apply_live_category_retag` with the target category ID. The same approval, re-read, receipt and verification process applies, and the mutation changes only the category. Property and category retags share the same transaction lock and unresolved receipt, so an uncertain write blocks either kind of retry.
 
 The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use an operator-controlled authenticated session. Set `BASELANE_HEADERS_FILE` and `BASELANE_STATE_DIR` to absolute paths before starting the server. Use a separate private state directory for each Baselane account. On Unix, the headers file must be owned by the operator and mode `0600` or stricter; the state directory must be mode `0700` or stricter. On Windows, both must be owned by the current user, with access grants limited to that user, SYSTEM, and Administrators. Configure a restricted Windows ACL on the directory with inheritable entries before creating the headers and state files; an unrestricted or unrecognized ACL is rejected. The file is a JSON object containing the session headers required by Baselane, such as `cookie` and `x-firebase-appcheck`. Never put credentials in the repository or in an MCP conversation.
 
