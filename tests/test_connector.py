@@ -50,6 +50,24 @@ class ConnectorTests(unittest.TestCase):
             self.assertEqual(c.apply(p['proposal'], p['sha256'])['status'], 'verified')
             with self.assertRaises(RetagError): c.apply(p['proposal'], p['sha256'])
 
+    def test_uncertain_property_retag_blocks_category_retag(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            c = Connector(headers, base / 'state')
+            live = {'id': 'a', 'date': '2026-02-01', 'amount': '-10', 'bankAccountId': 'one',
+                    'propertyId': None, 'tagId': 'tag', 'pending': False, 'isDeleted': False}
+            c.read = lambda _: dict(live)
+            prop = c.preview('a', 'property', 'evidence')
+            category = c.preview_category('a', 'new-category', 'evidence')
+            calls = []
+            def timeout(payload):
+                calls.append(payload)
+                raise TimeoutError()
+            c._request = timeout
+            with self.assertRaises(UncertainWrite): c.apply(prop['proposal'], prop['sha256'])
+            with self.assertRaises(RetagError): c.apply_category(category['proposal'], category['sha256'])
+            self.assertEqual(len(calls), 1)
+
     @unittest.skipIf(os.name == 'nt', 'POSIX mode validation')
     def test_private_configuration_validation(self):
         with tempfile.TemporaryDirectory() as root:

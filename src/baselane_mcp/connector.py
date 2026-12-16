@@ -1,7 +1,7 @@
 """Scoped Baselane GraphQL connector and durable retag receipts.
 
 Credentials come from a private file selected by the operator. They are never
-included in tool responses. Only transaction reads and property retags are
+included in tool responses. Only transaction reads and property or category retags are
 exposed by this module; the endpoint cannot be configured by callers.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from baselane_mcp.retag import RetagError, apply, preview
+from baselane_mcp.retag import RetagError, apply, preview, apply_category, preview_category
 from baselane_mcp.platform_support import locked, windows_private
 
 ENDPOINT = 'https://orchestration.baselane.com/graphql'
@@ -105,6 +105,15 @@ class Connector:
         return preview(self.read, transaction_id, property_id, evidence)
 
     def apply(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        return self._apply_with_lock(proposal, digest, apply)
+
+    def preview_category(self, transaction_id: str, category_id: str, evidence: str) -> dict[str, Any]:
+        return preview_category(self.read, transaction_id, category_id, evidence)
+
+    def apply_category(self, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+        return self._apply_with_lock(proposal, digest, apply_category)
+
+    def _apply_with_lock(self, proposal: dict[str, Any], digest: str, apply_fn: Any) -> dict[str, Any]:
         _state_directory(self.state_dir)
         path = self.state_dir / 'retag-receipts.sqlite3'
         if path.exists() or path.is_symlink():
@@ -117,11 +126,11 @@ class Connector:
         try:
             _private_file(lock_path)
             with locked(lock_fd):
-                return self._apply_locked(path, proposal, digest)
+                return self._apply_locked(path, proposal, digest, apply_fn)
         finally:
             os.close(lock_fd)
 
-    def _apply_locked(self, path: Path, proposal: dict[str, Any], digest: str) -> dict[str, Any]:
+    def _apply_locked(self, path: Path, proposal: dict[str, Any], digest: str, apply_fn: Any) -> dict[str, Any]:
         with closing(sqlite3.connect(path, timeout=30, isolation_level=None)) as db:
             db.execute('PRAGMA synchronous=FULL')
             db.execute('CREATE TABLE IF NOT EXISTS receipts (transaction_id TEXT PRIMARY KEY, digest TEXT NOT NULL, status TEXT NOT NULL)')
@@ -145,4 +154,4 @@ class Connector:
                     cursor = db.execute("UPDATE receipts SET status='verified' WHERE transaction_id=? AND digest=? AND status='applying'", (transaction_id, receipt['sha256']))
                     if cursor.rowcount != 1:
                         raise RetagError('retag receipt changed unexpectedly')
-            return apply(self.read, self._request, save, proposal, digest)
+            return apply_fn(self.read, self._request, save, proposal, digest)
