@@ -27,11 +27,13 @@ def compare_snapshots(before, after, limit=100, offset=0):
 
     old, new = index(before), index(after)
     changes = []
+    counts = dict.fromkeys(('added', 'removed', 'changed'), 0)
+    matched = 0
     for identifier in sorted(old.keys() | new.keys()):
         if identifier not in old:
-            changes.append({'id': identifier, 'type': 'added', 'transaction': new[identifier]})
+            change = {'id': identifier, 'type': 'added', 'transaction': new[identifier]}
         elif identifier not in new:
-            changes.append({'id': identifier, 'type': 'removed', 'transaction': old[identifier]})
+            change = {'id': identifier, 'type': 'removed', 'transaction': old[identifier]}
         else:
             fields = []
             for key in sorted(old[identifier].keys() | new[identifier].keys()):
@@ -40,9 +42,13 @@ def compare_snapshots(before, after, limit=100, offset=0):
                                   json.dumps(new[identifier][key], sort_keys=True, allow_nan=False)):
                     fields.append({'field': key, 'before_present': was, 'before': old[identifier].get(key),
                                    'after_present': now, 'after': new[identifier].get(key)})
-            if fields:
-                changes.append({'id': identifier, 'type': 'changed', 'fields': fields})
-    counts = {kind: sum(item['type'] == kind for item in changes) for kind in ('added', 'removed', 'changed')}
-    return {'counts': counts, 'matched': len(changes), 'offset': offset,
-            'truncated': offset + limit < len(changes), 'changes': changes[offset:offset + limit],
+            if not fields:
+                continue
+            change = {'id': identifier, 'type': 'changed', 'fields': fields}
+        counts[change['type']] += 1
+        if offset <= matched < offset + limit:
+            changes.append(change)
+        matched += 1
+    return {'counts': counts, 'matched': matched, 'offset': offset,
+            'truncated': offset + limit < matched, 'changes': changes,
             'note': 'Caller-supplied snapshots may be incomplete or stale; removal does not prove deletion.'}
