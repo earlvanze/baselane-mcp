@@ -38,6 +38,7 @@ from baselane_mcp.baselane_views import active_tenants as _active_tenants
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
+from baselane_mcp.rent_review import review_unit_leases as _review_unit_leases
 from baselane_mcp.rent_review import review_payment_dates as _review_payment_dates
 from baselane_mcp.rent_review import review_due_dates as _review_due_dates
 
@@ -290,6 +291,25 @@ def list_all_live_leases(states: list[str], page_size: int = 100,
                          tenant_profile_id: str | None = None) -> dict[str, Any]:
     """Read all lease pages by state and optional tenant, checking counts and IDs."""
     return _all_leases(Connector.from_environment()._request, states, page_size, tenant_profile_id)
+
+
+@mcp.tool()
+def review_unit_leases(leases: list[dict[str, Any]], unit_id: str,
+                       limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Find caller-supplied leases associated with a Baselane property unit."""
+    return _review_unit_leases(leases, unit_id, limit, offset)
+
+
+@mcp.tool()
+def review_live_unit_leases(states: list[str], unit_id: str, limit: int = 100,
+                            offset: int = 0, page_size: int = 100) -> dict[str, Any]:
+    """Review current leases for one unit within selected Baselane states."""
+    _review_unit_leases([], unit_id, limit, offset)
+    source = _all_leases(Connector.from_environment()._request, states, page_size)
+    result = _review_unit_leases(source['leases'], unit_id, limit, offset)
+    result.update({'requested_states': states, 'pages_read': source['pages_read'], 'page_size': source['page_size']})
+    result['note'] += ' ' + source['note']
+    return result
 
 
 @mcp.tool()
