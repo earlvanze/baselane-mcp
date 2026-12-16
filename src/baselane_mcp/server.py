@@ -4,12 +4,13 @@ import os
 
 from mcp.server.fastmcp import FastMCP
 
-from baselane_mcp.connector import Connector
+from baselane_mcp.connector import Connector, _state_directory
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
 
 mcp = FastMCP('baselane', instructions=(
-    'Live property retags require an exact preview and explicit user approval; transfers are not implemented.'
+    'Live property retags require an exact preview and explicit user approval; cash transfers require an exact preview and explicit approval.'
 ))
 
 
@@ -67,6 +68,38 @@ def apply_live_property_retag(proposal: dict[str, Any], sha256: str, confirm: bo
     if confirm is not True:
         raise ValueError('explicit confirmation of this exact proposal is required')
     return Connector.from_environment().apply(proposal, sha256)
+
+
+@mcp.tool()
+def list_transfer_accounts() -> dict[str, Any]:
+    """List eligible internal accounts, with account numbers masked."""
+    connector = Connector.from_environment()
+    return {'accounts': list_active_transfer_accounts(connector._request)}
+
+
+@mcp.tool()
+def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True) -> dict[str, Any]:
+    """Prepare an internal cash transfer for explicit approval; no money moves."""
+    return build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
+
+
+@mcp.tool()
+def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, confirmation_token: str, same_day: bool = True, confirm: bool = False) -> dict[str, Any]:
+    """Submit an explicitly approved exact preview for an internal cash transfer."""
+    if confirm is not True:
+        raise ValueError('explicit approval of this exact transfer is required')
+    connector = Connector.from_environment()
+    plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day)
+    _state_directory(connector.state_dir)
+    return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=connector._request, state_path=connector.state_dir / 'transfers.json')
+
+
+@mcp.tool()
+def get_cash_transfer_status(confirmation_token: str) -> dict[str, Any]:
+    """Read the local submission receipt; this does not query Baselane."""
+    connector = Connector.from_environment()
+    _state_directory(connector.state_dir)
+    return get_transfer_state(confirmation_token=confirmation_token, state_path=connector.state_dir / 'transfers.json')
 
 
 def main() -> None:

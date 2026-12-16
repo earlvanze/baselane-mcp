@@ -13,6 +13,7 @@ import sqlite3
 import stat
 import urllib.error
 import urllib.request
+import uuid
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,13 @@ class Connector:
             headers = {'Content-Type': 'application/json', 'Origin': 'https://app.baselane.com',
                        'Referer': 'https://app.baselane.com/'}
             headers.update(configured)
+            payload = dict(payload)
+            request_headers = payload.pop('requestHeaders', {})
+            if request_headers:
+                if not isinstance(request_headers, dict) or set(request_headers) != {'x-idempotency-key'}:
+                    raise ValueError('invalid request headers')
+                key = str(uuid.UUID(request_headers['x-idempotency-key']))
+                headers['x-idempotency-key'] = key
             req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(), headers=headers, method='POST')
             opener = urllib.request.build_opener(_NoRedirect())
             with opener.open(req, timeout=30) as response:

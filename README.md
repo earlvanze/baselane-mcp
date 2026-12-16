@@ -1,6 +1,6 @@
 # Baselane MCP
 
-A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus an opt-in live property-retag workflow. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+A safety-first starting point for a Baselane Model Context Protocol server. It provides offline ledger review and accrual planning plus opt-in live property-retag and internal cash-transfer workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
 ## Install and run
 
@@ -11,7 +11,7 @@ python -m pip install .
 baselane-mcp
 ```
 
-Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Ledger and statement exports, transaction splitting, transfers, and P&L operations are not yet implemented.
+Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Ledger and statement exports, transaction splitting, and P&L operations are not yet implemented.
 
 ## Offline workflows
 
@@ -55,7 +55,13 @@ The MCP tools `prepare_live_property_retag` and `apply_live_property_retag` use 
 2. The user must explicitly approve that exact preview. Pass its unchanged `proposal` and `sha256` to `apply_live_property_retag` with `confirm=true`.
 3. The server rereads the transaction, rejects changed inputs, records an `applying` receipt, sends one property-only mutation and verifies readback. An unresolved receipt blocks another attempt for that transaction. If a submission times out or readback fails, independently reconcile the live transaction before any further action. Receipt recovery is a manual operator procedure; the server does not clear uncertain receipts.
 
-The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The workflow has synthetic tests but has not been validated against a live account in this release. It does not move cash.
+The connector sends requests only to the fixed Baselane GraphQL endpoint and does not follow redirects. Session acquisition, account identity verification and credential refresh are the operator's responsibility. The API is unofficial and its schema and authentication may change. The retag workflow has synthetic tests but has not been validated against a live account in this release. Retagging does not move cash.
+
+### Internal cash transfers
+
+With the same private session configuration, `list_transfer_accounts` lists eligible internal accounts with masked account numbers. `prepare_cash_transfer` builds an exact plan and confirmation token. Review the source, destination, amount, date, property, category and note with the user; submit only after the user explicitly approves that exact plan, supplying all the same fields, token and `confirm=true` to `submit_cash_transfer`.
+
+The submission preflight rereads transferable accounts and checks the source balance. It records an in-progress receipt before making one `createTransfer` request with an idempotency key. A timeout or uncertain response blocks retries. `get_cash_transfer_status` reads the local receipt only; it is not an independent Baselane readback. A `submitted` result means Baselane returned a matching creation receipt, not that funds settled or arrived. Verify the transfer independently in Baselane. The required category ID is operator-supplied; confirm it is appropriate for the transfer. Sessions, permissions, limits, and MFA may prevent submission. These tools were tested with synthetic responses and have not been tested live in this release.
 
 ## Safety and privacy
 
