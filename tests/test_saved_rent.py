@@ -8,6 +8,31 @@ from baselane_mcp import saved_rent, server
 
 
 class SavedRentTests(unittest.TestCase):
+    def test_saved_aging_uses_selected_states_and_stable_pages_offline(self):
+        rows = [
+            {'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN', 'amount': '5.10', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'b', 'dueDate': '2026-02-01', 'state': 'OPEN', 'amount': '2.30', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'c', 'dueDate': '2026-01-01', 'state': 'PAID', 'amount': '100.00', 'propertyUnit': {'propertyId': 8}},
+            {'id': 'd', 'dueDate': '2026-03-31', 'state': 'OPEN', 'amount': '10.00', 'propertyUnit': {'propertyId': 7}},
+        ]
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            source = {'invoices': rows, 'count': len(rows), 'windows_read': 1}
+            with patch('baselane_mcp.saved_rent.invoices_by_due_date', return_value=source):
+                saved_rent.save(state, 'aging', object(), 'DUE_DATE', '2026-01-01', '2026-03-31', state_filter='GROUP')
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
+                    patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
+                first = server.review_saved_rent_invoice_aging('aging', '2026-03-31', ['OPEN'], limit=1, include_amounts=True)
+                second = server.review_saved_rent_invoice_aging('aging', '2026-03-31', ['OPEN'], limit=1, offset=1, include_amounts=True)
+                self.assertEqual((first['matched'], first['gross_invoice_amount']), (2, '7.40'))
+                self.assertEqual([first['invoices'][0]['invoice']['id'], second['invoices'][0]['invoice']['id']], ['a', 'b'])
+                self.assertEqual(first['baselane_filter_state'], 'GROUP')
+                self.assertEqual((first['due_date_start'], first['due_date_end']), ('2026-01-01', '2026-03-31'))
+                self.assertEqual(server.review_saved_rent_invoice_aging('aging', '2026-03-31', ['OPEN'], property_id='8')['matched'], 0)
+                for bad_date in ('2025-12-31', '2026-04-01'):
+                    with self.assertRaises(ValueError):
+                        server.review_saved_rent_invoice_aging('aging', bad_date, ['OPEN'])
+
     def test_capture_and_offline_review_keep_pages_stable(self):
         rows = [
             {'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN', 'amount': '1.20', 'propertyUnit': {'propertyId': 7}},
@@ -48,6 +73,8 @@ class SavedRentTests(unittest.TestCase):
             with patch('baselane_mcp.saved_rent.invoices_by_payment_date', return_value=source) as collector:
                 saved_rent.save(state, 'paid', object(), 'PAYMENT_DATE', '2026-02-01', '2026-02-28')
                 self.assertEqual(saved_rent.review(state, 'paid')['matched'], 1)
+                with self.assertRaisesRegex(ValueError, 'due-date'):
+                    saved_rent.review_aging(state, 'paid', '2026-02-28', ['PAID'])
                 with self.assertRaises(ValueError):
                     saved_rent.save(state, 'invalid', object(), 'OTHER', '2026-02-01', '2026-02-28')
                 with self.assertRaises(ValueError):

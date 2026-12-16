@@ -4,7 +4,8 @@ import json
 import os
 from baselane_mcp.baselane_views import invoices_by_due_date, invoices_by_payment_date
 from baselane_mcp.connector import _private_file, _state_directory
-from baselane_mcp.rent_review import review_due_dates, review_payment_dates
+from baselane_mcp.operations import _date
+from baselane_mcp.rent_review import review_due_dates, review_payment_dates, review_invoice_aging
 from baselane_mcp.saved_snapshots import _name, _snapshots, list_snapshots, delete_snapshot
 
 
@@ -64,7 +65,7 @@ def save(state, name, request, date_type, start_date, end_date, lease_id=None, s
             'windows_read': source['windows_read'], 'note': 'Private invoice data saved locally; capture may become stale.'}
 
 
-def review(state, name, limit=100, offset=0, property_id=None, include_amounts=False):
+def _load(state, name):
     name = _name(name)
     with _snapshots(_rent_state(state)) as directory:
         path = directory / (name + '.json')
@@ -74,15 +75,42 @@ def review(state, name, limit=100, offset=0, property_id=None, include_amounts=F
             capture = json.load(handle)
     if not isinstance(capture, dict) or capture.get('version') != 1:
         raise ValueError('invalid saved invoice snapshot')
-    reviewer = _reviewer(capture.get('date_type'))
-    result = reviewer(capture.get('invoices'), capture.get('start_date'), capture.get('end_date'),
-                      limit, offset, property_id, include_amounts)
+    return capture
+
+
+def _capture_context(result, name, capture):
     result.update({'snapshot_name': name, 'date_type': capture['date_type'],
                    'lease_id': capture.get('lease_id'), 'baselane_filter_state': capture.get('state_filter'),
                    'windows_read': capture.get('windows_read'), 'capture_started_at': capture.get('capture_started_at'),
                    'capture_finished_at': capture.get('capture_finished_at')})
     result['note'] += ' Saved local capture may be stale; concurrent changes during capture may go undetected.'
     return result
+
+
+def review(state, name, limit=100, offset=0, property_id=None, include_amounts=False):
+    capture = _load(state, name)
+    reviewer = _reviewer(capture.get('date_type'))
+    result = reviewer(capture.get('invoices'), capture.get('start_date'), capture.get('end_date'),
+                      limit, offset, property_id, include_amounts)
+    return _capture_context(result, name, capture)
+
+
+def review_aging(state, name, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False):
+    # Validate request arguments before accessing the capture.
+    review_invoice_aging([], as_of_date, states, limit, offset, property_id, include_amounts)
+    capture = _load(state, name)
+    if capture.get('date_type') != 'DUE_DATE':
+        raise ValueError('aging requires a due-date invoice snapshot')
+    start, end, as_of = _date(capture.get('start_date')), _date(capture.get('end_date')), _date(as_of_date)
+    if not start <= as_of <= end:
+        raise ValueError('as_of_date must fall within the captured due-date range')
+    # Verify the capture still consists of valid, unique invoices within its recorded range.
+    review_due_dates(capture.get('invoices'), capture['start_date'], capture['end_date'])
+    result = review_invoice_aging(capture['invoices'], as_of_date, states, limit, offset, property_id, include_amounts)
+    result['due_date_start'] = capture['start_date']
+    result['due_date_end'] = capture['end_date']
+    result['note'] += ' Invoices due before due_date_start and those without due dates are excluded.'
+    return _capture_context(result, name, capture)
 
 
 def list_saved(state, limit=100, offset=0):
