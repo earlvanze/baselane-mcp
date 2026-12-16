@@ -7,6 +7,7 @@ from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.operations import _date
 from baselane_mcp.rent_review import review_due_dates, review_payment_dates, review_invoice_aging
 from baselane_mcp.saved_snapshots import _name, _snapshots, list_snapshots, delete_snapshot
+from baselane_mcp.snapshot_diff import compare_snapshots
 
 
 def _rent_state(state):
@@ -65,17 +66,45 @@ def save(state, name, request, date_type, start_date, end_date, lease_id=None, s
             'windows_read': source['windows_read'], 'note': 'Private invoice data saved locally; capture may become stale.'}
 
 
-def _load(state, name):
-    name = _name(name)
-    with _snapshots(_rent_state(state)) as directory:
-        path = directory / (name + '.json')
-        _private_file(path)
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
-        with os.fdopen(fd, encoding='utf-8') as handle:
-            capture = json.load(handle)
+def _read_capture(directory, name):
+    path = directory / (name + '.json')
+    _private_file(path)
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+    with os.fdopen(fd, encoding='utf-8') as handle:
+        capture = json.load(handle)
     if not isinstance(capture, dict) or capture.get('version') != 1:
         raise ValueError('invalid saved invoice snapshot')
     return capture
+
+
+def _load(state, name):
+    name = _name(name)
+    with _snapshots(_rent_state(state)) as directory:
+        return _read_capture(directory, name)
+
+
+def compare(state, before_name, after_name, limit=100, offset=0):
+    compare_snapshots([], [], limit, offset)
+    before_name, after_name = _name(before_name), _name(after_name)
+    with _snapshots(_rent_state(state)) as directory:
+        before = _read_capture(directory, before_name)
+        after = _read_capture(directory, after_name)
+    scope_keys = ('date_type', 'start_date', 'end_date', 'lease_id', 'state_filter')
+    if any(key not in before or key not in after or before[key] != after[key] for key in scope_keys):
+        raise ValueError('invoice snapshot scopes must match')
+    for capture in (before, after):
+        _reviewer(capture['date_type'])(capture.get('invoices'), capture['start_date'], capture['end_date'])
+    result = compare_snapshots(before['invoices'], after['invoices'], limit, offset)
+    for change in result['changes']:
+        if 'transaction' in change:
+            change['invoice'] = change.pop('transaction')
+    result.update({'before_name': before_name, 'after_name': after_name,
+                   'scope': {key: before[key] for key in scope_keys},
+                   'before_capture_finished_at': before.get('capture_finished_at'),
+                   'after_capture_finished_at': after.get('capture_finished_at'),
+                   'note': 'Captures may be incomplete or stale and can change during collection. '
+                           'A missing invoice does not prove deletion or payment.'})
+    return result
 
 
 def _capture_context(result, name, capture):
