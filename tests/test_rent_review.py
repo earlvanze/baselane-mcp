@@ -4,12 +4,52 @@ from unittest.mock import patch
 from baselane_mcp.rent_review import review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations
 from baselane_mcp.rent_review import review_payment_dates
+from baselane_mcp.rent_review import review_due_dates
 from baselane_mcp.server import review_live_lease_expirations
 from baselane_mcp.server import review_live_rent_invoice_aging
 from baselane_mcp.server import review_live_rent_payment_dates
+from baselane_mcp.server import review_live_rent_due_dates
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_due_date_review_groups_all_matches_with_pagination_and_property_filter(self):
+        rows = [
+            {'id': 'b', 'dueDate': '2026-02-01T23:00:00-05:00', 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'a', 'dueDate': '2026-01-31', 'amount': '-1.25', 'propertyUnit': None},
+            {'id': 'c', 'dueDate': '2026-02-02', 'amount': '0.20', 'propertyUnit': {'propertyId': '7'}},
+        ]
+        result = review_due_dates(rows, '2026-01-01', '2026-02-28', limit=1, include_amounts=True)
+        self.assertEqual(result['gross_invoice_amount'], '9.05')
+        self.assertEqual([x['gross_invoice_amount'] for x in result['months']], ['-1.25', '10.30'])
+        self.assertEqual([x['invoice_count'] for x in result['properties']], [2, 1])
+        self.assertEqual(result['invoices'][0]['id'], 'a')
+        self.assertTrue(result['truncated'])
+        selected = review_due_dates(rows, '2026-01-01', '2026-02-28', property_id='7', offset=1)
+        self.assertEqual((selected['source_rows'], selected['matched'], selected['invoices'][0]['id']), (3, 2, 'c'))
+        self.assertNotIn('gross_invoice_amount', selected)
+
+    def test_due_date_review_rejects_bad_dates_duplicates_and_amounts(self):
+        valid = {'id': 'a', 'dueDate': '2026-02-01', 'amount': '1.00'}
+        for rows in ([valid, valid], [{'id': 'b'}], [{'id': 'b', 'dueDate': '2026-03-01'}]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                review_due_dates(rows, '2026-02-01', '2026-02-28')
+        with self.assertRaises(ValueError):
+            review_due_dates([{**valid, 'amount': '1.001'}], '2026-02-01', '2026-02-28', include_amounts=True)
+
+    def test_live_due_date_review_uses_collector_and_validates_before_connecting(self):
+        row = {'id': 'a', 'dueDate': '2026-02-01', 'amount': '12.30'}
+        with patch('baselane_mcp.server.Connector.from_environment') as factory, \
+             patch('baselane_mcp.server._invoices_by_due_date') as collector:
+            collector.return_value = {'invoices': [row], 'count': 1, 'windows_read': 2, 'note': 'source caveat'}
+            result = review_live_rent_due_dates('2026-02-01', '2026-02-28', lease_id='7', state='PAID', include_amounts=True)
+            collector.assert_called_once_with(factory.return_value._request, '2026-02-01', '2026-02-28', '7', 'PAID')
+            self.assertEqual((result['matched'], result['windows_read'], result['gross_invoice_amount']), (1, 2, '12.30'))
+            self.assertIn('source caveat', result['note'])
+            factory.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_rent_due_dates('2026-02-01', '2026-02-28', lease_id=' ')
+            factory.assert_not_called()
+
     def test_payment_date_review_groups_all_matches_independent_of_page(self):
         rows = [
             {'id': 'b', 'amount': '10.10', 'propertyUnit': {'propertyId': 7},

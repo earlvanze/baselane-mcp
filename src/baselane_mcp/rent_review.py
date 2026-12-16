@@ -28,6 +28,16 @@ def _format_cents(value):
 def review_payment_dates(invoices, start_date, end_date, limit=100, offset=0,
                          property_id=None, include_amounts=False):
     """Summarize invoice records by their recorded payment dates, not cash settlement."""
+    return _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, 'payment')
+
+
+def review_due_dates(invoices, start_date, end_date, limit=100, offset=0,
+                     property_id=None, include_amounts=False):
+    """Summarize current invoice records by due date, not expected cash receipts."""
+    return _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, 'due')
+
+
+def _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, date_kind):
     start, end = _date(start_date), _date(end_date)
     if start > end:
         raise ValueError('start_date must not be after end_date')
@@ -48,12 +58,14 @@ def review_payment_dates(invoices, start_date, end_date, limit=100, offset=0,
             raise ValueError('invoice IDs must be present and distinct')
         seen.add(str(ident))
         charge = invoice.get('invoiceCharge')
+        date_value = (invoice.get('dueDate') if date_kind == 'due' else
+                      charge.get('paymentDate') if isinstance(charge, dict) else None)
         try:
-            payment_date = transaction_date(charge.get('paymentDate') if isinstance(charge, dict) else None)
+            payment_date = transaction_date(date_value)
         except ValueError as exc:
-            raise ValueError('invoices must have a valid payment date') from exc
+            raise ValueError(f'invoices must have a valid {date_kind} date') from exc
         if not start <= payment_date <= end:
-            raise ValueError('invoice payment date is outside the requested range')
+            raise ValueError(f'invoice {date_kind} date is outside the requested range')
         unit = invoice.get('propertyUnit')
         prop = unit.get('propertyId') if isinstance(unit, dict) else None
         prop = str(prop) if type(prop) in (str, int) and str(prop).strip() else None
@@ -82,8 +94,10 @@ def review_payment_dates(invoices, start_date, end_date, limit=100, offset=0,
               'properties': [summary('property_id', key, properties[key])
                              for key in sorted(properties, key=lambda value: (value is None, value or ''))],
               'invoices': [invoice for _, _, invoice in matches[offset:offset + limit]],
-              'note': ('Recorded payment dates and current invoice records do not establish payment settlement, '
-                       'cash received, or historical status. Source completeness is not verified.')}
+              'note': ((('Due dates do not establish expected or received cash, outstanding balances, '
+                         'or future invoice creation. ') if date_kind == 'due' else
+                        ('Recorded payment dates and current invoice records do not establish payment settlement, '
+                         'cash received, or historical status. ')) + 'Source completeness is not verified.')}
     if include_amounts:
         result['gross_invoice_amount'] = _format_cents(sum(group['cents'] for group in months.values()))
         result['note'] += ' Gross invoice amounts are face amounts, not payments or balances.'
