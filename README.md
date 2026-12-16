@@ -64,7 +64,7 @@ For a scheduler or service without a terminal, configure `BASELANE_EXPECTED_WORK
 baselane-session-setup --directory /absolute/path/to/private-baselane-session --refresh --from-browser --non-interactive
 ```
 
-Unattended mode requires all three flags and the expected workspace ID. It verifies the workspace and account query before replacing headers, retains existing headers and state on failure, and never accepts pasted credentials. It still reloads the one signed-in browser tab: use a dedicated tab without unsaved work, keep its debugging endpoint private, and monitor the command's exit status. It cannot sign in or resolve a failed verification. The workspace check does not establish account ownership. Unattended mode has synthetic tests; it has not been exercised end to end against a live account.
+Unattended mode requires all three flags and the expected workspace ID. It verifies the workspace and account query before replacing headers, retains existing headers and state on failure, and never accepts pasted credentials. It still reloads the one signed-in browser tab: use a dedicated tab without unsaved work, keep its debugging endpoint private, and monitor the command's exit status. It cannot sign in or resolve a failed verification. The workspace check does not establish account ownership. Unattended mode has synthetic tests and was exercised end to end against a signed-in browser through a temporary loopback bridge, using an isolated session directory. The staged headers passed workspace and read-only account checks and the test state was retained; browser behavior and session requirements may change.
 
 ## Connect an MCP client
 
