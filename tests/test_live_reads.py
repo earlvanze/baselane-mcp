@@ -15,6 +15,17 @@ class LiveReadTests(unittest.TestCase):
         result = search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}}, account_id='one', limit=2)
         self.assertEqual((len(result['transactions']), result['matched'], result['truncated']), (2, 3, True))
 
+    def test_search_dates_accept_ledger_timestamps_without_timezone_conversion(self):
+        rows = [{'id': 'a', 'date': '2026-01-02'},
+                {'id': 'b', 'date': '2026-01-02T23:30:00-05:00'},
+                {'id': 'c', 'date': '2026-01-03T00:00:00Z'}]
+        result = search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}},
+                                     start_date='2026-01-02', end_date='2026-01-02')
+        self.assertEqual([row['id'] for row in result['transactions']], ['a', 'b'])
+        rows[0]['date'] = '2026-01-02Tinvalid'
+        with self.assertRaises(ValueError):
+            search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}}, start_date='2026-01-01')
+
     def test_rejects_excessive_or_incomplete_snapshot(self):
         for data in ({'total': 5001, 'data': []}, {'total': 3, 'data': [{'id': 'a'}]}):
             with self.assertRaises(InconsistentSnapshot):
@@ -35,7 +46,7 @@ class LiveReadTests(unittest.TestCase):
         plan = build_transfer_plan(from_transfer_account_id=101, to_transfer_account_id=102, amount='10', bookkeeping_note='Example', property_id=103, tag_id=104)
         day = date.today().isoformat()
         rows = [{'id':'a', 'bankAccountId':'1', 'amount':'-10', 'date':day, 'pending':False, 'isDeleted':False},
-                {'id':'b', 'bankAccountId':'2', 'amount':'10', 'date':day, 'pending':False, 'isDeleted':False},
+                {'id':'b', 'bankAccountId':'2', 'amount':'10', 'date':day + 'T12:00:00Z', 'pending':False, 'isDeleted':False},
                 {'id':'c', 'bankAccountId':'2', 'amount':'10', 'date':day, 'pending':True, 'isDeleted':False}]
         def run(payload):
             if payload['operationName'] == 'Transactions': return {'data': {'transactions': {'total': len(rows), 'data': rows}}}
