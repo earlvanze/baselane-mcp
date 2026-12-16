@@ -213,6 +213,8 @@ When a filter is requested, its fields must be present and valid throughout the 
 
 Use `merchant` for a case-insensitive substring match on the merchant name. `min_amount` and `max_amount` are inclusive signed decimal strings, so `-100.00` through `-50.00` selects debits in that range and equal bounds select an exact amount. Filters combine with AND and are applied before result pagination. Null merchant names do not match a merchant search.
 
+Use the optional `reviewed` and `document_uploaded` booleans to filter on Baselane's review and document-upload statuses. For offline CLI searches, use `--reviewed` or `--unreviewed`, and `--document-uploaded` or `--no-document`. A requested status must be a boolean on every row; missing or null values stop the search instead of treating unknown status as false. Older snapshots may lack these fields and must be recaptured to use these filters. A missing document flag does not by itself establish that a receipt is required.
+
 `get_live_transactions` looks up distinct transaction IDs directly, returning results in the requested order and reporting IDs Baselane returns as null as `not_found`. Direct reads may include hidden or deleted records, unlike the visible transaction snapshot. Results are private financial data, and a fresh read may differ from an earlier review.
 
 Set `missing_property=true` or `missing_category=true` to find rows with an empty or null tag. Set both to find rows missing both tags; use separate calls to find rows missing either one. A missing-tag filter cannot be combined with the corresponding specific ID. Untagged rows are review candidates, not necessarily errors; split parents and children may both appear.

@@ -112,6 +112,17 @@ class SavedSnapshotsTests(unittest.TestCase):
                 self.assertEqual(server.list_saved_transaction_snapshots()['snapshots'], ['test'])
                 self.assertEqual(server.search_saved_transaction_snapshot('test', merchant='shop')['matched'], 1)
 
+    def test_named_snapshot_search_filters_review_and_document_status(self):
+        rows = [{'id': '1', 'isReviewedByUser': False, 'isDocumentUploaded': False},
+                {'id': '2', 'isReviewedByUser': True, 'isDocumentUploaded': True}]
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            connector = Connector(Path(root) / 'headers', Path(root) / 'state')
+            connector._request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+            with patch.object(server.Connector, 'from_environment', return_value=connector):
+                server.save_live_transaction_snapshot('review')
+                result = server.search_saved_transaction_snapshot('review', reviewed=False, document_uploaded=False)
+                self.assertEqual([row['id'] for row in result['transactions']], ['1'])
+
     def test_large_snapshot_is_stable_searchable_and_never_overwritten(self):
         rows = [{'id': str(i), 'merchantName': 'Example', 'amount': -10} for i in range(5101)]
         def request(payload):

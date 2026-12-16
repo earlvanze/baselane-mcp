@@ -11,6 +11,8 @@ Use `list_live_transactions` for a pagination-checked live snapshot, `find_live_
 
 To locate an entry, `list_live_transactions` accepts a case-insensitive merchant substring and inclusive signed decimal `min_amount` and `max_amount` filters, alongside its date, account and tag filters.
 
+Use the optional `reviewed` and `document_uploaded` filters in live or saved searches to review Baselane's status flags. Unknown or absent status values stop a filtered search; older snapshots may need to be recaptured. A document flag alone does not establish whether a receipt is required.
+
 Use `prepare_live_tag_review` for a date-bounded review of transactions missing a property or category, or `prepare_tag_review` for caller-supplied rows without connecting. Supplied rows may be incomplete or stale. Review each candidate before preparing a retag; pending transactions and split parents are excluded by default.
 
 Use `suggest_live_transaction_tags`, `suggest_transaction_tags`, or the offline `baselane-workflows suggest-tags` command to see merchant-history counts for missing tags. Suggestions are review aids; verify the property and category independently before preparing a retag.
