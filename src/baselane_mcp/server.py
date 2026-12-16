@@ -109,13 +109,21 @@ def prepare_live_profit_loss(classifications: dict[str, str], start_date: str, e
     _profit_loss([], classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
     connector = Connector.from_environment()
     snapshot = read_transactions(connector._request)
-    rows = [row for row in snapshot if start_date <= transaction_date(row.get('date')).isoformat() <= end_date]
-    outside_period = len(snapshot) - len(rows)
+    in_period = [row for row in snapshot if start_date <= transaction_date(row.get('date')).isoformat() <= end_date]
+    outside_period = len(snapshot) - len(in_period)
+    # Include every visible sibling and parent for splits touching the period,
+    # even when Baselane assigns a different date to an allocation.
+    split_ids = {str(row['parentId']) for row in in_period if row.get('parentId') is not None}
+    split_ids.update(str(row['id']) for row in in_period if row.get('isSplit') is True)
+    rows = [row for row in snapshot if start_date <= transaction_date(row.get('date')).isoformat() <= end_date
+            or str(row.get('id')) in split_ids
+            or (row.get('parentId') is not None and str(row['parentId']) in split_ids)]
+    snapshot_rows_in_scope = len(rows)
     from baselane_mcp.profit_loss import reconcile_live_split_parents
     rows = reconcile_live_split_parents(rows, connector.read_split_parents)
     result = _profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
     result['source_rows'] = len(snapshot)
-    result['reconciled_parent_count'] = len(rows) - (len(snapshot) - outside_period)
+    result['reconciled_parent_count'] = len(rows) - snapshot_rows_in_scope
     if outside_period:
         result['skipped_counts']['outside_period'] = outside_period
     result['source'] = 'visible live transaction snapshot; excludes hidden and deleted rows, except verified split parents used only for reconciliation'

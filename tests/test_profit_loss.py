@@ -93,6 +93,19 @@ class ProfitLossTests(unittest.TestCase):
         self.assertEqual(filtered['expenses_signed'], '-60.00')
         self.assertEqual(filtered['skipped_counts']['split_parents'], 1)
 
+    def test_split_allocations_use_their_own_dates(self):
+        rows = [row('p', '-100', None, isSplit=True, date='2026-02-01'),
+                row('a', '-60', 'repair', parentId='p'),
+                row('b', '-40', 'repair', parentId='p', date='2026-02-01')]
+        self.assertEqual(report(rows)['expenses_signed'], '-60.00')
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'transactions': {'total': 3, 'data': rows}}}
+            result = prepare_live_profit_loss({'repair': 'expense'}, '2026-01-01', '2026-01-31', 'USD')
+            factory.return_value.read_split_parents.assert_not_called()
+        self.assertEqual(result['expenses_signed'], '-60.00')
+        self.assertEqual(result['skipped_counts']['outside_period'], 2)
+        self.assertEqual(result['source_rows'], 3)
+
     def test_missing_or_unbalanced_split_rejected(self):
         parent = row('p', '-100', None, isSplit=True)
         a = row('a', '-60', 'repair', parentId='p')
