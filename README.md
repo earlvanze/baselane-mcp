@@ -13,6 +13,18 @@ baselane-mcp
 
 Configure your MCP client to launch `baselane-mcp` over standard input/output. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Manual accounting entries can be previewed and explicitly approved for creation.
 
+## Set up a private live session
+
+Live tools need an authenticated session. To create their private configuration, run the following **in your own interactive terminal**, with an absolute per-account directory outside the repository:
+
+```sh
+baselane-session-setup --directory /absolute/path/to/private-baselane-session --verify
+```
+
+Sign in to Baselane in your browser and obtain the required request header values locally using your browser's developer tools. At the masked prompts, paste the `cookie` or `authorization` value and any required `x-firebase-appcheck` and `x-firebase-gmpid` values. Leave unavailable fields empty. Do not put these values in command arguments, shell history, chat, logs, or the repository. The command creates `headers.json` and a `state` directory and prints an environment JSON object with their paths for your MCP client configuration. It refuses to overwrite an existing headers file. `--verify` makes a fixed read-only query and reports only whether it succeeded; omit it to create the file without a network request. A failed verification can mean the session expired or a required header is missing.
+
+On Unix the directory and files must be owned by the current user and private (0700 for directories, 0600 for the headers file). On Windows, create the directory under a private, inheritable ACL granting access only to your user, SYSTEM, and Administrators. Setup checks the inherited file ACL before writing. Protect and retain the state directory: receipts there prevent unsafe repeat submissions. Session capture and refresh remain your responsibility; the setup command does not log in, intercept browser traffic, or print credentials. Header requirements and lifetimes may change.
+
 ## Check an existing session
 
 `check_browser_session` finds an existing Baselane tab in a local Chromium-based browser with its debugging endpoint enabled, then runs a fixed read-only account query inside that tab. Set `BASELANE_CDP_PORT` if the local debugging port differs from `9222`. The tool does not launch a browser, log in, close tabs, or return cookies or account records. Keep the debugging endpoint bound to loopback: it grants powerful access to the browser. The connector does not use or extract the browser's session headers; configure its private headers file separately for live connector workflows.

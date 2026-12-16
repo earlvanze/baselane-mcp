@@ -1,0 +1,78 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from baselane_mcp.session_setup import main, write_headers
+
+
+class SessionSetupTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name) / 'private'
+        if os.name == 'nt':
+            mock = patch('baselane_mcp.connector.windows_private', return_value=True)
+            mock.start(); self.addCleanup(mock.stop)
+
+    def test_create_private_file_and_refuse_overwrite(self):
+        path, state = write_headers(self.directory, {'cookie': 'synthetic-cookie', 'x-firebase-appcheck': 'synthetic-check'})
+        self.assertEqual(json.loads(path.read_text()), {'cookie': 'synthetic-cookie', 'x-firebase-appcheck': 'synthetic-check'})
+        self.assertTrue(state.is_dir())
+        if os.name != 'nt':
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(state.stat().st_mode & 0o777, 0o700)
+        with self.assertRaises(FileExistsError):
+            write_headers(self.directory, {'cookie': 'replacement'})
+        self.assertEqual(json.loads(path.read_text())['cookie'], 'synthetic-cookie')
+
+    def test_invalid_headers_and_symlink_are_rejected(self):
+        for headers in ({}, {'cookie': 'fake\nheader'}, {'cookie': 'value', 'unexpected': 'value'}):
+            with self.subTest(headers=headers), self.assertRaises(ValueError):
+                write_headers(self.directory, headers)
+        if os.name != 'nt':
+            self.directory.mkdir(mode=0o700)
+            (self.directory / 'headers.json').symlink_to(self.directory / 'elsewhere')
+            with self.assertRaises(FileExistsError):
+                write_headers(self.directory, {'cookie': 'synthetic'})
+            self.assertFalse((self.directory / 'elsewhere').exists())
+
+    def test_cli_prints_only_paths_and_does_not_verify_by_default(self):
+        out, err = io.StringIO(), io.StringIO()
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory)]), patch('sys.stdin.isatty', return_value=True), patch('sys.stderr.isatty', return_value=True), patch('baselane_mcp.session_setup.getpass.getpass', side_effect=['secret-value', '', 'another-secret', '']), patch('baselane_mcp.session_setup.Connector') as connector, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            # redirect_stderr replaces sys.stderr after the patch; mark the stream as a terminal.
+            err.isatty = lambda: True
+            main()
+        self.assertNotIn('secret-value', out.getvalue() + err.getvalue())
+        self.assertNotIn('another-secret', out.getvalue() + err.getvalue())
+        connector.assert_not_called()
+        self.assertTrue((self.directory / 'headers.json').exists())
+
+    def test_cli_refuses_noninteractive_input_before_prompting(self):
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory)]), patch('sys.stdin.isatty', return_value=False), patch('baselane_mcp.session_setup.getpass.getpass') as prompt, contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                main()
+            prompt.assert_not_called()
+        self.assertFalse(self.directory.exists())
+
+    def test_verify_uses_fixed_read_only_query_without_printing_accounts(self):
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory), '--verify']), patch('sys.stdin.isatty', return_value=True), patch('baselane_mcp.session_setup.getpass.getpass', side_effect=['secret-value', '', '', '']), patch('baselane_mcp.session_setup.Connector') as connector, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            connector.return_value._request.return_value = {'data': {'bankAccounts': [{'id': 'private-id'}]}}
+            main()
+            payload = connector.return_value._request.call_args.args[0]
+            self.assertEqual(payload['operationName'], 'BankAccountsActive')
+            self.assertNotIn('mutation', payload['query'].lower())
+        self.assertNotIn('secret-value', out.getvalue() + err.getvalue())
+        self.assertNotIn('private-id', out.getvalue() + err.getvalue())
+        self.assertIn('verified', out.getvalue())
+
+    def test_insecure_file_is_removed_before_any_secret_is_written(self):
+        with patch('baselane_mcp.session_setup._private_file', side_effect=ValueError('bad acl')):
+            with self.assertRaises(ValueError):
+                write_headers(self.directory, {'cookie': 'synthetic'})
+        self.assertFalse((self.directory / 'headers.json').exists())

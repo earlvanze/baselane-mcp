@@ -1,0 +1,96 @@
+"""Interactive local creation of a private Baselane connector headers file."""
+import argparse
+import getpass
+import json
+import os
+from pathlib import Path
+import sys
+import warnings
+
+from baselane_mcp.browser_session import _account_query
+from baselane_mcp.connector import Connector, _private_file, _state_directory
+
+_HEADER_NAMES = ('cookie', 'authorization', 'x-firebase-appcheck', 'x-firebase-gmpid')
+
+
+def write_headers(directory: Path, headers: dict[str, str]) -> tuple[Path, Path]:
+    """Create new private files only; never replace an existing session."""
+    if not directory.is_absolute():
+        raise ValueError('directory must be an absolute path')
+    if not isinstance(headers, dict) or set(headers) - set(_HEADER_NAMES):
+        raise ValueError('unsupported header')
+    if any(not isinstance(value, str) or not value or len(value) > 32768 or
+           any(ord(char) < 32 or ord(char) == 127 for char in value) for value in headers.values()):
+        raise ValueError('headers must be nonempty single-line values')
+    if not (headers.get('cookie') or headers.get('authorization')):
+        raise ValueError('cookie or authorization is required')
+    _state_directory(directory)
+    state_dir = directory / 'state'
+    _state_directory(state_dir)
+    path = directory / 'headers.json'
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        # On Windows, ensure the inherited ACL is private before writing secrets.
+        _private_file(path)
+        with os.fdopen(fd, 'w', encoding='utf-8') as file:
+            fd = -1
+            json.dump(headers, file, ensure_ascii=True)
+            file.flush()
+            os.fsync(file.fileno())
+    except BaseException:
+        if fd != -1:
+            os.close(fd)
+        # Remove only the new file created by this invocation.
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+    return path, state_dir
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description='Create a private Baselane headers file from masked terminal input.')
+    parser.add_argument('--directory', type=Path, required=True, help='Absolute path to a private per-account directory')
+    parser.add_argument('--verify', action='store_true', help='Run one read-only account query after saving')
+    args = parser.parse_args()
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        print('A local interactive terminal is required.', file=sys.stderr)
+        raise SystemExit(2)
+    if not args.directory.is_absolute():
+        print('Directory must be an absolute path.', file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        # Check file existence before requesting credentials; O_EXCL also closes races.
+        if os.path.lexists(args.directory / 'headers.json'):
+            raise FileExistsError()
+        _state_directory(args.directory)
+        _state_directory(args.directory / 'state')
+        print('Paste header values privately. Leave unavailable fields empty.', file=sys.stderr)
+        headers = {}
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', getpass.GetPassWarning)
+            for name in _HEADER_NAMES:
+                value = getpass.getpass(f'{name}: ')
+                if value:
+                    headers[name] = value
+        path, state = write_headers(args.directory, headers)
+    except (Exception, KeyboardInterrupt):
+        # Never include exception text: it might contain a pasted value.
+        print('Setup failed. Check directory privacy, header values, and whether headers.json already exists.', file=sys.stderr)
+        raise SystemExit(2) from None
+    print('Private headers file and state directory created.')
+    print(json.dumps({'BASELANE_HEADERS_FILE': str(path), 'BASELANE_STATE_DIR': str(state)}, indent=2))
+    if args.verify:
+        try:
+            result = Connector(path, state)._request(_account_query())
+            if not isinstance((result.get('data') or {}).get('bankAccounts'), list):
+                raise ValueError()
+        except Exception:
+            print('Authentication unverified. Check the session and required headers; no account records were displayed.', file=sys.stderr)
+            raise SystemExit(1) from None
+        print('Authentication verified with a read-only query.')
+
+
+if __name__ == '__main__':
+    main()

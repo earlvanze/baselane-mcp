@@ -17,6 +17,7 @@ dependencies = [
 [project.scripts]
 baselane-mcp = "baselane_mcp.server:main"
 baselane-workflows = "baselane_mcp.cli:main"
+baselane-session-setup = "baselane_mcp.session_setup:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
