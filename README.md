@@ -119,6 +119,14 @@ If a confirmation token is lost, `list_cash_transfer_receipts` lists local plans
 
 `list_live_transactions` fetches a complete visible transaction snapshot, checks pagination and IDs, then filters locally by date, account, property, category and pending status. For timestamps, date filters use the calendar date shown in the ledger value without timezone conversion. It returns at most the requested limit and reports truncation. An offset retrieves later matches with a fresh snapshot, which may have changed between calls. There is no fixed transaction count ceiling; large snapshots require more requests and memory. Financial records appear in the tool response; handle them as private data.
 
+To save the full visible snapshot without paging through MCP responses, configure the same live session and run:
+
+```sh
+baselane-workflows export-transactions --output /absolute/path/to/private-directory/ledger.json
+```
+
+The command creates a new private JSON file and refuses to overwrite an existing path. The destination directory must be private under the same ownership and ACL rules as the state directory. Values are preserved as returned by the API; the JSON includes sensitive financial records, not credentials. The snapshot excludes hidden and deleted transactions. Pagination checks cannot guarantee a point-in-time snapshot while the ledger changes. This export uses the unofficial API and has synthetic tests but has not been validated live.
+
 `reconcile_cash_transfer` uses a local transfer plan to find possible posted source and destination ledger entries. Matches are candidates for review, not proof of settlement, and the tool never changes the receipt or authorizes a retry. Both live-read tools use the configured connector and have synthetic tests; they have not been tested live. Pagination checks cannot detect every concurrent ledger change.
 
 ## Safety and privacy
