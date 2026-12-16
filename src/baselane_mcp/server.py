@@ -95,7 +95,7 @@ def prepare_profit_loss(rows: list[dict[str, Any]], classifications: dict[str, s
 def prepare_live_profit_loss(classifications: dict[str, str], start_date: str, end_date: str, currency: str,
                              property_id: str | None = None, include_manual: bool = True,
                              include_pending: bool = False) -> dict[str, Any]:
-    """Report a bounded visible live transaction snapshot using caller-supplied classifications."""
+    """Report a paginated visible live transaction snapshot using caller-supplied classifications."""
     rows = read_transactions(Connector.from_environment()._request)
     result = _profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
     result['source'] = 'visible live transaction snapshot; excludes hidden and deleted rows'
@@ -140,7 +140,7 @@ def list_live_categories() -> dict[str, Any]:
 
 @mcp.tool()
 def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0) -> dict[str, Any]:
-    """Read and locally filter a bounded, pagination-checked transaction snapshot."""
+    """Read and locally filter a pagination-checked transaction snapshot."""
     return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset)
 
 

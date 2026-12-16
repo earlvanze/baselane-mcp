@@ -1,4 +1,4 @@
-"""Bounded live transaction reads and cautious transfer reconciliation."""
+"""Paginated live transaction reads and cautious transfer reconciliation."""
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -7,8 +7,10 @@ from baselane_mcp.service import collect_transactions, InconsistentSnapshot
 from baselane_mcp.transfers import get_transfer_state, list_active_transfer_accounts
 
 
-def read_transactions(graphql, max_rows=5000):
+def read_transactions(graphql, max_rows=None):
     """Fetch all visible transactions, or fail if the snapshot is incomplete."""
+    if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1):
+        raise ValueError('max_rows must be a positive integer or null')
     def page(number, size):
         response = graphql(transactions_query(number, size))
         if response.get('errors'):
@@ -17,7 +19,7 @@ def read_transactions(graphql, max_rows=5000):
         if not isinstance(data, dict):
             raise InconsistentSnapshot('transaction response is incomplete')
         total = data.get('total')
-        if isinstance(total, int) and not isinstance(total, bool) and total > max_rows:
+        if max_rows is not None and isinstance(total, int) and not isinstance(total, bool) and total > max_rows:
             raise InconsistentSnapshot('transaction snapshot exceeds configured limit')
         return data.get('data'), total
     return collect_transactions(page, page_size=500)

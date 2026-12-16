@@ -48,8 +48,8 @@ def profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], sta
         for key, value in classifications.items()
     ):
         raise ValueError('classifications must map category IDs to income, expense, or exclude')
-    if not isinstance(rows, list) or len(rows) > 5000:
-        raise ValueError('rows must be a list of at most 5000 transactions')
+    if not isinstance(rows, list):
+        raise ValueError('rows must be a list of transactions')
     normalized = {}
     fields = ('id', 'amount', 'date', 'propertyId', 'tagId', 'pending', 'isDeleted', 'isManual', 'isSplit', 'parentId')
     for row in rows:
