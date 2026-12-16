@@ -124,6 +124,19 @@ class SessionSetupTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text()), {'cookie': 'new-secret'})
         self.assertIn('verified', out.getvalue())
 
+    def test_verified_refresh_uses_staged_headers_with_connector(self):
+        path, _ = write_headers(self.directory, {'cookie': 'old'})
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory), '--refresh', '--verify']), patch('sys.stdin.isatty', return_value=True), patch('baselane_mcp.session_setup.getpass.getpass', side_effect=['new-secret', '', '', '']), patch('baselane_mcp.connector.urllib.request.build_opener') as build_opener, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            response = build_opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"data":{"bankAccounts":[]}}'
+            main()
+        request = build_opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.get_header('Cookie'), 'new-secret')
+        self.assertEqual(json.loads(path.read_text()), {'cookie': 'new-secret'})
+        self.assertNotIn('new-secret', out.getvalue() + err.getvalue())
+
     def test_cli_refuses_noninteractive_input_before_prompting(self):
         with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory)]), patch('sys.stdin.isatty', return_value=False), patch('baselane_mcp.session_setup.getpass.getpass') as prompt, contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
