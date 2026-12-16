@@ -61,7 +61,7 @@ def search_transaction_snapshot(rows, *args, **kwargs):
 def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=None,
                         property_id=None, category_id=None, pending=None, limit=100, offset=0,
                         missing_property=False, missing_category=False, merchant=None,
-                        min_amount=None, max_amount=None, reviewed=None, document_uploaded=None):
+                        min_amount=None, max_amount=None, reviewed=None, document_uploaded=None, text=None):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError('limit must be from 1 to 500')
     if pending is not None and not isinstance(pending, bool):
@@ -79,6 +79,8 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
             raise ValueError('account, property and category filters must be nonempty strings or null')
     if merchant is not None and (not isinstance(merchant, str) or not merchant.strip()):
         raise ValueError('merchant must be a nonempty string or null')
+    if text is not None and (not isinstance(text, str) or not text.strip()):
+        raise ValueError('text must be a nonempty string or null')
     bounds = []
     for value in (min_amount, max_amount):
         if value is not None and (not isinstance(value, str) or not value.strip()):
@@ -116,6 +118,9 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
                 raise InconsistentSnapshot('transaction response lacks a valid requested review or document status')
         if merchant is not None and ('merchantName' not in row or not isinstance(row['merchantName'], (str, type(None)))):
             raise InconsistentSnapshot('transaction response lacks a valid merchant name')
+        text_fields = ('merchantName', 'description', 'name', 'note')
+        if text is not None and any(field not in row or not isinstance(row[field], (str, type(None))) for field in text_fields):
+            raise InconsistentSnapshot('transaction response lacks valid text fields')
         amount = None
         if minimum is not None or maximum is not None:
             try:
@@ -135,6 +140,8 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
         if document_uploaded is not None and row['isDocumentUploaded'] is not document_uploaded:
             continue
         if merchant is not None and merchant.casefold() not in (row['merchantName'] or '').casefold():
+            continue
+        if text is not None and not any(text.casefold() in (row[field] or '').casefold() for field in text_fields):
             continue
         if (minimum is not None and amount < minimum) or (maximum is not None and amount > maximum):
             continue

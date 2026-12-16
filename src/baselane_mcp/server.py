@@ -194,15 +194,15 @@ def list_live_categories() -> dict[str, Any]:
 
 
 @mcp.tool()
-def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None) -> dict[str, Any]:
-    """Read and filter visible transactions. Pagination cannot ensure a point-in-time snapshot."""
-    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount, reviewed, document_uploaded)
+def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None, text: str | None = None) -> dict[str, Any]:
+    """Filter visible transactions; text matches merchant, description, name or note. Pagination is not a point-in-time snapshot."""
+    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount, reviewed, document_uploaded, text)
 
 
 @mcp.tool()
-def search_transaction_snapshot(rows: list[dict[str, Any]], start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None) -> dict[str, Any]:
-    """Search supplied transaction rows without contacting Baselane."""
-    return _search_transaction_snapshot(rows, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount, reviewed, document_uploaded)
+def search_transaction_snapshot(rows: list[dict[str, Any]], start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None, text: str | None = None) -> dict[str, Any]:
+    """Search supplied rows offline; text matches merchant, description, name or note."""
+    return _search_transaction_snapshot(rows, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount, reviewed, document_uploaded, text)
 
 
 @mcp.tool()
@@ -259,13 +259,13 @@ def delete_saved_transaction_snapshot(name: str, confirm: bool = False) -> dict[
 
 
 @mcp.tool()
-def search_saved_transaction_snapshot(name: str, start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None) -> dict[str, Any]:
-    """Search one saved snapshot without connecting or returning the entire ledger."""
+def search_saved_transaction_snapshot(name: str, start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None, text: str | None = None) -> dict[str, Any]:
+    """Search a saved snapshot offline; text matches merchant, description, name or note."""
     return _search_saved_snapshot(_local_state(), name, start_date=start_date,
         end_date=end_date, account_id=account_id, property_id=property_id, category_id=category_id,
         pending=pending, limit=limit, offset=offset, missing_property=missing_property,
         missing_category=missing_category, merchant=merchant, min_amount=min_amount, max_amount=max_amount,
-        reviewed=reviewed, document_uploaded=document_uploaded)
+        reviewed=reviewed, document_uploaded=document_uploaded, text=text)
 
 
 def _saved_review(name, review, *args):

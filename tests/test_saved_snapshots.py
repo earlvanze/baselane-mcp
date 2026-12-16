@@ -154,13 +154,14 @@ class SavedSnapshotsTests(unittest.TestCase):
     def test_mcp_tools_save_list_and_search_without_a_second_live_read(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
-            connector._request = lambda _: {'data': {'transactions': {'total': 1, 'data': [{'id': '1', 'merchantName': 'Shop'}]}}}
+            connector._request = lambda _: {'data': {'transactions': {'total': 1, 'data': [{'id': '1', 'merchantName': 'Shop', 'description': '', 'name': '', 'note': 'Roof repair'}]}}}
             with patch.object(server.Connector, 'from_environment', return_value=connector), \
                     patch.dict(os.environ, {'BASELANE_STATE_DIR': str(connector.state_dir)}):
                 self.assertEqual(server.save_live_transaction_snapshot('test')['transactions'], 1)
                 connector._request = lambda _: self.fail('unexpected live request')
                 self.assertEqual(server.list_saved_transaction_snapshots()['snapshots'], ['test'])
                 self.assertEqual(server.search_saved_transaction_snapshot('test', merchant='shop')['matched'], 1)
+                self.assertEqual(server.search_saved_transaction_snapshot('test', text='REPAIR')['matched'], 1)
 
     def test_named_snapshot_search_filters_review_and_document_status(self):
         rows = [{'id': '1', 'isReviewedByUser': False, 'isDocumentUploaded': False},
