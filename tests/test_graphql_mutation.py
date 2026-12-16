@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.graphql_mutation import get_receipt, prepare, receipts, submit
+from baselane_mcp.graphql_mutation import get_receipt, prepare, receipts, resolve_receipt, submit
 from baselane_mcp.server import get_graphql_mutation_receipt
 
 
@@ -99,6 +99,28 @@ class GraphqlMutationTests(unittest.TestCase):
         for invalid in ('invalid', 'ü' * 64, 'A' * 64, None):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 get_receipt(self.state, invalid)
+
+    def test_resolve_uncertain_receipt_preserves_evidence_and_unblocks_new_intent(self):
+        with self.assertRaises(RuntimeError):
+            self.submit(lambda _: (_ for _ in ()).throw(TimeoutError()))
+        digest = self.preview['sha256']
+        for outcome, evidence, confirm in [('verified_not_applied', 'checked', False),
+                                           ('unknown', 'checked', True), ('verified_applied', ' ', True)]:
+            with self.assertRaises(ValueError):
+                resolve_receipt(self.state, digest, outcome, evidence, confirm)
+        result = resolve_receipt(self.state, digest, 'verified_not_applied', 'Checked the source record', True)
+        self.assertEqual(result['receipt']['status'], 'applying')
+        self.assertEqual(result['receipt']['resolution']['evidence'], 'Checked the source record')
+        self.assertEqual(receipts(self.state)['receipts'][0]['resolution'], result['receipt']['resolution'])
+        with self.assertRaisesRegex(ValueError, 'already has a resolution'):
+            resolve_receipt(self.state, digest, 'verified_applied', 'different conclusion', True)
+        with self.assertRaisesRegex(ValueError, 'receipt already exists'):
+            self.submit(lambda _: self.fail('unexpected request'))
+        repeated = prepare(self.preview['proposal']['query'], self.preview['proposal']['variables'], 'new_action')
+        self.assertEqual(self.submit(lambda _: {'data': {'change': True}}, proposal=repeated['proposal'],
+                                     sha256=repeated['sha256'])['status'], 'submitted')
+        with self.assertRaisesRegex(ValueError, 'uncertain applying'):
+            resolve_receipt(self.state, repeated['sha256'], 'verified_applied', 'checked', True)
 
 
 if __name__ == '__main__':
