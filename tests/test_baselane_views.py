@@ -2,7 +2,7 @@ import unittest
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, invoice_summary, invoices
 from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
-from baselane_mcp.baselane_views import prepare_tax_receipts_package
+from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError
 
@@ -69,3 +69,14 @@ class BaselaneViewsTests(unittest.TestCase):
                                 (['t'], '2026-12-31', '2026-01-01')):
             with self.subTest(ids=ids, start=start, end=end), self.assertRaises(ValueError):
                 prepare_tax_receipts_package(ids, start, end)
+
+    def test_tax_mapping_preview_and_validation(self):
+        mapping = {'externalBankAccountId': 12, 'taxEntityId': 34, 'taxEntityMappingType': 'CUSTOM'}
+        preview = prepare_tax_account_mappings([mapping])
+        proposal = preview['proposal']
+        self.assertEqual(proposal['variables'], {'mappings': [mapping]})
+        self.assertEqual(prepare(proposal['query'], proposal['variables'])['sha256'], preview['sha256'])
+        for invalid in ([], [mapping, mapping], [{**mapping, 'taxEntityId': True}],
+                        [{**mapping, 'taxEntityMappingType': 'OTHER'}], [{'taxEntityId': 1}]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                prepare_tax_account_mappings(invalid)

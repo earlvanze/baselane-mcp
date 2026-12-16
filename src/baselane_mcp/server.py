@@ -28,6 +28,7 @@ from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
+from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -200,6 +201,12 @@ def list_live_tax_entities() -> dict[str, Any]:
 def list_live_unmapped_tax_accounts() -> dict[str, Any]:
     """List external accounts Baselane identifies as needing tax-entity mapping."""
     return _unmapped_tax_accounts(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def prepare_tax_account_mappings(mappings: list[dict[str, Any]], intent_id: str | None = None) -> dict[str, Any]:
+    """Preview links from external bank accounts to tax entities for explicit approval."""
+    return _prepare_tax_account_mappings(mappings, intent_id)
 
 
 @mcp.tool()

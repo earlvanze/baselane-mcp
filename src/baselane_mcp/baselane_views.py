@@ -46,6 +46,9 @@ INVOICE_LIST = '''query InvoiceList($input: InvoiceListInput!) {
 TAX_PACKAGE = '''mutation createTaxPackageV2($input: TaxPackageCreateInput!) {
   createTaxPackageV2(input: $input) { taxPackageStatusCode taxPackageUrl }
 }'''
+TAX_MAPPING = '''mutation LinkBankAccountsToTaxEntities($mappings: [LinkBankAccountTaxEntityInput!]!) {
+  linkBankAccountsToTaxEntities(mappings: $mappings) { id bankAccountId taxEntityId taxYear }
+}'''
 
 
 def _read(request: Callable, operation: str, query: str, variables: dict, field: str, expected: type) -> Any:
@@ -80,6 +83,28 @@ def unmapped_tax_accounts(request: Callable) -> dict[str, Any]:
     if not isinstance(result.get('accounts'), list):
         raise RetagError('tax account mapping response is incomplete')
     return {'unmapped_accounts': result}
+
+
+def prepare_tax_account_mappings(mappings: list[dict[str, Any]], intent_id: str | None = None) -> dict[str, Any]:
+    if not isinstance(mappings, list) or not mappings:
+        raise ValueError('mappings must be a nonempty list')
+    accounts = set()
+    for mapping in mappings:
+        if not isinstance(mapping, dict) or set(mapping) != {'externalBankAccountId', 'taxEntityId', 'taxEntityMappingType'}:
+            raise ValueError('each mapping must contain externalBankAccountId, taxEntityId, and taxEntityMappingType')
+        for key in ('externalBankAccountId', 'taxEntityId'):
+            if type(mapping[key]) is not int or not 1 <= mapping[key] <= 2147483647:
+                raise ValueError(f'{key} must be a positive GraphQL integer')
+        if mapping['taxEntityMappingType'] not in ('BASELANE', 'CUSTOM'):
+            raise ValueError('taxEntityMappingType must be BASELANE or CUSTOM')
+        if mapping['externalBankAccountId'] in accounts:
+            raise ValueError('external account IDs must be distinct')
+        accounts.add(mapping['externalBankAccountId'])
+    result = prepare_mutation(TAX_MAPPING, {'mappings': mappings}, intent_id)
+    result['note'] = ('Preview only. Review the current unmapped accounts, entities, and exact request; '
+                      'approve it before applying with apply_live_graphql_mutation. '
+                      'The preview does not verify the selected accounts or entities.')
+    return result
 
 
 def prepare_tax_receipts_package(transaction_ids: list[str], start_date: str, end_date: str,
