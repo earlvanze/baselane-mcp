@@ -7,6 +7,7 @@ from baselane_mcp.graphql_mutation import prepare as prepare_mutation
 from baselane_mcp.operations import _date
 from baselane_mcp.service import transaction_date
 
+CURRENT_WORKSPACE = '''query currentWorkspace { currentWorkspace { id name } }'''
 CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
   cashFlow(input: $input) {
     summary { netCashFlow totalExpenseAmount totalRevenueAmount categorizedTrxCount uncategorizedTrxCount }
@@ -61,6 +62,14 @@ def _read(request: Callable, operation: str, query: str, variables: dict, field:
     if not isinstance(value, expected):
         raise RetagError('Baselane view response is incomplete')
     return value
+
+
+def current_workspace(request: Callable) -> dict[str, Any]:
+    result = _read(request, 'currentWorkspace', CURRENT_WORKSPACE, {}, 'currentWorkspace', dict)
+    if (type(result.get('id')) not in (str, int) or not str(result['id']).strip()
+            or 'name' not in result or not isinstance(result['name'], (str, type(None)))):
+        raise RetagError('workspace response is incomplete')
+    return {'workspace': {'id': result['id'], 'name': result['name']}}
 
 
 def cash_flow(request: Callable, filters: dict[str, Any]) -> dict[str, Any]:

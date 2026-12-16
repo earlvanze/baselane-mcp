@@ -2,15 +2,30 @@ import unittest
 from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
-from baselane_mcp.baselane_views import tax_entities, unmapped_tax_accounts
+from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
-from baselane_mcp.server import prepare_saved_tax_receipts_package
+from baselane_mcp.server import get_live_workspace, prepare_saved_tax_receipts_package
 from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_current_workspace_requires_a_valid_identity_and_name(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'currentWorkspace': {'id': 'example-id', 'name': 'Example workspace'}}}
+        self.assertEqual(current_workspace(request), {'workspace': {'id': 'example-id', 'name': 'Example workspace'}})
+        self.assertEqual(calls[0]['operationName'], 'currentWorkspace')
+        with patch('baselane_mcp.server.Connector.from_environment') as factory:
+            factory.return_value._request.side_effect = request
+            self.assertEqual(get_live_workspace()['workspace']['id'], 'example-id')
+        for value in (None, {}, {'id': True, 'name': 'Example'}, {'id': '', 'name': 'Example'},
+                      {'id': 'x'}, {'id': 'x', 'name': 7}):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                current_workspace(lambda _: {'data': {'currentWorkspace': value}})
+
     def test_native_reads_use_expected_operations(self):
         calls = []
         def request(payload):
