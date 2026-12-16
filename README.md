@@ -204,6 +204,8 @@ baselane-workflows search-transactions --ledger /private/ledger.json --merchant 
 
 Use `--help` to see date, account, property, category, pending, missing-tag and signed-amount filters. `search_transaction_snapshot` provides the same filtering for caller-supplied rows through MCP. The saved data and results may be stale or incomplete; neither offline tool verifies the source. Keep the export and output private.
 
+Compare two saved exports with `baselane-workflows compare-transactions --before /private/older.json --after /private/newer.json`. The report lists added and removed IDs and field-level changes, in ID order, with `--limit` and `--offset` for paging. `compare_transaction_snapshots` accepts transaction arrays through MCP. Missing fields are distinguished from explicit nulls; nested values are compared as whole fields. A removed row may simply be hidden or missing from an incomplete snapshot, so it does not prove deletion. Changes and exports contain private financial information. Split parent records stored separately in exports are not compared.
+
 For offline P&L, add `--include-split-parents` to include separately stored parent records for split children whose parents are omitted from the visible snapshot. This makes additional read-only API requests and can take time on large ledgers. Parent records can contain metadata for hidden or deleted allocations. The report checks the saved parents against their children and fails if relevant records are inconsistent. Older exports without parent records can still be reviewed, but a P&L that needs an omitted parent requires a new export with this option.
 
 Review missing tags from the saved snapshot without connecting or sending the ledger through MCP:

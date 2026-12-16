@@ -19,6 +19,8 @@ For a complete visible ledger file, the local `baselane-workflows export-transac
 
 Use `baselane-workflows review-transfers` to page through possible transfer pairs from a saved snapshot without connecting or sending the ledger through MCP. Check source completeness and verify each proposed match independently.
 
+Use `compare_transaction_snapshots` or `baselane-workflows compare-transactions` to review added, removed, and changed rows between supplied snapshots. A missing row does not establish that it was deleted; snapshots may be incomplete or stale.
+
 Use `list_cash_transfer_receipts` to find local transfer plans and confirmation tokens when recovering an interrupted workflow. The list is private and does not verify settlement or authorize a retry.
 
 Use `list_manual_transaction_receipts` to recover local manual-entry proposals and statuses; older receipts may not contain proposals. Check the ledger independently before acting on an uncertain entry.

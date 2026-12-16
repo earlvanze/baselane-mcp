@@ -188,6 +188,14 @@ def search_transaction_snapshot(rows: list[dict[str, Any]], start_date: str | No
 
 
 @mcp.tool()
+def compare_transaction_snapshots(before: list[dict[str, Any]], after: list[dict[str, Any]],
+                                  limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Compare supplied transaction snapshots; removal does not prove deletion."""
+    from baselane_mcp.snapshot_diff import compare_snapshots
+    return compare_snapshots(before, after, limit, offset)
+
+
+@mcp.tool()
 def run_live_graphql_query(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
     """Execute one read-only GraphQL query against the configured Baselane connector."""
     return _run_graphql_query(Connector.from_environment()._request, query, variables)

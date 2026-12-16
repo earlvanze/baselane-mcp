@@ -32,6 +32,11 @@ def main() -> None:
     search.add_argument('--missing-category', action='store_true')
     search.add_argument('--limit', type=int, default=100, help='Maximum results per page (1–500)')
     search.add_argument('--offset', type=int, default=0, help='Number of matching transactions to skip')
+    compare = sub.add_parser('compare-transactions', help='Compare two saved transaction snapshots')
+    compare.add_argument('--before', required=True, help='Older exported JSON snapshot')
+    compare.add_argument('--after', required=True, help='Newer exported JSON snapshot')
+    compare.add_argument('--limit', type=int, default=100, help='Maximum changes per page (1–500)')
+    compare.add_argument('--offset', type=int, default=0, help='Number of changes to skip')
     report = sub.add_parser('profit-loss', help='Report on an exported transaction snapshot')
     report.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
     report.add_argument('--classifications', required=True, help='JSON object mapping category IDs to income, expense, or exclude')
@@ -64,6 +69,17 @@ def main() -> None:
     transfers.add_argument('--offset', type=int, default=0, help='Number of matching pairs to skip')
     args = parser.parse_args()
     try:
+        if args.command == 'compare-transactions':
+            from baselane_mcp.snapshot_diff import compare_snapshots
+            snapshots = []
+            for path in (args.before, args.after):
+                with open(path, encoding='utf-8-sig') as handle:
+                    ledger = json.load(handle)
+                if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
+                    raise ValueError('ledger JSON must contain a transactions array')
+                snapshots.append(ledger['transactions'])
+            print(json.dumps(compare_snapshots(*snapshots, args.limit, args.offset), indent=2))
+            return
         if args.command == 'export-transactions':
             from baselane_mcp.connector import Connector
             from baselane_mcp.export import export_transactions
