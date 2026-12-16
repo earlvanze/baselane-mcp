@@ -145,9 +145,9 @@ def list_live_categories() -> dict[str, Any]:
 
 
 @mcp.tool()
-def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0) -> dict[str, Any]:
-    """Read and locally filter a pagination-checked transaction snapshot."""
-    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset)
+def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False) -> dict[str, Any]:
+    """Read and locally filter a snapshot; missing-tag filters may be combined."""
+    return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category)
 
 
 @mcp.tool()
