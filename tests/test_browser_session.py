@@ -1,0 +1,44 @@
+import json
+import unittest
+from unittest.mock import patch, MagicMock
+
+from baselane_mcp.browser_session import check_browser_session, verify_connector_authentication
+
+
+def browser(targets):
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = json.dumps(targets).encode()
+    opener = MagicMock()
+    opener.open.return_value = response
+    return opener
+
+
+class BrowserSessionTests(unittest.TestCase):
+    def test_browser_url_must_be_exact_baselane_host(self):
+        targets = [{'type': 'page', 'url': 'https://app.baselane.com.example.test/', 'id': 'a'}]
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), patch('baselane_mcp.browser_session.connect') as ws:
+            self.assertEqual(check_browser_session()['reason'], 'no_baselane_tab')
+            ws.assert_not_called()
+
+    def test_login_tab_is_not_authentication(self):
+        targets = [{'type': 'page', 'url': 'https://app.baselane.com/login', 'id': 'a'}]
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)):
+            self.assertEqual(check_browser_session()['reason'], 'login_page')
+
+    def test_read_only_browser_query_returns_boolean_only(self):
+        targets = [{'type': 'page', 'url': 'https://app.baselane.com/transactions', 'id': 'abc'}]
+        socket = MagicMock()
+        socket.__enter__.return_value.recv.return_value = json.dumps({'id': 1, 'result': {'result': {'value': True}}})
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), patch('baselane_mcp.browser_session.connect', return_value=socket) as connect:
+            self.assertEqual(check_browser_session(), {'status': 'verified', 'method': 'browser_read_only_query'})
+            self.assertEqual(connect.call_args.args[0], 'ws://127.0.0.1:9222/devtools/page/abc')
+            sent = json.loads(socket.__enter__.return_value.send.call_args.args[0])
+            self.assertEqual(sent['method'], 'Runtime.evaluate')
+            self.assertNotIn('mutation', sent['params']['expression'].lower())
+
+    def test_connector_result_does_not_expose_accounts(self):
+        with patch('baselane_mcp.browser_session.Connector.from_environment') as factory:
+            factory.return_value._request.return_value = {'data': {'bankAccounts': [{'accountName': 'private'}]}}
+            self.assertEqual(verify_connector_authentication(), {'status': 'verified', 'method': 'connector_read_only_query'})
+            factory.return_value._request.side_effect = ValueError('private error')
+            self.assertEqual(verify_connector_authentication(), {'status': 'unverified', 'reason': 'connector_request_failed'})

@@ -5,6 +5,7 @@ import os
 from mcp.server.fastmcp import FastMCP
 
 from baselane_mcp.connector import Connector, _state_directory
+from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
@@ -18,6 +19,18 @@ mcp = FastMCP('baselane', instructions=(
 def get_auth_status() -> dict[str, Any]:
     """Report connector availability without accessing or exposing credentials."""
     return {'status': 'configured' if os.environ.get('BASELANE_HEADERS_FILE') and os.environ.get('BASELANE_STATE_DIR') else 'unconfigured', 'note': 'Configuration presence only; live authentication has not been checked.'}
+
+
+@mcp.tool()
+def check_browser_session() -> dict[str, Any]:
+    """Check an existing local browser session using a read-only request."""
+    return _browser_session()
+
+
+@mcp.tool()
+def verify_connector_authentication() -> dict[str, Any]:
+    """Check the configured connector with a read-only request."""
+    return _verify_connector()
 
 
 @mcp.tool()
