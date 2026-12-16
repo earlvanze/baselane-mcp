@@ -40,17 +40,27 @@ def save_snapshot(state, name, request):
             'note': 'The saved snapshot contains private financial data and may become stale.'}
 
 
-def search_saved_snapshot(state, name, **filters):
-    name = _name(name)
-    with _snapshots(state) as directory:
-        path = directory / (name + '.json')
-        _private_file(path)
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
-        with os.fdopen(fd, 'r', encoding='utf-8') as handle:
-            ledger = json.load(handle)
+def _read(directory, name):
+    path = directory / (_name(name) + '.json')
+    _private_file(path)
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+    with os.fdopen(fd, 'r', encoding='utf-8') as handle:
+        ledger = json.load(handle)
     if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
         raise ValueError('invalid saved transaction snapshot')
-    result = search_transaction_snapshot(ledger['transactions'], **filters)
+    return ledger['transactions']
+
+
+def load_snapshots(state, *names):
+    """Read named snapshots under the same lock without returning their paths."""
+    names = [_name(name) for name in names]
+    with _snapshots(state) as directory:
+        return [_read(directory, name) for name in names]
+
+
+def search_saved_snapshot(state, name, **filters):
+    rows, = load_snapshots(state, name)
+    result = search_transaction_snapshot(rows, **filters)
     result['source'] = 'saved local snapshot; freshness and completeness are not independently verified'
     result['snapshot_name'] = name
     return result

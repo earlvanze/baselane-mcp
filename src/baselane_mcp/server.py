@@ -21,7 +21,7 @@ from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
-from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots
+from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots
 
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
@@ -221,6 +221,55 @@ def search_saved_transaction_snapshot(name: str, start_date: str | None = None, 
         end_date=end_date, account_id=account_id, property_id=property_id, category_id=category_id,
         pending=pending, limit=limit, offset=offset, missing_property=missing_property,
         missing_category=missing_category, merchant=merchant, min_amount=min_amount, max_amount=max_amount)
+
+
+def _saved_review(name, review, *args):
+    rows, = _load_snapshots(Connector.from_environment().state_dir, name)
+    result = review(rows, *args)
+    result['snapshot_name'] = name
+    result['source'] = 'saved local snapshot; freshness and completeness are not independently verified'
+    return result
+
+
+@mcp.tool()
+def review_saved_transaction_tags(name: str, start_date: str, end_date: str, include_pending: bool = False,
+                                  limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review missing tags in a locally saved transaction snapshot."""
+    return _saved_review(name, _review_tags, start_date, end_date, include_pending, limit, offset)
+
+
+@mcp.tool()
+def suggest_saved_transaction_tags(name: str, start_date: str, end_date: str,
+                                   limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Suggest tags using merchant history from a locally saved snapshot."""
+    return _saved_review(name, _suggest_tags, start_date, end_date, limit, offset)
+
+
+@mcp.tool()
+def review_saved_duplicate_transactions(name: str, start_date: str, end_date: str, include_pending: bool = False,
+                                        limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Find possible duplicates in a locally saved snapshot."""
+    return _saved_review(name, _review_duplicates, start_date, end_date, include_pending, limit, offset)
+
+
+@mcp.tool()
+def find_saved_transfer_candidates(name: str, start_date: str, end_date: str, max_lag_days: int = 5,
+                                   include_pending: bool = False, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Find possible transfer pairs in a locally saved snapshot."""
+    from baselane_mcp.live_reads import review_transfer_snapshot
+    return _saved_review(name, review_transfer_snapshot, start_date, end_date, max_lag_days, include_pending, limit, offset)
+
+
+@mcp.tool()
+def compare_saved_transaction_snapshots(before_name: str, after_name: str, limit: int = 100,
+                                        offset: int = 0) -> dict[str, Any]:
+    """Compare two locally saved snapshots; removal does not prove deletion."""
+    from baselane_mcp.snapshot_diff import compare_snapshots
+    before, after = _load_snapshots(Connector.from_environment().state_dir, before_name, after_name)
+    result = compare_snapshots(before, after, limit, offset)
+    result.update({'before_name': before_name, 'after_name': after_name,
+                   'source': 'saved local snapshots; freshness and completeness are not independently verified'})
+    return result
 
 
 @mcp.tool()

@@ -10,6 +10,31 @@ from baselane_mcp.connector import Connector
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def test_mcp_reviews_saved_snapshots_without_live_requests(self):
+        def row(ident, amount, account, **changes):
+            data = {'id': ident, 'date': '2026-01-03', 'amount': amount, 'merchantName': 'Shop',
+                    'bankAccountId': account, 'propertyId': None, 'tagId': None,
+                    'pending': False, 'isSplit': False, 'isDeleted': False}
+            data.update(changes)
+            return data
+        rows = [row('1', '-10', 'a'), row('2', '-10', 'a'), row('3', '10', 'b')]
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            connector = Connector(Path(root) / 'headers', Path(root) / 'state')
+            connector._request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+            with patch.object(server.Connector, 'from_environment', return_value=connector):
+                server.save_live_transaction_snapshot('before')
+                rows.append(row('4', '20', 'c', propertyId='p', tagId='t'))
+                server.save_live_transaction_snapshot('after')
+                connector._request = lambda _: self.fail('unexpected live request')
+                dates = ('2026-01-01', '2026-01-31')
+                self.assertEqual(server.review_saved_transaction_tags('before', *dates)['matched'], 3)
+                self.assertEqual(server.suggest_saved_transaction_tags('before', *dates)['matched'], 3)
+                self.assertEqual(server.review_saved_duplicate_transactions('before', *dates)['matched_groups'], 1)
+                self.assertEqual(server.find_saved_transfer_candidates('before', *dates)['matched'], 2)
+                compared = server.compare_saved_transaction_snapshots('before', 'after')
+                self.assertEqual(compared['counts'], {'added': 1, 'removed': 0, 'changed': 0})
+                self.assertIn('freshness', compared['source'])
+
     def test_mcp_tools_save_list_and_search_without_a_second_live_read(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             connector = Connector(Path(root) / 'headers', Path(root) / 'state')
