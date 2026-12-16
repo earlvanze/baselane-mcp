@@ -1,4 +1,4 @@
-"""Local CSV workflows; reports are printed to stdout and may contain private data."""
+"""Local ledger workflows; reports are printed to stdout and may contain private data."""
 import argparse
 import csv
 import json
@@ -29,6 +29,13 @@ def main() -> None:
     report.add_argument('--property-id', help='Restrict the report to this property')
     report.add_argument('--exclude-manual', action='store_true', help='Exclude manual transactions')
     report.add_argument('--include-pending', action='store_true', help='Include pending transactions')
+    tags = sub.add_parser('review-tags', help='Review missing tags in an exported transaction snapshot')
+    tags.add_argument('--ledger', required=True, help='JSON file created by export-transactions')
+    tags.add_argument('--start-date', required=True, help='Inclusive YYYY-MM-DD')
+    tags.add_argument('--end-date', required=True, help='Inclusive YYYY-MM-DD')
+    tags.add_argument('--include-pending', action='store_true', help='Include pending transactions')
+    tags.add_argument('--limit', type=int, default=100, help='Maximum candidates per page (1–500)')
+    tags.add_argument('--offset', type=int, default=0, help='Number of matching candidates to skip')
     args = parser.parse_args()
     try:
         if args.command == 'export-transactions':
@@ -47,6 +54,17 @@ def main() -> None:
                 classifications = json.load(handle)
             result = profit_loss(ledger['transactions'], classifications, args.start_date, args.end_date,
                                  args.currency, args.property_id, not args.exclude_manual, args.include_pending)
+            result['source'] = 'caller-supplied export; completeness and freshness are not verified'
+            print(json.dumps(result, indent=2))
+            return
+        if args.command == 'review-tags':
+            from baselane_mcp.tag_review import review_tags
+            with open(args.ledger, encoding='utf-8-sig') as handle:
+                ledger = json.load(handle)
+            if not isinstance(ledger, dict) or not isinstance(ledger.get('transactions'), list):
+                raise ValueError('ledger JSON must contain a transactions array')
+            result = review_tags(ledger['transactions'], args.start_date, args.end_date,
+                                 args.include_pending, args.limit, args.offset)
             result['source'] = 'caller-supplied export; completeness and freshness are not verified'
             print(json.dumps(result, indent=2))
             return

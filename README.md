@@ -141,6 +141,14 @@ baselane-workflows export-transactions --output /absolute/path/to/private-direct
 
 The command creates a new private JSON file and refuses to overwrite an existing path. The destination directory must be private under the same ownership and ACL rules as the state directory. Values are preserved as returned by the API; the JSON includes sensitive financial records, not credentials. The snapshot excludes hidden and deleted transactions. Pagination checks cannot guarantee a point-in-time snapshot while the ledger changes. This export uses the unofficial API and has synthetic tests but has not been validated live.
 
+Review missing tags from the saved snapshot without connecting or sending the ledger through MCP:
+
+```sh
+baselane-workflows review-tags --ledger /private/ledger.json --start-date 2026-01-01 --end-date 2026-01-31 --limit 100 --offset 0
+```
+
+Use `--offset` for later pages and `--include-pending` to include pending transactions. Every page uses the same saved file; its completeness and freshness cannot be established by the command. The output contains private financial data.
+
 Run the same P&L review locally against a saved snapshot, without sending the ledger through the MCP conversation. Create a JSON object mapping category IDs to `income`, `expense`, or `exclude`, then run:
 
 ```sh
