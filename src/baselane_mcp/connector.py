@@ -136,7 +136,7 @@ class Connector:
         return row
 
     def read_split_parent(self, transaction_id: str) -> dict[str, Any]:
-        fields = FIELDS + ' merchantName note parentId isSplit splitTransactions { id amount date merchantName propertyId tagId parentId isDeleted }'
+        fields = FIELDS + ' isManual merchantName note parentId isSplit splitTransactions { id amount date merchantName propertyId tagId parentId isDeleted }'
         query = 'query SplitRead { transactionById(id: ' + json.dumps(transaction_id) + ') { ' + fields + ' } }'
         result = self._request({'operationName': 'SplitRead', 'query': query, 'variables': {}})
         row = (result.get('data') or {}).get('transactionById')

@@ -104,9 +104,12 @@ def prepare_live_profit_loss(classifications: dict[str, str], start_date: str, e
                              property_id: str | None = None, include_manual: bool = True,
                              include_pending: bool = False) -> dict[str, Any]:
     """Report a paginated visible live transaction snapshot using caller-supplied classifications."""
-    rows = read_transactions(Connector.from_environment()._request)
+    connector = Connector.from_environment()
+    rows = read_transactions(connector._request)
+    from baselane_mcp.profit_loss import reconcile_live_split_parents
+    rows = reconcile_live_split_parents(rows, connector.read_split_parent)
     result = _profit_loss(rows, classifications, start_date, end_date, currency, property_id, include_manual, include_pending)
-    result['source'] = 'visible live transaction snapshot; excludes hidden and deleted rows'
+    result['source'] = 'visible live transaction snapshot; excludes hidden and deleted rows, except verified split parents used only for reconciliation'
     return result
 
 

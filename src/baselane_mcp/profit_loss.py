@@ -30,6 +30,49 @@ def _id(value: Any, *, nullable=False) -> str | None:
     return str(value)
 
 
+def reconcile_live_split_parents(rows, read_parent):
+    """Verify omitted split parents against their authoritative child lists."""
+    by_id = {_id(row['id']): row for row in rows}
+    if len(by_id) != len(rows):
+        raise ValueError('duplicate transaction ID')
+    groups = defaultdict(list)
+    for row in rows:
+        parent_id = _id(row.get('parentId'), nullable=True)
+        if parent_id is not None and parent_id not in by_id and row.get('isDeleted') is False:
+            groups[parent_id].append(row)
+    parents = []
+    for parent_id, children in groups.items():
+        parent = read_parent(parent_id)
+        if not isinstance(parent, dict) or _id(parent.get('id')) != parent_id:
+            raise ValueError('split parent response does not match the requested transaction')
+        remote_children = parent.get('splitTransactions')
+        if not isinstance(remote_children, list) or any(not isinstance(child, dict) or type(child.get('isDeleted')) is not bool for child in remote_children):
+            raise ValueError('split parent response has an incomplete child list')
+        remote = {}
+        for child in remote_children:
+            if child['isDeleted']:
+                continue
+            child_id = _id(child.get('id'))
+            if child_id in remote:
+                raise ValueError('duplicate split child ID')
+            remote[child_id] = child
+        if set(remote) != {_id(child['id']) for child in children}:
+            raise ValueError('split child list differs from the visible snapshot')
+        for child in children:
+            current = remote[_id(child['id'])]
+            try:
+                matches = (_money(current['amount']) == _money(child['amount'])
+                           and _date(current['date'], row=True) == _date(child['date'], row=True)
+                           and all(_id(current[field], nullable=True) == _id(child[field], nullable=True)
+                                   for field in ('parentId', 'propertyId', 'tagId')))
+            except KeyError as exc:
+                raise ValueError('split child response is incomplete') from exc
+            if not matches:
+                raise ValueError('split child changed since the visible snapshot')
+        parents.append(parent)
+    return rows + parents
+
+
 def profit_loss(rows: list[dict[str, Any]], classifications: dict[str, str], start_date: str, end_date: str,
                 currency: str, property_id: str | None = None, include_manual: bool = True,
                 include_pending: bool = False) -> dict[str, Any]:
