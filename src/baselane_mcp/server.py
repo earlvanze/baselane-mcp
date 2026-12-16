@@ -268,28 +268,37 @@ def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, s
 
 @mcp.tool()
 def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100,
-                                   offset: int = 0, due_date_start: str | None = None) -> dict[str, Any]:
-    """Review current live invoices, optionally limiting due dates to a starting date."""
+                                   offset: int = 0, due_date_start: str | None = None,
+                                   lease_id: str | None = None) -> dict[str, Any]:
+    """Review current live invoices, optionally limiting due dates or selecting one lease."""
     # Validate caller arguments before making a live request.
     _review_invoice_aging([], as_of_date, [state], limit, offset)
     if due_date_start is not None and _date(due_date_start) > _date(as_of_date):
         raise ValueError('due_date_start must not follow as_of_date')
+    if lease_id is not None and (not isinstance(lease_id, str) or not lease_id.strip()):
+        raise ValueError('lease_id must be a nonempty string')
     request = Connector.from_environment()._request
+    lease_filter = {'lease_id': lease_id} if lease_id is not None else {}
     if due_date_start is None:
-        source = _invoices(request, state=state)
+        source = _invoices(request, state=state, **lease_filter)
     else:
-        source = _invoices_by_due_date(request, due_date_start, as_of_date, state=state)
+        source = _invoices_by_due_date(request, due_date_start, as_of_date, state=state, **lease_filter)
     # The server filter is a summary group, not necessarily an invoice's state.
     # Review every returned invoice using the actual states in the response.
     actual_states = set()
     for invoice in source['invoices']:
         if not isinstance(invoice, dict) or not isinstance(invoice.get('state'), str) or not invoice['state'].strip():
             raise ValueError('invoice state must be a nonempty string')
+        if lease_id is not None and (type(invoice.get('leaseId')) not in (str, int)
+                                     or str(invoice['leaseId']) != lease_id):
+            raise ValueError('invoice is outside the requested lease')
         actual_states.add(invoice['state'])
     result = _review_invoice_aging(source['invoices'], as_of_date, sorted(actual_states) or [state], limit, offset)
     result['states'] = sorted(actual_states)
     result['baselane_filter_state'] = state
     result['baselane_count'] = source['count']
+    if lease_id is not None:
+        result['lease_id'] = lease_id
     if due_date_start is None:
         result['note'] += ' The live invoice query has no verified pagination or completeness guarantee.'
     else:

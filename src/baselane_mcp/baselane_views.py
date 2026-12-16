@@ -243,6 +243,9 @@ def invoices_by_due_date(request: Callable, start_date: str, end_date: str,
         for invoice in batch:
             if not isinstance(invoice, dict):
                 raise RetagError('invoice window contains an invalid record')
+            if lease_id is not None and (type(invoice.get('leaseId')) not in (str, int)
+                                         or str(invoice['leaseId']) != lease_id):
+                raise RetagError('invoice window contains a record outside the requested lease')
             ident = invoice.get('id')
             if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
                 raise RetagError('invoice window contains a missing or duplicate ID')

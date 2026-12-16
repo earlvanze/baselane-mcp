@@ -60,3 +60,22 @@ class RentReviewTests(unittest.TestCase):
                 with self.subTest(start=start), self.assertRaises(ValueError):
                     review_live_rent_invoice_aging('2026-03-31', 'OPEN', due_date_start=start)
             connector.assert_not_called()
+
+    def test_live_aging_checks_requested_lease_in_both_read_modes(self):
+        row = {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01', 'leaseId': 42}
+        response = {'invoices': [row], 'count': 1, 'windows_read': 1, 'note': 'Window note.'}
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, \
+             patch('baselane_mcp.server._invoices', return_value=response) as direct, \
+             patch('baselane_mcp.server._invoices_by_due_date', return_value=response) as windowed:
+            for start in (None, '2026-01-01'):
+                result = review_live_rent_invoice_aging('2026-03-31', 'OPEN', due_date_start=start, lease_id='42')
+                self.assertEqual((result['lease_id'], result['matched']), ('42', 1))
+                with self.assertRaisesRegex(ValueError, 'outside the requested lease'):
+                    review_live_rent_invoice_aging('2026-03-31', 'OPEN', due_date_start=start, lease_id='other')
+            direct.assert_any_call(connector.return_value._request, state='OPEN', lease_id='42')
+            windowed.assert_any_call(connector.return_value._request, '2026-01-01', '2026-03-31',
+                                     state='OPEN', lease_id='42')
+            connector.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_rent_invoice_aging('2026-03-31', 'OPEN', lease_id=' ')
+            connector.assert_not_called()
