@@ -1,3 +1,4 @@
+import csv
 import os
 import tempfile
 import unittest
@@ -8,6 +9,31 @@ from baselane_mcp import saved_rent, server
 
 
 class SavedRentTests(unittest.TestCase):
+    def test_export_all_invoices_privately_offline_without_overwrite(self):
+        rows = [{'id': str(i), 'dueDate': '2026-01-01', 'amount': '1.20',
+                 'name': '=unsafe', 'propertyUnit': {'propertyId': 7}} for i in range(510)]
+        source = {'invoices': rows, 'count': len(rows), 'windows_read': 1}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            with patch('baselane_mcp.saved_rent.invoices_by_due_date', return_value=source):
+                saved_rent.save(state, 'january', object(), 'DUE_DATE', '2026-01-01', '2026-01-31')
+            path = Path(root) / 'invoices.csv'
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
+                    patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
+                self.assertEqual(server.export_saved_rent_invoice_snapshot_csv('january', str(path))['invoices'], 510)
+                with path.open(encoding='utf-8', newline='') as handle:
+                    exported = list(csv.DictReader(handle))
+                self.assertEqual(len(exported), 510)
+                self.assertEqual(exported[0]['name'], "'=unsafe")
+                self.assertEqual(exported[0]['amount'], '1.20')
+                self.assertEqual(exported[0]['propertyUnit'], '{"propertyId":7}')
+                if os.name != 'nt':
+                    self.assertEqual(path.stat().st_mode & 0o077, 0)
+                with self.assertRaises(FileExistsError):
+                    server.export_saved_rent_invoice_snapshot_csv('january', str(path))
+                with self.assertRaises(ValueError):
+                    server.export_saved_rent_invoice_snapshot_csv('january', 'relative.csv')
+
     def test_compare_captures_offline_requires_matching_scope_and_pages_changes(self):
         old = [{'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN'},
                {'id': 'b', 'dueDate': '2026-01-02', 'state': 'OPEN'}]
