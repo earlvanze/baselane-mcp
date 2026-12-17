@@ -20,6 +20,7 @@ from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_t
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
+from baselane_mcp.browser_upload import inspect as _inspect_browser_uploads, prepare as _prepare_browser_upload, apply as _apply_browser_upload, receipt as _browser_upload_receipt, receipts as _browser_upload_receipts
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, filter_transaction_snapshot_for_export as _filter_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
@@ -160,6 +161,36 @@ def get_browser_field_receipt(sha256: str) -> dict[str, Any]:
 def list_browser_field_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List private browser field receipts, including their values."""
     return _browser_field_receipts(_local_state(), limit, offset)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_uploads(offset: int = 0, limit: int = 100) -> dict[str, Any]:
+    """List file inputs, including hidden inputs, in the existing Baselane tab."""
+    return _inspect_browser_uploads(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_upload(index: int, path: str, intent: str) -> dict[str, Any]:
+    """Preview selecting a local file; choosing it can immediately upload it."""
+    return _prepare_browser_upload(index, path, intent)
+
+
+@mcp.tool()
+def apply_browser_upload(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Select an exactly approved local file and inspect the resulting live state."""
+    return _apply_browser_upload(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool()
+def get_browser_upload_receipt(sha256: str) -> dict[str, Any]:
+    """Read a private local file-selection receipt."""
+    return _browser_upload_receipt(_local_state(), sha256)
+
+
+@mcp.tool()
+def list_browser_upload_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List private file-selection receipts, including uncertain attempts."""
+    return _browser_upload_receipts(_local_state(), limit, offset)
 
 
 @mcp.tool()
