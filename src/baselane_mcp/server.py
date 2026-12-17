@@ -753,7 +753,7 @@ def review_unit_leases(leases: list[dict[str, Any]], unit_id: str,
     return _review_unit_leases(leases, unit_id, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def review_live_unit_leases(states: list[str], unit_id: str, limit: int = 100,
                             offset: int = 0, page_size: int = 100) -> dict[str, Any]:
     """Review current leases for one unit within selected Baselane states."""
@@ -772,7 +772,7 @@ def review_lease_expirations(leases: list[dict[str, Any]], start_date: str, end_
     return _review_lease_expirations(leases, start_date, end_date, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def review_live_lease_expirations(states: list[str], start_date: str, end_date: str,
                                   limit: int = 100, offset: int = 0, page_size: int = 100) -> dict[str, Any]:
     """Review end dates for all current leases in the supplied Baselane states."""
@@ -798,7 +798,7 @@ def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, s
     return _review_invoice_aging(invoices, as_of_date, states, limit, offset, property_id, include_amounts, unit_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def review_live_rent_invoice_aging(as_of_date: str, state: str | None = None, limit: int = 100,
                                    offset: int = 0, due_date_start: str | None = None,
                                    lease_id: str | None = None, property_id: str | None = None,
@@ -884,7 +884,7 @@ def review_rent_payment_dates(invoices: list[dict[str, Any]], start_date: str, e
     return _review_payment_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def review_live_rent_payment_dates(start_date: str, end_date: str, lease_id: str | None = None,
                                    state: str | None = None, limit: int = 100, offset: int = 0,
                                    property_id: str | None = None, include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
@@ -909,7 +909,7 @@ def review_rent_due_dates(invoices: list[dict[str, Any]], start_date: str, end_d
     return _review_due_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def review_live_rent_due_dates(start_date: str, end_date: str, lease_id: str | None = None,
                                state: str | None = None, limit: int = 100, offset: int = 0,
                                property_id: str | None = None, include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
