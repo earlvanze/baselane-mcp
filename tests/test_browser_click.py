@@ -146,9 +146,46 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
                 finally:
                     release.set()
                 self.assertEqual(a.result(timeout=10)['status'], 'requested')
-                with self.assertRaisesRegex(ValueError, 'already have a receipt'):
+                with self.assertRaisesRegex(ValueError, 'distinct intent_id'):
                     b.result(timeout=10)
                 self.assertEqual(run.call_count, 1)
+
+    def test_repeated_click_requires_distinct_intent_and_uncertain_resolution(self):
+        from baselane_mcp import browser_click, browser_point
+        for module, args, control in (
+            (browser_click, (0,), {'kind':'button','label':'Next','disabled':False}),
+            (browser_point, (0.5, 0.5), {'kind':'point:'+'a'*64,'label':'Next','disabled':False}),
+        ):
+            with self.subTest(module=module.__name__), tempfile.TemporaryDirectory() as directory, \
+                 patch('baselane_mcp.connector.windows_private', return_value=True), \
+                 patch.object(module, '_browser_target', return_value=(9222, 'tab')), \
+                 patch.object(module, '_run', return_value={'control':control, 'snapshot':'b'*64}) as run:
+                state = Path(directory)
+                first = module.prepare(*args, 'First')
+                run.return_value = {'status':'requested'}
+                self.assertEqual(module.apply(state, first['proposal'], first['sha256'], True)['status'], 'requested')
+                run.return_value = {'control':control, 'snapshot':'b'*64}
+                no_id = module.prepare(*args, 'Changed description')
+                with self.assertRaises(ValueError): module.apply(state, no_id['proposal'], no_id['sha256'], True)
+                second = module.prepare(*args, 'Second', 'second')
+                run.return_value = {'error':'browser_request_failed'}
+                self.assertEqual(module.apply(state, second['proposal'], second['sha256'], True)['error'], 'click_outcome_uncertain')
+                run.return_value = {'control':control, 'snapshot':'b'*64}
+                third = module.prepare(*args, 'Third', 'third')
+                with self.assertRaises(ValueError): module.apply(state, third['proposal'], third['sha256'], True)
+                with self.assertRaises(ValueError): browser_click.resolve_receipt(state, second['sha256'], 'verified_not_applied', 'Checked')
+                with self.assertRaises(ValueError): browser_click.resolve_receipt(state, second['sha256'], 'unknown', 'Checked', True)
+                browser_click.resolve_receipt(state, second['sha256'], 'verified_not_applied', 'Checked', True)
+                self.assertEqual(browser_click.receipt(state, second['sha256'])['receipt']['resolution']['evidence'], 'Checked')
+                with self.assertRaises(ValueError): browser_click.resolve_receipt(state, second['sha256'], 'verified_applied', 'Checked', True)
+                reused = module.prepare(*args, 'Different wording', 'second')
+                with self.assertRaises(ValueError): module.apply(state, reused['proposal'], reused['sha256'], True)
+                run.return_value = {'status':'requested'}
+                self.assertEqual(module.apply(state, third['proposal'], third['sha256'], True)['status'], 'requested')
+                self.assertEqual(browser_click.receipts(state)['receipts'][1]['resolution']['outcome'], 'verified_not_applied')
+                with self.assertRaises(ValueError): module.apply(state, second['proposal'], second['sha256'], True)
+                for invalid in ('', 'bad id', 'x'*129, 1):
+                    with self.assertRaises(ValueError): module.prepare(*args, 'Step', invalid)
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_dialog_option_is_previewed_and_clicked(self):

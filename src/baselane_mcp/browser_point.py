@@ -1,10 +1,9 @@
 """Preview and dispatch a click at a reviewed viewport position."""
 import hmac
-import json
 import math
 import re
 
-from baselane_mcp.browser_click import _proposal_digest, _run
+from baselane_mcp.browser_click import _proposal_digest, _run, _intent_id, _tables, _check_repeat
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.graphql_mutation import _database, _json
 
@@ -76,8 +75,9 @@ def _arguments(x, y, intent):
         raise ValueError('intent must describe the action in 1 to 2000 characters')
 
 
-def prepare(x, y, intent):
+def prepare(x, y, intent, intent_id=None):
     _arguments(x, y, intent)
+    _intent_id(intent_id)
     target = _browser_target()
     if isinstance(target, dict):
         return target
@@ -87,6 +87,8 @@ def prepare(x, y, intent):
         return result
     proposal = {'x':x, 'y':y, 'intent':intent.strip(), 'target_id':target_id,
                 'control':result['control'], 'snapshot':result['snapshot']}
+    if intent_id is not None:
+        proposal['intent_id'] = intent_id
     return {'proposal':proposal, 'sha256':_proposal_digest(proposal),
             'note':'Review the screenshot, point, target, account and effect. The preview does not prove what the click will do.'}
 
@@ -94,9 +96,12 @@ def prepare(x, y, intent):
 def apply(state_dir, proposal, sha256, confirm=False):
     if confirm is not True:
         raise ValueError('explicit approval of this exact click is required')
-    if not isinstance(proposal, dict) or set(proposal) != {'x','y','intent','target_id','control','snapshot'}:
+    if not isinstance(proposal, dict) or set(proposal) not in ({'x','y','intent','target_id','control','snapshot'}, {'x','y','intent','target_id','control','snapshot','intent_id'}):
         raise ValueError('invalid click proposal')
     _arguments(proposal['x'], proposal['y'], proposal['intent'])
+    _intent_id(proposal.get('intent_id'))
+    if 'intent_id' in proposal and proposal['intent_id'] is None:
+        raise ValueError('invalid click intent_id')
     control = proposal['control']
     if (not isinstance(proposal['target_id'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', proposal['target_id'])
             or not isinstance(proposal['snapshot'], str) or not re.fullmatch(r'[0-9a-f]{64}', proposal['snapshot'])
@@ -114,14 +119,11 @@ def apply(state_dir, proposal, sha256, confirm=False):
     if target_id != proposal['target_id']:
         return {'error':'browser_target_changed'}
     with _database(state_dir) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        _tables(db)
         if db.execute('SELECT 1 FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this click; investigate before retrying')
-        for (prior_json,) in db.execute('SELECT proposal FROM browser_click_receipts'):
-            prior = json.loads(prior_json)
-            if (prior.get('target_id') == target_id and prior.get('snapshot') == proposal['snapshot']
-                    and prior.get('control', {}).get('kind') == control['kind']):
-                raise ValueError('this target and page snapshot already have a receipt; investigate before retrying')
+        _check_repeat(db, proposal, lambda prior: prior.get('target_id') == target_id and prior.get('snapshot') == proposal['snapshot']
+                      and prior.get('control', {}).get('kind') == control['kind'])
         db.execute('INSERT INTO browser_click_receipts VALUES (?, ?, ?)', (sha256, _json(proposal), 'applying'))
         db.commit()
         result = _run(port, target_id, {'mode':'apply','x':proposal['x'],'y':proposal['y'],
