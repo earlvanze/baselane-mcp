@@ -101,9 +101,10 @@ def get_live_bank_interest_summary() -> dict[str, Any]:
 
 @mcp.tool()
 def prepare_manual_transaction(merchant_name: str, amount: str, transaction_date: str, property_id: str,
-                               category_id: str, note: str, evidence: str) -> dict[str, Any]:
+                               category_id: str, note: str, evidence: str, unit_id: str | None = None,
+                               entity_id: int | None = None) -> dict[str, Any]:
     """Preview a non-cash manual accounting entry; amount is a signed decimal string."""
-    return _preview_manual(merchant_name, amount, transaction_date, property_id, category_id, note, evidence)
+    return _preview_manual(merchant_name, amount, transaction_date, property_id, category_id, note, evidence, unit_id, entity_id)
 
 
 @mcp.tool()

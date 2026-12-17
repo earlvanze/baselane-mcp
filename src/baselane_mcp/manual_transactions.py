@@ -25,10 +25,16 @@ def _hash(value):
 
 
 def preview_manual_transaction(merchant_name: str, amount: str, transaction_date: str, property_id: str,
-                               category_id: str, note: str, evidence: str) -> dict[str, Any]:
+                               category_id: str, note: str, evidence: str, unit_id: str | None = None,
+                               entity_id: int | None = None) -> dict[str, Any]:
     values = (merchant_name, amount, transaction_date, property_id, category_id, note, evidence)
     if any(not isinstance(value, str) or not value.strip() or len(value) > 4000 for value in values):
         raise RetagError('all fields must be nonempty strings of at most 4000 characters')
+    if unit_id is not None and (not isinstance(unit_id, str) or not unit_id.strip()
+                                or unit_id != unit_id.strip() or len(unit_id) > 4000):
+        raise RetagError('unit_id must be a nonempty ID without surrounding whitespace')
+    if entity_id is not None and (type(entity_id) is not int or not 1 <= entity_id < 1 << 31):
+        raise RetagError('entity_id must be a positive GraphQL integer')
     try:
         if date.fromisoformat(transaction_date).isoformat() != transaction_date:
             raise ValueError()
@@ -40,6 +46,8 @@ def preview_manual_transaction(merchant_name: str, amount: str, transaction_date
     proposal = {'version': 1, 'merchant_name': merchant_name, 'amount': format(money, '.2f'),
                 'date': transaction_date, 'property_id': property_id, 'category_id': category_id,
                 'note': note, 'evidence': evidence, 'bank_account_id': None}
+    if unit_id is not None or entity_id is not None:
+        proposal.update({'version': 2, 'unit_id': unit_id, 'entity_id': entity_id})
     return {'proposal': proposal, 'sha256': _hash(proposal)}
 
 
@@ -65,8 +73,9 @@ def _matches(row, proposal):
             and _money(row['amount']) == Decimal(proposal['amount']))
 
 
-def _read_one(connector, identifier):
-    query = 'query ManualTransactionRead($id: ID!) { transactionById(id: $id) { id merchantName amount date propertyId tagId bankAccountId isManual isDeleted note } }'
+def _read_one(connector, identifier, extended=False):
+    extra = ' unitId entityId' if extended else ''
+    query = 'query ManualTransactionRead($id: ID!) { transactionById(id: $id) { id merchantName amount date propertyId tagId bankAccountId isManual isDeleted note' + extra + ' } }'
     response = connector._request({'operationName': 'ManualTransactionRead', 'query': query, 'variables': {'id': identifier}})
     return (response.get('data') or {}).get('transactionById')
 
@@ -74,9 +83,10 @@ def _read_one(connector, identifier):
 def apply_manual_transaction(connector, proposal, digest):
     from baselane_mcp.connector import _private_file, _state_directory
     try:
-        if not isinstance(proposal, dict) or set(proposal) != {'version', 'merchant_name', 'amount', 'date', 'property_id', 'category_id', 'note', 'evidence', 'bank_account_id'}:
+        basic = {'version', 'merchant_name', 'amount', 'date', 'property_id', 'category_id', 'note', 'evidence', 'bank_account_id'}
+        if not isinstance(proposal, dict) or set(proposal) not in (basic, basic | {'unit_id', 'entity_id'}):
             raise ValueError()
-        fresh = preview_manual_transaction(proposal['merchant_name'], proposal['amount'], proposal['date'], proposal['property_id'], proposal['category_id'], proposal['note'], proposal['evidence'])
+        fresh = preview_manual_transaction(proposal['merchant_name'], proposal['amount'], proposal['date'], proposal['property_id'], proposal['category_id'], proposal['note'], proposal['evidence'], proposal.get('unit_id'), proposal.get('entity_id'))
         if fresh['proposal'] != proposal or fresh['sha256'] != digest:
             raise ValueError()
     except (KeyError, TypeError, ValueError) as exc:
@@ -110,7 +120,7 @@ def apply_manual_transaction(connector, proposal, digest):
                 db.execute('INSERT INTO receipts (entry_key, digest, status, transaction_id, proposal_json) VALUES (?, ?, ?, NULL, ?) ON CONFLICT(entry_key) DO UPDATE SET digest=excluded.digest, status=excluded.status, transaction_id=NULL, proposal_json=excluded.proposal_json',
                            (key, digest, 'applying', json.dumps(proposal, ensure_ascii=False)))
                 variables = {'merchantName': proposal['merchant_name'], 'note': proposal['note'], 'tagId': proposal['category_id'],
-                             'propertyId': proposal['property_id'], 'unitId': None, 'entityId': None, 'date': proposal['date'],
+                             'propertyId': proposal['property_id'], 'unitId': proposal.get('unit_id'), 'entityId': proposal.get('entity_id'), 'date': proposal['date'],
                              'bankAccountId': None, 'amount': float(proposal['amount']), 'isReviewedByUser': True}
                 try:
                     response = connector._request({'operationName': 'createTransaction', 'query': _MUTATION, 'variables': variables})
@@ -120,9 +130,15 @@ def apply_manual_transaction(connector, proposal, digest):
                         raise ValueError('missing created transaction ID')
                     identifier = str(identifier)
                     db.execute('UPDATE receipts SET transaction_id=? WHERE entry_key=?', (identifier, key))
-                    row = _read_one(connector, identifier)
+                    row = _read_one(connector, identifier, proposal['version'] == 2)
                     if not _matches(row, proposal) or str(row['id']) != identifier or 'note' not in row or _note_text(row['note']) != proposal['note']:
                         raise ValueError('created entry does not match approval')
+                    if proposal.get('unit_id') is not None and (type(row.get('unitId')) not in (str, int)
+                            or str(row['unitId']) != proposal['unit_id']):
+                        raise ValueError('created entry unit does not match approval')
+                    if proposal.get('entity_id') is not None and (type(row.get('entityId')) is not int
+                            or row['entityId'] != proposal['entity_id']):
+                        raise ValueError('created entry entity does not match approval')
                     db.execute("UPDATE receipts SET status='verified' WHERE entry_key=? AND status='applying'", (key,))
                     return {'status': 'verified', 'sha256': digest, 'transaction': row}
                 except Exception as exc:
@@ -198,7 +214,7 @@ def list_manual_resolutions(connector, limit=50, offset=0):
 def get_manual_receipt(connector, proposal, digest):
     from baselane_mcp.connector import _private_file, _state_directory
     try:
-        fresh = preview_manual_transaction(proposal['merchant_name'], proposal['amount'], proposal['date'], proposal['property_id'], proposal['category_id'], proposal['note'], proposal['evidence'])
+        fresh = preview_manual_transaction(proposal['merchant_name'], proposal['amount'], proposal['date'], proposal['property_id'], proposal['category_id'], proposal['note'], proposal['evidence'], proposal.get('unit_id'), proposal.get('entity_id'))
         if fresh['proposal'] != proposal or fresh['sha256'] != digest:
             raise ValueError()
     except (KeyError, TypeError, ValueError) as exc:
