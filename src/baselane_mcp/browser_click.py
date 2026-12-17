@@ -158,7 +158,7 @@ def prepare(index, intent, intent_id=None):
     if intent_id is not None:
         proposal['intent_id'] = intent_id
     return {'proposal':proposal, 'sha256':_proposal_digest(proposal),
-            'note':'Review the actual page and intended effect. The snapshot does not cover iframe, shadow DOM, application memory or server state.'}
+            'note':'Review the actual page and intended effect. The snapshot includes open-shadow markup and form values, but does not cover iframe or closed-shadow-root contents, application memory or server state.'}
 
 
 def apply(state_dir, proposal, sha256, confirm=False):
