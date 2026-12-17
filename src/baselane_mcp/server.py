@@ -22,6 +22,7 @@ from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_a
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.operations import _date
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
+from baselane_mcp.accrual_previews import prepare_accrual_entries as _prepare_accrual_entries
 from baselane_mcp.tag_review import review_tags as _review_tags, _arguments as _tag_review_arguments
 from baselane_mcp.tag_suggestions import suggest_tags as _suggest_tags
 from baselane_mcp.duplicates import review_duplicates as _review_duplicates
@@ -161,6 +162,14 @@ def review_ledger(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def preview_monthly_accruals(config: dict[str, Any], rows: list[dict[str, Any]], month: str) -> dict[str, Any]:
     """Preview recurring accounting accruals against supplied ledger rows; no writes."""
     return _plan(config, rows, month)
+
+
+@mcp.tool()
+def prepare_monthly_accrual_entries(config: dict[str, Any], rows: list[dict[str, Any]], month: str,
+                                    property_ids: dict[str, str], category_ids: dict[str, str],
+                                    evidence: str) -> dict[str, Any]:
+    """Prepare separately approvable manual-entry previews from an offline accrual plan."""
+    return _prepare_accrual_entries(config, rows, month, property_ids, category_ids, evidence)
 
 
 @mcp.tool()
