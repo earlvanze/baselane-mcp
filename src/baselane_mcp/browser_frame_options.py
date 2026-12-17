@@ -3,6 +3,8 @@ import re
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_frame_connection import frame_connection
+
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_frame_controls import _CONTROLS, _call, _frame_identity
 
@@ -29,7 +31,7 @@ def inspect(frame_index, index, offset=0, limit=100):
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}',open_timeout=3,close_timeout=1,max_size=2000000,proxy=None) as top:
             frame_id,backend_id = _frame_identity(top,frame_index,1)
-            with connect(f'ws://127.0.0.1:{port}/devtools/page/{frame_id}',open_timeout=3,close_timeout=1,max_size=2000000,proxy=None) as frame:
+            with frame_connection(top, connect, port, frame_id, max_size=2000000) as frame:
                 expression = _OPTIONS.replace('CONTROL_INDEX',str(index)).replace('OPTION_OFFSET',str(offset)).replace('OPTION_LIMIT',str(limit))
                 result = _call(frame,1,'Runtime.evaluate',{'expression':expression,'returnByValue':True,'timeout':8000})
                 value = (result.get('result') or {}).get('value')

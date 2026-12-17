@@ -5,6 +5,8 @@ import re
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_frame_connection import frame_connection
+
 from baselane_mcp.browser_click import _intent_id, _proposal_digest, _run
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_form_entry import _arguments, _tables, _SCRIPT as _FORM
@@ -36,7 +38,8 @@ def prepare(frame_index, index, value, intent, intent_id=None):
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, frame_index, 1)
             parent = _parent_snapshot(top, 3)
-            result = _run(port, frame_id, {'mode':'preview','index':index,'value':value}, _SCRIPT, _ERRORS)
+            with frame_connection(top, connect, port, frame_id) as frame:
+                result = _run(port, frame_id, {'mode':'preview','index':index,'value':value}, _SCRIPT, _ERRORS, frame)
             if 'error' in result: return result
             if _frame_identity(top, frame_index, 4) != (frame_id, backend_id) or _parent_snapshot(top, 6) != parent:
                 return {'error':'page_changed'}
@@ -87,8 +90,9 @@ def apply(state_dir, proposal, sha256, confirm=False):
                 if (_frame_identity(top, proposal['frame_index'], 1) != (proposal['frame_id'], proposal['backend_id'])
                         or _parent_snapshot(top, 3) != proposal['parent_snapshot']):
                     raise ValueError('parent page changed')
-                result = _run(port, proposal['frame_id'], {'mode':'apply','index':proposal['index'],'value':proposal['value'],
-                              'control':c,'snapshot':proposal['snapshot']}, _SCRIPT, _ERRORS)
+                with frame_connection(top, connect, port, proposal['frame_id']) as frame:
+                    result = _run(port, proposal['frame_id'], {'mode':'apply','index':proposal['index'],'value':proposal['value'],
+                                  'control':c,'snapshot':proposal['snapshot']}, _SCRIPT, _ERRORS, frame)
             if result == {'status':'requested'}:
                 db.execute('UPDATE browser_form_receipts SET status = ? WHERE digest = ?', ('requested', sha256))
                 db.commit()
