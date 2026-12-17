@@ -315,6 +315,21 @@ class BaselaneViewsTests(unittest.TestCase):
             with self.subTest(row=row, filters=filters), self.assertRaises(RetagError):
                 invoices(response(row), **filters)
 
+    def test_invoice_date_filters_validate_returned_dates(self):
+        def response(row):
+            return lambda _: {'data': {'invoiceList': {'invoices': [row], 'count': 1}}}
+
+        due = {'dueDate': '2026-01-15T12:00:00Z'}
+        paid = {'invoiceCharge': {'paymentDate': '2026-01-15'}}
+        self.assertEqual(invoices(response(due), start_date='2026-01-15')['count'], 1)
+        self.assertEqual(invoices(response(paid), end_date='2026-01-15', date_type='PAYMENT_DATE')['count'], 1)
+        for row, filters in ((due, {'end_date': '2026-01-14'}),
+                             (paid, {'start_date': '2026-01-16', 'date_type': 'PAYMENT_DATE'}),
+                             ({}, {'start_date': '2026-01-01'}),
+                             ({'invoiceCharge': None}, {'end_date': '2026-01-31', 'date_type': 'PAYMENT_DATE'})):
+            with self.subTest(row=row, filters=filters), self.assertRaises(RetagError):
+                invoices(response(row), **filters)
+
     def test_invoice_date_windows_split_oversized_reads(self):
         calls = []
         def request(payload):

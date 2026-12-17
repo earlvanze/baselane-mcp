@@ -441,6 +441,16 @@ def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | N
                     or type(row.get(field)) not in (str, int) or str(row[field]) != requested):
                 label = 'invoice' if field == 'id' else 'lease'
                 raise RetagError(f'invoice response contains a record outside the requested {label}')
+        if start is not None or end is not None:
+            charge = row.get('invoiceCharge')
+            value = (row.get('dueDate') if date_type == 'DUE_DATE' else
+                     charge.get('paymentDate') if isinstance(charge, dict) else None)
+            try:
+                actual_date = transaction_date(value)
+            except ValueError as exc:
+                raise RetagError('invoice response contains a missing or invalid requested date') from exc
+            if (start is not None and actual_date < start) or (end is not None and actual_date > end):
+                raise RetagError('invoice response contains a record outside the requested date range')
     return {'invoices': result['invoices'], 'count': result['count'], 'amount': result.get('amount')}
 
 
