@@ -12,6 +12,8 @@ from baselane_mcp.connector import _NoRedirect
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
  const opaque = el => {
    // Native checkboxes and radios may intentionally use a transparent input with a visible label.
    let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
@@ -33,7 +35,7 @@ _SCRIPT = r'''(() => {
    const tag = el.tagName.toLowerCase();
    const role = el.getAttribute('role');
    const kind = tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : (['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'].includes(role) && !['button', 'a'].includes(tag) ? 'role:' + role : tag);
-   const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+   const label = (referencedLabel(el) || el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
      (['input', 'textarea'].includes(tag) ? el.getAttribute('placeholder') : '') ||
      (['button', 'a'].includes(tag) || ['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);

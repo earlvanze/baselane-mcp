@@ -8,6 +8,8 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
  const opaque = el => {
    // Native checkboxes and radios may intentionally use a transparent input with a visible label.
    let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
@@ -36,7 +38,7 @@ _SCRIPT = r'''(() => {
    const type = (el.type || '').toLowerCase();
    const sensitive = /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(
-       [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), ...(el.labels || [])].map(x => typeof x === 'string' ? x : (x?.innerText || '')).join(' '));
+       [el.name, el.id, el.getAttribute('aria-label'), referencedLabel(el), el.getAttribute('placeholder'), ...(el.labels || [])].map(x => typeof x === 'string' ? x : (x?.innerText || '')).join(' '));
    return !sensitive && (el.tagName === 'SELECT' || allowed.has(type) || aria) &&
      el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el) &&
      !el.closest('[hidden], [inert], [aria-hidden="true"]');
@@ -45,7 +47,7 @@ _SCRIPT = r'''(() => {
    const role = el.getAttribute('role');
    const aria = !['INPUT','SELECT'].includes(el.tagName) && ['option','checkbox','radio','switch','menuitemcheckbox','menuitemradio','tab'].includes(role);
    const type = aria ? 'aria:' + role : el.tagName === 'SELECT' ? 'select' : (el.type || '').toLowerCase();
-   const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+   const label = (referencedLabel(el) || el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
      (el.tagName === 'INPUT' ? el.getAttribute('placeholder') : '') || (aria ? el.innerText : '') || '')
      .replace(/\s+/g, ' ').trim().slice(0, 300);
    let state;
