@@ -12,6 +12,7 @@ from baselane_mcp.graphql_query import run_query as _run_graphql_query
 from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, submit as _submit_graphql_mutation, receipts as _graphql_mutation_receipts, get_receipt as _get_graphql_mutation_receipt, resolve_receipt as _resolve_graphql_mutation_receipt
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls
+from baselane_mcp.browser_field_value import inspect_browser_field_value as _inspect_browser_field_value
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
@@ -86,6 +87,12 @@ def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any
 def inspect_browser_form_state(offset: int = 0, limit: int = 100) -> dict[str, Any]:
     """Read visible selection, numeric and date states with control indexes; results may be private."""
     return _inspect_browser_form_state(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_field_value(index: int) -> dict[str, Any]:
+    """Read one visible text field by control index; the value may be private and untrusted."""
+    return _inspect_browser_field_value(index)
 
 
 @mcp.tool(annotations=LIVE_READ)
