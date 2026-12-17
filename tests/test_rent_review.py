@@ -268,6 +268,27 @@ class RentReviewTests(unittest.TestCase):
                 review_live_rent_invoice_aging('2026-03-31', 'OPEN', property_id=' ')
             connector.assert_not_called()
 
+    def test_unit_aging_filter_applies_before_counts_and_amounts(self):
+        rows = [
+            {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '5.10', 'propertyUnit': {'propertyId': 7, 'unitId': 2}},
+            {'id': 'b', 'state': 'OPEN', 'dueDate': '2026-02-01', 'amount': '2.30', 'propertyUnit': {'propertyId': 7, 'unitId': '2'}},
+            {'id': 'c', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '100.00', 'propertyUnit': {'propertyId': 7, 'unitId': 3}},
+            {'id': 'd', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '100.00', 'propertyUnit': {'propertyId': 7, 'unitId': True}},
+            {'id': 'e', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '100.00', 'propertyUnit': None},
+        ]
+        result = review_invoice_aging(rows, '2026-03-31', ['OPEN'], limit=1, property_id='7', unit_id='2', include_amounts=True)
+        self.assertEqual((result['unit_id'], result['source_rows'], result['matched'], result['gross_invoice_amount']), ('2', 5, 2, '7.40'))
+        self.assertEqual(result['property_breakdown'][0]['matched'], 2)
+        self.assertTrue(result['truncated'])
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, \
+             patch('baselane_mcp.server._invoices', return_value={'invoices': rows, 'count': len(rows)}):
+            live = review_live_rent_invoice_aging('2026-03-31', 'OPEN', unit_id='2', include_amounts=True)
+            self.assertEqual((live['matched'], live['baselane_count'], live['gross_invoice_amount']), (2, 5, '7.40'))
+            connector.reset_mock()
+            with self.assertRaises(ValueError):
+                review_live_rent_invoice_aging('2026-03-31', 'OPEN', unit_id=' ')
+            connector.assert_not_called()
+
     def test_live_wrapper_reports_upstream_count_and_validates_before_request(self):
         row = {'id': 'a', 'state': 'AWAITING_VERIFICATION', 'dueDate': '2026-01-01'}
         with patch('baselane_mcp.server.Connector.from_environment') as connector, \

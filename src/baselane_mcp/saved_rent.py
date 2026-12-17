@@ -173,9 +173,9 @@ def export_csv(state, name, output_path):
             'note': 'Private local capture may be stale or incomplete; CSV is not a lossless backup.'}
 
 
-def review_aging(state, name, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False):
+def review_aging(state, name, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False, unit_id=None):
     # Validate request arguments before accessing the capture.
-    review_invoice_aging([], as_of_date, states, limit, offset, property_id, include_amounts)
+    review_invoice_aging([], as_of_date, states, limit, offset, property_id, include_amounts, unit_id)
     capture = _load(state, name)
     if capture.get('date_type') != 'DUE_DATE':
         raise ValueError('aging requires a due-date invoice snapshot')
@@ -184,7 +184,7 @@ def review_aging(state, name, as_of_date, states, limit=100, offset=0, property_
         raise ValueError('as_of_date must fall within the captured due-date range')
     # Verify the capture still consists of valid, unique invoices within its recorded range.
     review_due_dates(capture.get('invoices'), capture['start_date'], capture['end_date'])
-    result = review_invoice_aging(capture['invoices'], as_of_date, states, limit, offset, property_id, include_amounts)
+    result = review_invoice_aging(capture['invoices'], as_of_date, states, limit, offset, property_id, include_amounts, unit_id)
     result['due_date_start'] = capture['start_date']
     result['due_date_end'] = capture['end_date']
     result['note'] += ' Invoices due before due_date_start and those without due dates are excluded.'
