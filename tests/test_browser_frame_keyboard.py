@@ -89,10 +89,11 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
 
     def test_dispatch_requires_correct_parent_focus_and_identity(self):
         p = self.proposal
-        def run(focus=True, changed=False, parent_changed=False, reload=False):
+        def run(focus=True, changed=False, parent_changed=False, reload=False, proposal=None):
+            proposal = proposal or p
             calls = []
             def call(ws, ident, method, params):
-                calls.append(method)
+                calls.append((method, params))
                 if method == 'DOM.resolveNode': return {'object':{'objectId':'owner'}}
                 if method == 'Runtime.callFunctionOn': return {'result':{'value':focus}}
                 return {}
@@ -103,14 +104,21 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
                  patch.object(frame_key, '_frame_identity', side_effect=[('frame',7), ('frame',8 if changed else 7), ('frame',7)]), \
                  patch.object(frame_key, '_run', return_value={'status':'requested'}), \
                  patch.object(frame_key, '_call', side_effect=call):
-                outcome = frame_key._dispatch(9222,p)
+                outcome = frame_key._dispatch(9222,proposal)
             return outcome, calls
-        self.assertEqual(run()[1].count('Input.dispatchKeyEvent'), 2)
+        self.assertEqual([m for m, _ in run()[1]].count('Input.dispatchKeyEvent'), 2)
+        outcome, calls = run(proposal={**p, 'key':'Space'})
+        self.assertTrue(outcome)
+        events = [params for method, params in calls if method == 'Input.dispatchKeyEvent']
+        self.assertEqual(events[0], {'type':'keyDown', 'key':' ', 'code':'Space',
+                         'windowsVirtualKeyCode':32, 'nativeVirtualKeyCode':32, 'text':' ', 'unmodifiedText':' '})
+        self.assertEqual(events[1]['key'], ' ')
+        self.assertEqual(events[1]['code'], 'Space')
         self.assertFalse(run(focus=False)[0])
-        self.assertNotIn('Input.dispatchKeyEvent', run(changed=True)[1])
-        self.assertNotIn('Input.dispatchKeyEvent', run(parent_changed=True)[1])
+        self.assertNotIn('Input.dispatchKeyEvent', [m for m, _ in run(changed=True)[1]])
+        self.assertNotIn('Input.dispatchKeyEvent', [m for m, _ in run(parent_changed=True)[1]])
         self.assertFalse(run(reload=True)[0])
-        self.assertEqual(run(reload=True)[1].count('Input.dispatchKeyEvent'), 1)
+        self.assertEqual([m for m, _ in run(reload=True)[1]].count('Input.dispatchKeyEvent'), 1)
 
     def test_rejects_unapproved_or_modified_proposal(self):
         p = self.proposal

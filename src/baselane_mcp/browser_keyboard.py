@@ -11,7 +11,7 @@ from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_screenshot import _frame
 from baselane_mcp.graphql_mutation import _database, _json
 
-_KEYS = {'Enter':13, 'Escape':27, 'Tab':9, 'ArrowUp':38, 'ArrowDown':40,
+_KEYS = {'Space':32, 'Enter':13, 'Escape':27, 'Tab':9, 'ArrowUp':38, 'ArrowDown':40,
          'ArrowLeft':37, 'ArrowRight':39, 'Home':36, 'End':35, 'PageUp':33, 'PageDown':34}
 _CLICKABLE = "if (!['button','a','tr'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};"
 if _CLICKABLE not in _CLICK_SCRIPT or ' el.click();' not in _CLICK_SCRIPT:
@@ -51,6 +51,16 @@ def prepare(index, key, intent, intent_id=None):
             'note':'Review the control, key, account and effect. Focusing and keyboard events may change data or submit a form.'}
 
 
+def _key_params(key, event_type):
+    value = ' ' if key == 'Space' else key
+    params = {'type':event_type, 'key':value, 'code':key,
+              'windowsVirtualKeyCode':_KEYS[key], 'nativeVirtualKeyCode':_KEYS[key]}
+    if event_type == 'keyDown' and key in ('Enter', 'Space'):
+        text = '\r' if key == 'Enter' else ' '
+        params.update(text=text, unmodifiedText=text)
+    return params
+
+
 def _dispatch(port, target_id, proposal):
     """Focus the revalidated control, then request key events on the same connection."""
     args = {'mode':'apply','index':proposal['index'],'control':proposal['control'],'snapshot':proposal['snapshot']}
@@ -76,16 +86,11 @@ def _dispatch(port, target_id, proposal):
                 return False
             if _frame(call(3, 'Page.getFrameTree', {})) != frame:
                 return False
-            params = {'type':'keyDown', 'key':key, 'code':key, 'windowsVirtualKeyCode':_KEYS[key],
-                      'nativeVirtualKeyCode':_KEYS[key]}
-            if key == 'Enter':
-                params.update(text='\r', unmodifiedText='\r')
-            call(4, 'Input.dispatchKeyEvent', params)
+            call(4, 'Input.dispatchKeyEvent', _key_params(key, 'keyDown'))
             # Do not send key-up into a new document after key-down.
             if _frame(call(5, 'Page.getFrameTree', {})) != frame:
                 return False
-            call(6, 'Input.dispatchKeyEvent', {'type':'keyUp', 'key':key, 'code':key,
-                                                'windowsVirtualKeyCode':_KEYS[key], 'nativeVirtualKeyCode':_KEYS[key]})
+            call(6, 'Input.dispatchKeyEvent', _key_params(key, 'keyUp'))
             return True
     except Exception:
         return False

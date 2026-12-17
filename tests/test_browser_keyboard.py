@@ -63,6 +63,13 @@ global.document={documentElement:{outerHTML:input.changed?'<html>changed</html>'
             self.assertTrue(browser_keyboard._dispatch(9222, 'tab', proposal))
         self.assertEqual([x['method'] for x in ws.messages], ['Page.getFrameTree','Runtime.evaluate','Page.getFrameTree','Input.dispatchKeyEvent','Page.getFrameTree','Input.dispatchKeyEvent'])
         self.assertEqual(ws.messages[3]['params']['text'], '\r')
+        ws=WS()
+        with patch.object(browser_keyboard, 'connect', return_value=ws):
+            self.assertTrue(browser_keyboard._dispatch(9222, 'tab', {**proposal, 'key':'Space'}))
+        self.assertEqual(ws.messages[3]['params'], {'type':'keyDown', 'key':' ', 'code':'Space',
+                         'windowsVirtualKeyCode':32, 'nativeVirtualKeyCode':32, 'text':' ', 'unmodifiedText':' '})
+        self.assertEqual(ws.messages[5]['params']['key'], ' ')
+        self.assertEqual(ws.messages[5]['params']['code'], 'Space')
         ws=WS(navigated=True)
         with patch.object(browser_keyboard, 'connect', return_value=ws):
             self.assertFalse(browser_keyboard._dispatch(9222, 'tab', proposal))

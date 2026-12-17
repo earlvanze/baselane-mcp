@@ -10,7 +10,7 @@ from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_frame_click import _CLICK, _parent_snapshot
 from baselane_mcp.browser_frame_connection import frame_connection
 from baselane_mcp.browser_frame_controls import _call, _frame_identity
-from baselane_mcp.browser_keyboard import _KEYS, _arguments, _tables
+from baselane_mcp.browser_keyboard import _arguments, _key_params, _tables
 from baselane_mcp.graphql_mutation import _database, _json
 
 _CHECK = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};"
@@ -114,15 +114,11 @@ def _dispatch(port, proposal):
                 if focused.get('exceptionDetails') or (focused.get('result') or {}).get('value') is not True:
                     return False
                 key = proposal['key']
-                params = {'type':'keyDown', 'key':key, 'code':key, 'windowsVirtualKeyCode':_KEYS[key], 'nativeVirtualKeyCode':_KEYS[key]}
-                if key == 'Enter':
-                    params.update(text='\r', unmodifiedText='\r')
-                _call(top, 8, 'Input.dispatchKeyEvent', params)
+                _call(top, 8, 'Input.dispatchKeyEvent', _key_params(key, 'keyDown'))
                 if (_frame_identity(top, proposal['frame_index'], 9) != identity
                         or _document_loader(top, frame, proposal['frame_id'], 15) != loader):
                     return False
-                _call(top, 11, 'Input.dispatchKeyEvent', {'type':'keyUp', 'key':key, 'code':key,
-                    'windowsVirtualKeyCode':_KEYS[key], 'nativeVirtualKeyCode':_KEYS[key]})
+                _call(top, 11, 'Input.dispatchKeyEvent', _key_params(key, 'keyUp'))
                 return True
     except Exception:
         return False
