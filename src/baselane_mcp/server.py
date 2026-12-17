@@ -1026,10 +1026,11 @@ def review_saved_unit_leases(name: str, unit_id: str, limit: int = 100, offset: 
 
 @mcp.tool()
 def compare_saved_lease_snapshots(before_name: str, after_name: str,
-                                  limit: int = 100, offset: int = 0) -> dict[str, Any]:
-    """Compare lease captures with the same state and tenant scope."""
+                                  limit: int = 100, offset: int = 0,
+                                  allow_unverified_workspace: bool = False) -> dict[str, Any]:
+    """Compare captures with matching workspace and filters; older captures require explicit opt-in."""
     from baselane_mcp.saved_leases import compare
-    return compare(_local_state(), before_name, after_name, limit, offset)
+    return compare(_local_state(), before_name, after_name, limit, offset, allow_unverified_workspace)
 
 
 @mcp.tool()

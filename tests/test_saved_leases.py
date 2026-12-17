@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,8 @@ class SavedLeaseTests(unittest.TestCase):
         calls = []
 
         def request(payload):
+            if payload['operationName'] == 'currentWorkspace':
+                return {'data': {'currentWorkspace': {'id': 'workspace', 'name': 'Example'}}}
             filters = payload['variables']['input']
             calls.append(filters)
             start = (filters['page'] - 1) * filters['pageLimit']
@@ -37,7 +40,8 @@ class SavedLeaseTests(unittest.TestCase):
                    for rows in (old, new, new)]
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'
-            with patch('baselane_mcp.saved_leases.all_leases', side_effect=sources):
+            with patch('baselane_mcp.saved_leases.all_leases', side_effect=sources), \
+                    patch('baselane_mcp.saved_leases.current_workspace', return_value={'workspace': {'id': 'one'}}):
                 saved_leases.save(state, 'before', object(), ['PENDING', 'ACTIVE'])
                 saved_leases.save(state, 'after', object(), ['ACTIVE', 'PENDING'])
                 saved_leases.save(state, 'other', object(), ['ACTIVE'])
@@ -48,6 +52,7 @@ class SavedLeaseTests(unittest.TestCase):
                 self.assertEqual((review['matched'], review['without_end_date']), (1, 1))
                 self.assertEqual(server.review_saved_unit_leases('after', '1')['matched'], 2)
                 diff = server.compare_saved_lease_snapshots('before', 'after', limit=1, offset=1)
+                self.assertTrue(diff['workspace_verified'])
                 self.assertEqual(diff['counts'], {'added': 1, 'removed': 1, 'changed': 1})
                 self.assertEqual(len(diff['changes']), 1)
                 with self.assertRaisesRegex(ValueError, 'scopes'):
@@ -62,13 +67,41 @@ class SavedLeaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'
             invalid = {'leases': [{'id': 'a'}, {'id': 'a'}], 'total_count': 2, 'pages_read': 1, 'page_size': 100}
-            with patch('baselane_mcp.saved_leases.all_leases', return_value=invalid):
+            with patch('baselane_mcp.saved_leases.all_leases', return_value=invalid), \
+                    patch('baselane_mcp.saved_leases.current_workspace', return_value={'workspace': {'id': 'one'}}):
                 with self.assertRaises(ValueError):
                     saved_leases.save(state, 'bad', object(), ['ACTIVE'])
             self.assertEqual(saved_leases.list_saved(state)['total'], 0)
             valid = {'leases': [], 'total_count': 0, 'pages_read': 1, 'page_size': 100}
-            with patch('baselane_mcp.saved_leases.all_leases', return_value=valid) as collector:
+            with patch('baselane_mcp.saved_leases.all_leases', return_value=valid) as collector, \
+                    patch('baselane_mcp.saved_leases.current_workspace', return_value={'workspace': {'id': 'one'}}):
                 saved_leases.save(state, 'good', object(), ['ACTIVE'])
                 with self.assertRaises(FileExistsError):
                     saved_leases.save(state, 'good', object(), ['ACTIVE'])
                 self.assertEqual(collector.call_count, 1)
+
+    def test_workspace_changes_and_legacy_capture(self):
+        source = {'leases': [], 'total_count': 0, 'pages_read': 1, 'page_size': 100}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            workspace = lambda value: {'workspace': {'id': value}}
+            with patch('baselane_mcp.saved_leases.all_leases', return_value=source), \
+                    patch('baselane_mcp.saved_leases.current_workspace', side_effect=[workspace('one'), workspace('two')]):
+                with self.assertRaisesRegex(ValueError, 'changed during'):
+                    saved_leases.save(state, 'changed', object(), ['ACTIVE'])
+            self.assertEqual(saved_leases.list_saved(state)['total'], 0)
+            with patch('baselane_mcp.saved_leases.all_leases', return_value=source), \
+                    patch('baselane_mcp.saved_leases.current_workspace', side_effect=[workspace('one'), workspace('one'), workspace('two'), workspace('two')]):
+                saved_leases.save(state, 'one', object(), ['ACTIVE'])
+                saved_leases.save(state, 'two', object(), ['ACTIVE'])
+            with self.assertRaisesRegex(ValueError, 'different workspaces'):
+                saved_leases.compare(state, 'one', 'two', allow_unverified_workspace=True)
+            path = state / 'leases' / 'snapshots' / 'one.json'
+            capture = json.loads(path.read_text())
+            capture['version'] = 1
+            del capture['workspace_id']
+            path.write_text(json.dumps(capture))
+            self.assertEqual(saved_leases.review_unit(state, 'one', '1')['matched'], 0)
+            with self.assertRaisesRegex(ValueError, 'older lease snapshot'):
+                saved_leases.compare(state, 'one', 'two')
+            self.assertFalse(saved_leases.compare(state, 'one', 'two', allow_unverified_workspace=True)['workspace_verified'])
