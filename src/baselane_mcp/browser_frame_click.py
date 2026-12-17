@@ -9,6 +9,7 @@ from baselane_mcp.browser_frame_connection import frame_connection
 from baselane_mcp.browser_click import _check_repeat, _intent_id, _proposal_digest, _run, _tables
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_frame_controls import _CONTROLS, _call, _frame_identity
+from baselane_mcp.browser_shadow import _HELPERS
 from baselane_mcp.graphql_mutation import _database, _json
 
 _PARENT = r'''(async () => {
@@ -20,6 +21,10 @@ _PARENT = r'''(async () => {
  if (capture()!==before || location.origin!=='https://app.baselane.com') return null;
  return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
 })()'''
+
+_PARENT = _PARENT.replace("(async () => {", "(async () => {" + _HELPERS, 1)
+_PARENT = _PARENT.replace("[...document.querySelectorAll('input,textarea,select')]", "shadowQuery('input,textarea,select')")
+_PARENT = _PARENT.replace('document.documentElement.outerHTML,', 'document.documentElement.outerHTML,shadowRoots().slice(1).map(root=>root.innerHTML),')
 
 # Reuse the read-only inventory's ordering and labels for the requested control.
 _CLICK = (_CONTROLS.replace('(() => {', '(async () => {\n const args = ARGS;', 1)
@@ -45,6 +50,8 @@ _CLICK = _CLICK[:_CLICK.index(' return {origin:location.origin')] + r'''
  if (args.snapshot!==snapshot || JSON.stringify(args.control)!==JSON.stringify(info)) return {error:'page_changed'};
  el.click(); return {status:'requested'};
 })()'''
+_CLICK = _CLICK.replace("[...document.querySelectorAll('input,textarea,select')]", "shadowQuery('input,textarea,select')")
+_CLICK = _CLICK.replace('document.documentElement.outerHTML,', 'document.documentElement.outerHTML,shadowRoots().slice(1).map(root=>root.innerHTML),')
 _ERRORS = {'control_not_found','not_clickable','control_unavailable','wrong_page','snapshot_unavailable','page_changed'}
 
 
