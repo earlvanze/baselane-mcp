@@ -77,6 +77,7 @@ from baselane_mcp.baselane_views import lease_agreements as _lease_agreements
 from baselane_mcp.baselane_views import lease_agreement_detail as _lease_agreement_detail
 from baselane_mcp.baselane_views import lease_agreement_documents as _lease_agreement_documents
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
+from baselane_mcp.baselane_views import prepare_tenant_profile_update as _prepare_tenant_profile_update
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
 from baselane_mcp.rent_review import review_unit_leases as _review_unit_leases
@@ -699,6 +700,14 @@ def list_live_unmapped_tax_accounts() -> dict[str, Any]:
 def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:
     """Preview archiving a tenant profile; review associated leases before approval."""
     return _prepare_tenant_archive(tenant_profile_id, intent_id)
+
+
+@mcp.tool()
+def prepare_tenant_profile_update(tenant_profile_id: str, first_name: str | None, last_name: str | None,
+                                  phone_number: str | None, email: str | None,
+                                  intent_id: str | None = None) -> dict[str, Any]:
+    """Preview all tenant contact fields for explicit approval; inspect existing values first."""
+    return _prepare_tenant_profile_update(tenant_profile_id, first_name, last_name, phone_number, email, intent_id)
 
 
 @mcp.tool()

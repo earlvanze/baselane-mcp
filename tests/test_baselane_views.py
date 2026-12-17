@@ -5,7 +5,7 @@ from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases
 from baselane_mcp.baselane_views import invoices_by_payment_date
 from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements, lease_agreement_detail, lease_agreement_documents
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
-from baselane_mcp.baselane_views import prepare_tenant_archive
+from baselane_mcp.baselane_views import prepare_tenant_archive, prepare_tenant_profile_update
 from baselane_mcp.baselane_views import bank_interest
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
@@ -165,6 +165,21 @@ class BaselaneViewsTests(unittest.TestCase):
         for value in (True, 0, -1, 2**53, 1.5, '42', None):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 prepare_tenant_archive(value)
+
+    def test_tenant_profile_update_proposal_and_validation(self):
+        result = prepare_tenant_profile_update('42', 'Alex', 'Example', None, 'alex@example.test', 'review-1')
+        proposal = result['proposal']
+        self.assertEqual(proposal['operationName'], 'updateTenantProfile')
+        self.assertEqual(proposal['variables'], {'id': '42', 'firstName': 'Alex', 'lastName': 'Example',
+                                                  'phoneNumber': None, 'email': 'alex@example.test'})
+        self.assertEqual(result['sha256'], prepare(proposal['query'], proposal['variables'], 'review-1')['sha256'])
+        self.assertIn('may clear', result['note'])
+        for value in ('', ' 42', '42 ', 'x' * 257, 42, None):
+            with self.subTest(id=value), self.assertRaises(ValueError):
+                prepare_tenant_profile_update(value, None, None, None, None)
+        for value in (True, 123, [], 'x' * 1025):
+            with self.subTest(field=value), self.assertRaises(ValueError):
+                prepare_tenant_profile_update('42', value, None, None, None)
 
     def test_active_tenants_returns_directory_and_rejects_incomplete_response(self):
         calls = []

@@ -59,6 +59,11 @@ LEASE_DOCUMENTS = '''query Documents($entityId: String!) {
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
+UPDATE_TENANT = '''mutation updateTenantProfile($id: ID!, $firstName: String, $lastName: String,
+  $phoneNumber: String, $email: String) {
+  updateTenantProfile(id: $id, firstName: $firstName, lastName: $lastName,
+    phoneNumber: $phoneNumber, email: $email) { id firstName lastName phoneNumber email }
+}'''
 TAX_ENTITIES = '''query GetTaxEntities { getTaxEntities { id name description type entityType firstName } }'''
 ENTITIES = '''query EntityDirectory {
   entities { data { id name userInstitutionId
@@ -265,6 +270,22 @@ def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None)
     result = prepare_mutation(ARCHIVE_TENANT, {'tenantProfileId': tenant_profile_id}, intent_id)
     result['note'] = ('Preview only. Review the tenant, associated leases, and exact request before approval. '
                       'The preview does not check the current tenant status or effects of archiving.')
+    return result
+
+
+def prepare_tenant_profile_update(tenant_profile_id: str, first_name: str | None, last_name: str | None,
+                                  phone_number: str | None, email: str | None,
+                                  intent_id: str | None = None) -> dict[str, Any]:
+    if (not isinstance(tenant_profile_id, str) or not tenant_profile_id.strip()
+            or tenant_profile_id != tenant_profile_id.strip() or len(tenant_profile_id) > 256):
+        raise ValueError('tenant_profile_id must be a nonempty ID without surrounding whitespace')
+    values = (first_name, last_name, phone_number, email)
+    if any(value is not None and (not isinstance(value, str) or len(value) > 1024) for value in values):
+        raise ValueError('tenant fields must be strings of at most 1024 characters or null')
+    result = prepare_mutation(UPDATE_TENANT, {'id': tenant_profile_id, 'firstName': first_name,
+                              'lastName': last_name, 'phoneNumber': phone_number, 'email': email}, intent_id)
+    result['note'] = ('Preview only. Review all four fields and the tenant before approval; null or empty values '
+                      'may clear existing details. Current values and effects are not checked.')
     return result
 
 

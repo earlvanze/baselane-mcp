@@ -39,6 +39,14 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                     {'id': 'example', 'propertyUnitId': 'unit', 'state': 'ACTIVE'}], 'unit_id': 'unit'})
                 self.assertFalse(result.isError)
                 self.assertEqual(result.structuredContent['matched'], 1)
+                result = await session.call_tool('prepare_tenant_profile_update', {
+                    'tenant_profile_id': '42', 'first_name': 'Alex', 'last_name': 'Example',
+                    'phone_number': None, 'email': 'alex@example.test'})
+                self.assertFalse(result.isError)
+                self.assertEqual(result.structuredContent['proposal']['variables']['id'], '42')
+                self.assertIsNone(result.structuredContent['proposal']['variables']['phoneNumber'])
+                result = await session.call_tool('prepare_tenant_profile_update', {'tenant_profile_id': '42'})
+                self.assertTrue(result.isError)
                 result = await session.call_tool('apply_live_transaction_review_status',
                                                  {'proposal': {}, 'sha256': 'x', 'confirm': False})
                 self.assertTrue(result.isError)
