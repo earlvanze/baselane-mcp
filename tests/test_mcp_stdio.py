@@ -40,6 +40,43 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(result.isError)
                 self.assertIn('explicit confirmation', result.content[0].text)
 
+    async def test_transfer_eligibility_through_stdio_with_synthetic_accounts(self):
+        # The child server gets a synthetic connector; no session or money is used.
+        script = """
+from baselane_mcp import server
+class FakeConnector:
+    def _request(self, request):
+        if request.get('operationName') != 'BankAccountsActive':
+            raise AssertionError('unexpected network operation')
+        return {'data': {'bankAccounts': [
+            {'id': '1', 'transferAccountId': 101, 'isExternal': False,
+             'isBankConnected': True, 'availableBalance': '20.00'},
+            {'id': '2', 'transferAccountId': 102, 'isExternal': False,
+             'isBankConnected': True, 'availableBalance': '0.00'}]}}
+server.Connector.from_environment = lambda: FakeConnector()
+server.main()
+"""
+        params = StdioServerParameters(command=sys.executable, args=['-c', script])
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                tool = tools['check_cash_transfer_eligibility']
+                self.assertTrue(tool.annotations.readOnlyHint)
+                self.assertTrue(tool.annotations.openWorldHint)
+                args = {'from_transfer_account_id': 101, 'to_transfer_account_id': 102,
+                        'amount': '10.00', 'bookkeeping_note': 'Example',
+                        'property_id': 103, 'tag_id': 104, 'transfer_date': '2099-01-01',
+                        'same_day': False}
+                result = await session.call_tool('check_cash_transfer_eligibility', args)
+                self.assertFalse(result.isError)
+                self.assertEqual(result.structuredContent['eligibility']['available_balance'], '20.00')
+                self.assertTrue(result.structuredContent['plan']['confirmation_token'].startswith('BASELANE-TRANSFER-'))
+                args['amount'] = '30.00'
+                result = await session.call_tool('check_cash_transfer_eligibility', args)
+                self.assertTrue(result.isError)
+                self.assertIn('insufficient available balance', result.content[0].text)
+
 
 if __name__ == '__main__':
     unittest.main()
