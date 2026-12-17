@@ -8,6 +8,33 @@ from baselane_mcp import browser_click, browser_controls, browser_field_value, b
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute browser scripts')
 class ReferencedLabelTests(unittest.TestCase):
+    def test_title_only_button_is_inventoried_and_clickable(self):
+        harness = r'''
+const fs = require('fs'); const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+Object.defineProperty(global, 'crypto', {value:require('crypto').webcrypto});
+global.location = {origin:'https://app.baselane.com', pathname:'/rent', href:'https://app.baselane.com/rent'};
+global.getComputedStyle = () => ({visibility:'visible', display:'block', opacity:'1'});
+const el = {tagName:'BUTTON', innerText:'  ', labels:[], disabled:false, isConnected:true,
+ getAttribute:k => k === 'title' ? 'Open menu' : null, getClientRects:() => [1],
+ closest:() => null, matches:() => false, click(){this.clicked=true}};
+global.document = {documentElement:{outerHTML:'<html>same</html>'},
+ querySelectorAll:s => s.startsWith('button,') ? [el] : []};
+(async () => {const inventory=eval(input.inventory); const preview=await eval(input.preview);
+ const args={mode:'apply',index:0,control:preview.control,snapshot:preview.snapshot};
+ const applied=await eval(input.click.replace('ARGS',JSON.stringify(args)));
+ process.stdout.write(JSON.stringify({inventory,preview,applied,clicked:el.clicked}));})();
+'''
+        value = {'inventory':browser_controls._SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100'),
+                 'preview':browser_click._SCRIPT.replace('ARGS', json.dumps({'mode':'preview','index':0}), 1),
+                 'click':browser_click._SCRIPT}
+        result = subprocess.run(['node', '-e', harness], input=json.dumps(value), text=True,
+                                capture_output=True, check=True, timeout=10)
+        result = json.loads(result.stdout)
+        self.assertEqual(result['inventory']['controls'][0]['label'], 'Open menu')
+        self.assertEqual(result['preview']['control']['label'], 'Open menu')
+        self.assertEqual(result['applied'], {'status':'requested'})
+        self.assertTrue(result['clicked'])
+
     def run_script(self, script, kind='text', sensitive=False):
         harness = r'''
 const fs = require('fs');

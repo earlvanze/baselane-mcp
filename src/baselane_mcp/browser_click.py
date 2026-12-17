@@ -36,9 +36,10 @@ _SCRIPT = r'''(async () => {
  const describe = el => {
    const tag = el.tagName.toLowerCase();
    const role = el.getAttribute('role');
-   const label = (referencedLabel(el) || el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+   const label = (referencedLabel(el) || (el.getAttribute('aria-label') || '').trim() || (el.labels && [...el.labels].map(x => x.innerText).join(' ').trim()) ||
      (['input', 'textarea'].includes(tag) ? el.getAttribute('placeholder') : '') ||
-     (['button', 'a', 'tr'].includes(tag) || ['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','row'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
+     (['button', 'a', 'tr'].includes(tag) || ['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','row'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]') ? (el.innerText || '').trim() : '') ||
+     (['button', 'a'].includes(tag) || role === 'button' ? el.getAttribute('title') : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);
    return {kind:['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','row'].includes(role) && !['button','a'].includes(tag) ? 'role:' + role : tag, label, disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true'};
  };
