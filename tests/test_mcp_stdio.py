@@ -47,6 +47,13 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(result.structuredContent['proposal']['variables']['phoneNumber'])
                 result = await session.call_tool('prepare_tenant_profile_update', {'tenant_profile_id': '42'})
                 self.assertTrue(result.isError)
+                result = await session.call_tool('prepare_invoice_paid_status', {
+                    'invoice_id': 'invoice-1', 'marked_paid': True,
+                    'payment_completed_date': '2026-01-02', 'offline_deposit_date': None})
+                self.assertFalse(result.isError)
+                self.assertEqual(result.structuredContent['proposal']['variables']['invoiceMarkedPaid'], True)
+                result = await session.call_tool('prepare_invoice_paid_status', {'invoice_id': 'invoice-1', 'marked_paid': True})
+                self.assertTrue(result.isError)
                 result = await session.call_tool('apply_live_transaction_review_status',
                                                  {'proposal': {}, 'sha256': 'x', 'confirm': False})
                 self.assertTrue(result.isError)
