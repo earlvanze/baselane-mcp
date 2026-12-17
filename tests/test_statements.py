@@ -25,6 +25,44 @@ FP = 'a' * 64
 
 
 class StatementTests(unittest.TestCase):
+    def test_invalid_page_arguments_fail_before_browser_access(self):
+        for offset, limit in [(-1, 1), (True, 1), (1_000_000_001, 1), (0, 0), (0, 501), (0, True)]:
+            with self.subTest(offset=offset, limit=limit), patch('baselane_mcp.statements._run') as run:
+                with self.assertRaises(ValueError):
+                    list_browser_statements(offset, limit)
+                run.assert_not_called()
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_large_statement_page_can_be_paged_and_last_item_downloaded(self):
+        harness = r'''
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+Object.defineProperty(global, 'crypto', {value:require('crypto').webcrypto});
+global.location = {protocol:'https:', hostname:'app.baselane.com', port:'', pathname:'/banking/statements'};
+let clicked = null;
+const buttons = [], rows = [];
+for (let i=0; i<501; i++) {
+ const button={value:'',innerText:'',isConnected:true,disabled:false,querySelector:()=>({}),getClientRects:()=>[1],
+   getAttribute:n=>n==='data-testid'?'statement-download':n==='aria-label'?'Download '+i:null,click:()=>{clicked=i}};
+ const row={tagName:'TR',id:'row'+i,innerText:'Statement '+i,isConnected:true,getClientRects:()=>[1],
+   contains:b=>b===button,querySelectorAll:()=>[button]};
+ button.parentElement=row; buttons.push(button); rows.push(row);
+}
+global.document={body:{innerText:'Account Name Statement Period Download'},
+ querySelectorAll:s=>s.startsWith('button')?buttons:rows};
+const script=(mode,wanted,offset,limit)=>input.script.replace('MODE',JSON.stringify(mode)).replace('WANTED',JSON.stringify(wanted))
+ .replaceAll('PAGE_OFFSET',String(offset)).replaceAll('PAGE_LIMIT',String(limit));
+(async()=>{const first=await eval(script('list',null,0,500));const second=await eval(script('list',null,500,500));
+ const download=await eval(script('download',second.statements[0].fingerprint,0,500));
+ process.stdout.write(JSON.stringify({first,second,download,clicked}));})().catch(()=>process.exit(1));
+'''
+        proc = subprocess.run(['node', '-e', harness], input=json.dumps({'script': _SCRIPT}), text=True,
+                              capture_output=True, check=True, timeout=15)
+        result = json.loads(proc.stdout)
+        self.assertEqual((result['first']['total'], len(result['first']['statements']), result['first']['truncated']), (501, 500, True))
+        self.assertEqual((result['second']['offset'], len(result['second']['statements']), result['second']['truncated']), (500, 1, False))
+        self.assertEqual(result['download']['status'], 'requested')
+        self.assertEqual(result['clicked'], 500)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_current_statement_buttons_are_bound_to_row_and_label(self):
         harness = r'''
@@ -103,7 +141,7 @@ Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) 
                     self.assertEqual(result, {'result': {'error': 'statements_changed'}, 'clicked': False})
 
     def test_selects_exact_page_and_returns_only_valid_rows(self):
-        value = {'status': 'ok', 'statements': [{'fingerprint': FP, 'text': 'Account statement January'}]}
+        value = {'status': 'ok', 'total': 1, 'offset': 0, 'truncated': False, 'statements': [{'fingerprint': FP, 'text': 'Account statement January'}]}
         ws = socket(value)
         with patch('baselane_mcp.statements.urllib.request.build_opener', return_value=opener([TARGET])), patch('baselane_mcp.statements.connect', return_value=ws) as connect:
             self.assertEqual(list_browser_statements()['statements'], value['statements'])
@@ -118,7 +156,7 @@ Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) 
 
     def test_explicit_tab_selection_requires_statements_page(self):
         targets = [TARGET, dict(TARGET, id='tab2'), dict(TARGET, id='rent', url='https://app.baselane.com/rent')]
-        value = {'status':'ok', 'statements':[]}
+        value = {'status':'ok', 'total':0, 'offset':0, 'truncated':False, 'statements':[]}
         with patch('baselane_mcp.statements.urllib.request.build_opener', return_value=opener(targets)), \
              patch('baselane_mcp.statements.connect', return_value=socket(value)) as connect:
             with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'tab2'}):
@@ -141,7 +179,7 @@ Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) 
     def test_rejects_unexpected_or_duplicate_rows(self):
         row = {'fingerprint': FP, 'text': 'statement'}
         for rows in [[row, row], [dict(row, secret='token')]]:
-            with self.subTest(rows=rows), patch('baselane_mcp.statements.urllib.request.build_opener', return_value=opener([TARGET])), patch('baselane_mcp.statements.connect', return_value=socket({'status': 'ok', 'statements': rows})):
+            with self.subTest(rows=rows), patch('baselane_mcp.statements.urllib.request.build_opener', return_value=opener([TARGET])), patch('baselane_mcp.statements.connect', return_value=socket({'status': 'ok', 'total': len(rows), 'offset': 0, 'truncated': False, 'statements': rows})):
                 self.assertEqual(list_browser_statements()['error'], 'browser_request_failed')
 
     def test_download_failure_is_uncertain(self):
