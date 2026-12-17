@@ -57,6 +57,43 @@ class ManualTests(unittest.TestCase):
         self.assertEqual(recovered['receipts'][0]['sha256'], p['sha256'])
         self.assertEqual(recovered['receipts'][0]['status'], 'verified')
 
+    def test_optional_unit_and_entity_are_sent_and_verified(self):
+        original = self.request
+        def request(payload):
+            if payload['operationName'] == 'createTransaction':
+                self.assertEqual((payload['variables']['unitId'], payload['variables']['entityId']), ('unit', 12))
+            result = original(payload)
+            if payload['operationName'] == 'ManualTransactionRead':
+                self.assertIn('unitId entityId', payload['query'])
+                result['data']['transactionById'].update({'unitId': 'unit', 'entityId': 12})
+            return result
+        self.connector._request = request
+        p = preview_manual_transaction('Example expense', '-10.50', '2026-01-31', 'property', 'category',
+                                       'Accrual', 'reviewed invoice', 'unit', 12)
+        self.assertEqual(p['proposal']['version'], 2)
+        self.assertEqual(apply_manual_transaction(self.connector, p['proposal'], p['sha256'])['status'], 'verified')
+        self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'verified')
+
+    def test_optional_field_readback_mismatch_is_uncertain(self):
+        original = self.request
+        def request(payload):
+            result = original(payload)
+            if payload['operationName'] == 'ManualTransactionRead':
+                result['data']['transactionById'].update({'unitId': 'other', 'entityId': 12})
+            return result
+        self.connector._request = request
+        p = preview_manual_transaction('Example expense', '-10.50', '2026-01-31', 'property', 'category',
+                                       'Accrual', 'reviewed invoice', 'unit', 12)
+        with self.assertRaises(UncertainWrite):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'applying')
+
+    def test_optional_field_validation(self):
+        for unit, entity in (('', None), (' unit ', None), (None, True), (None, 0), (None, 1 << 31)):
+            with self.subTest(unit=unit, entity=entity), self.assertRaises(RetagError):
+                preview_manual_transaction('Example expense', '-10.50', '2026-01-31', 'property', 'category',
+                                           'Accrual', 'reviewed invoice', unit, entity)
+
     def test_created_entry_with_structured_note_is_verified(self):
         original = self.request
         def request(payload):
