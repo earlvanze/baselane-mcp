@@ -45,7 +45,7 @@ function role(kind,state,extra={}) {return {tagName:'DIV',innerText:kind,disable
  getAttribute:k=>k==='role'?kind:k==='aria-selected'||k==='aria-checked'?state:null,
  getClientRects:()=>[1],closest:()=>null,...extra};}
 const nodes = [role('option','true'),role('tab','false'),role('menuitemcheckbox','mixed'),
- role('menuitemradio',null),role('tab','bad'),role('option','true',{parentElement:{opacity:'0'}}),role('menuitem','true')];
+ role('menuitemradio',null),role('tab','bad'),role('checkbox','mixed'),role('radio','true'),role('switch','false'),role('option','true',{parentElement:{opacity:'0'}}),role('menuitem','true')];
 global.document = {querySelectorAll:()=>nodes};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
 '''
@@ -54,7 +54,8 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
         rows = json.loads(result.stdout)['fields']
         self.assertEqual([(x['control_index'],x['type'],x['state']) for x in rows], [
             (0,'aria:option',True),(1,'aria:tab',False),(2,'aria:menuitemcheckbox','mixed'),
-            (3,'aria:menuitemradio',None),(4,'aria:tab',None)])
+            (3,'aria:menuitemradio',None),(4,'aria:tab',None),(5,'aria:checkbox','mixed'),
+            (6,'aria:radio',True),(7,'aria:switch',False)])
         self.assertEqual(rows[0]['label'], 'option')
         with patch('baselane_mcp.browser_form_state._browser_target', return_value=(9222,'tab')), \
              patch('baselane_mcp.browser_form_state.connect', return_value=socket({'status':'ok','total':len(rows),'offset':0,'fields':rows})):
