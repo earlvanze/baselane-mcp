@@ -466,10 +466,10 @@ def navigate_browser_path(path: str, confirm: bool = False, target_id: str | Non
 
 
 @mcp.tool()
-def list_browser_statements(target_id: str | None = None) -> dict[str, Any]:
-    """List currently displayed statements in one existing local Baselane statements tab. Optional target_id selects a listed browser tab for this call."""
+def list_browser_statements(target_id: str | None = None, offset: int = 0, limit: int = 500) -> dict[str, Any]:
+    """Page through currently displayed statements in one existing Baselane tab."""
     with _browser_target_context(target_id):
-        return _list_statements()
+        return _list_statements(offset, limit)
 
 
 @mcp.tool()
