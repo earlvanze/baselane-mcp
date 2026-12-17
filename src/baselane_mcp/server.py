@@ -15,6 +15,7 @@ from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_b
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section
+from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, filter_transaction_snapshot_for_export as _filter_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
@@ -89,6 +90,24 @@ def inspect_browser_form_state(offset: int = 0, limit: int = 100) -> dict[str, A
 def inspect_browser_text(offset: int = 0, limit: int = 5000) -> dict[str, Any]:
     """Page through visible text in one Baselane browser tab; results can contain private data."""
     return _inspect_browser_text(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_click(index: int, intent: str) -> dict[str, Any]:
+    """Preview a visible button or link by inspect_browser_controls index; review the page and effect."""
+    return _prepare_browser_click(index, intent)
+
+
+@mcp.tool()
+def apply_browser_click(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
+    """Request an exactly approved browser click; it may change accounts or move money."""
+    return _apply_browser_click(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool()
+def get_browser_click_receipt(sha256: str) -> dict[str, Any]:
+    """Read the private local receipt for an approved browser click."""
+    return _browser_click_receipt(_local_state(), sha256)
 
 
 @mcp.tool()

@@ -1,0 +1,72 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from baselane_mcp.browser_click import _SCRIPT, _proposal_digest, apply, prepare, receipt
+
+
+class BrowserClickTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_preview_click_and_stale_page(self):
+        harness = r'''
+const fs = require('fs');
+const input = JSON.parse(fs.readFileSync(0,'utf8'));
+const webcrypto = require('crypto').webcrypto;
+Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (...args) => {
+ const digest = await webcrypto.subtle.digest(...args);
+ if (input.duringDigest) document.documentElement.outerHTML = '<html>changed</html>';
+ return digest;
+}}}});
+global.location = {origin:'https://app.baselane.com', pathname:'/leases', href:'https://app.baselane.com/leases'};
+global.getComputedStyle = () => ({visibility:'visible',display:'block'});
+let clicked = false;
+const button = {tagName:'BUTTON', innerText:'Edit', isConnected:true, disabled:false,
+ getAttribute:() => null, getClientRects:() => [1], closest:() => null, click:() => {clicked = true;}};
+global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</html>' : '<html>original</html>'},
+ querySelectorAll:s => s.startsWith('button,') ? [button] : []};
+(async () => { const crypto = globalThis.crypto;
+ process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})); })();
+'''
+        def execute(args, changed=False, during_digest=False):
+            expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression, 'changed':changed, 'duringDigest':during_digest}),
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        preview = execute({'mode':'preview','index':0})
+        self.assertFalse(preview['clicked'])
+        self.assertEqual(preview['result']['control']['label'], 'Edit')
+        args = {'mode':'apply','index':0,'control':preview['result']['control'], 'snapshot':preview['result']['snapshot']}
+        self.assertEqual(execute(args), {'result':{'status':'requested'}, 'clicked':True})
+        self.assertEqual(execute(args, changed=True), {'result':{'error':'page_changed'}, 'clicked':False})
+        self.assertEqual(execute(args, during_digest=True), {'result':{'error':'page_changed'}, 'clicked':False})
+
+    def test_receipt_prevents_duplicate_and_ambiguous_retry(self):
+        value = {'status':'ok','control':{'kind':'button','label':'Edit','disabled':False}, 'snapshot':'a'*64}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.browser_click._browser_target', return_value=(9222, 'tab')), \
+             patch('baselane_mcp.browser_click._run', return_value=value):
+            prepared = prepare(0, 'Open the edit screen')
+            self.assertEqual(prepared['proposal']['control']['label'], 'Edit')
+        proposal, digest = prepared['proposal'], prepared['sha256']
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.browser_click._browser_target', return_value=(9222, 'tab')), \
+             patch('baselane_mcp.browser_click._run', return_value={'error':'browser_request_failed'}) as run:
+            with self.assertRaises(ValueError):
+                apply(Path(directory), proposal, digest)
+            result = apply(Path(directory), proposal, digest, confirm=True)
+            self.assertEqual(result['error'], 'click_outcome_uncertain')
+            self.assertEqual(receipt(Path(directory), digest)['receipt']['status'], 'applying')
+            with self.assertRaises(ValueError):
+                apply(Path(directory), proposal, digest, confirm=True)
+            revised = {**proposal, 'intent': 'Open edit again'}
+            with self.assertRaises(ValueError):
+                apply(Path(directory), revised, _proposal_digest(revised), confirm=True)
+            self.assertEqual(run.call_count, 1)
+
+    def test_modified_proposal_rejected_without_browser_access(self):
+        with self.assertRaises(ValueError):
+            apply(Path('/unused'), {'intent':'changed'}, 'a'*64, confirm=True)
