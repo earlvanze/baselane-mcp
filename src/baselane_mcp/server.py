@@ -28,6 +28,7 @@ from baselane_mcp.browser_frame_upload import inspect as _inspect_frame_uploads,
 from baselane_mcp.browser_frame_entry import prepare as _prepare_frame_field, apply as _apply_frame_field
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
+from baselane_mcp.browser_tables import inspect_browser_table as _inspect_browser_table
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
 from baselane_mcp.browser_scroll import scroll as _scroll_browser_viewport
 from baselane_mcp.browser_frame_scroll import scroll as _scroll_browser_frame
@@ -112,6 +113,14 @@ def inspect_browser_controls(offset: int = 0, limit: int = 200, target_id: str |
     """Page through visible controls and table rows in one Baselane tab without returning input values. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
         return _inspect_browser_controls(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_table(table_index: int = 0, offset: int = 0, limit: int = 20,
+                          target_id: str | None = None) -> dict[str, Any]:
+    """Read visible table rows as separate cells; results may contain private, untrusted text."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_table(table_index, offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
