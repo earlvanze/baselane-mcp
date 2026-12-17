@@ -15,6 +15,39 @@ from baselane_mcp.browser_controls import _configured_target_id
 
 class FrameClickTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_identical_controls_reordered_during_hash_are_rejected(self):
+        harness = r'''
+const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
+const subtle=require('crypto').webcrypto.subtle;
+let reordered=false, clicked=false;
+Object.defineProperty(global,'crypto',{value:{subtle:{digest:async (...args)=>{
+ const result=await subtle.digest(...args); if(input.reorder) reordered=true; return result;
+}}}});
+const crypto=global.crypto;
+global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.innerWidth=500;global.innerHeight=400;
+global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+function button(){return {tagName:'BUTTON',innerText:'Continue',isConnected:true,disabled:false,parentElement:null,
+ getAttribute:()=>null,closest:()=>null,matches:()=>false,click:()=>{clicked=true},
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40})};}
+const a=button(),b=button();
+global.document={documentElement:{outerHTML:'<html>unchanged</html>'},
+ querySelectorAll:s=>s.startsWith('button,')?(reordered?[b,a]:[a,b]):[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})))();
+'''
+        def execute(args, reorder):
+            script = _CLICK.replace('ARGS', json.dumps(args), 1)
+            run = subprocess.run(['node','-e',harness], input=json.dumps({'script':script,'reorder':reorder}),
+                                 text=True, capture_output=True, check=True, timeout=10)
+            return json.loads(run.stdout)
+        preview = execute({'mode':'preview','index':0}, False)['result']
+        self.assertEqual(preview['status'], 'ok')
+        self.assertEqual(execute({'mode':'preview','index':0}, True),
+                         {'result':{'error':'page_changed'},'clicked':False})
+        args = {'mode':'apply','index':0,'control':preview['control'],'snapshot':preview['snapshot']}
+        self.assertEqual(execute(args, True), {'result':{'error':'page_changed'},'clicked':False})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_snapshots_capture_all_multiselect_choices(self):
         harness = r'''
 const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));

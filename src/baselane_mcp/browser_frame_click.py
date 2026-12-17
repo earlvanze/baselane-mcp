@@ -37,7 +37,9 @@ _CLICK = _CLICK[:_CLICK.index(' return {origin:location.origin')] + r'''
  const before=capture(); if (before.length>4000000) return {error:'snapshot_unavailable'};
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(before));
  const snapshot=[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
- if (capture()!==before || location.origin!==origin || !el.isConnected) return {error:'page_changed'};
+ const current=getNodes();
+ if (capture()!==before || location.origin!==origin || !el.isConnected ||
+     current.length!==nodes.length || current.some((node,i)=>node!==nodes[i])) return {error:'page_changed'};
  const info={kind:control.kind,label:control.label,disabled:control.disabled};
  if (args.mode==='preview') return {status:'ok',control:info,snapshot};
  if (args.snapshot!==snapshot || JSON.stringify(args.control)!==JSON.stringify(info)) return {error:'page_changed'};
