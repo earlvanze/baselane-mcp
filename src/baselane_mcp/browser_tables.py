@@ -77,31 +77,38 @@ def inspect_browser_table(table_index=0, offset=0, limit=20, include_aria_hidden
                 value = (result.get('result') or {}).get('value')
                 if result.get('exceptionDetails') or not isinstance(value, dict):
                     break
-                if value.get('error') == 'wrong_page':
-                    return {'error': 'wrong_page'}
-                if value.get('error') == 'table_not_found' and type(value.get('total_tables')) is int and 0 <= value['total_tables'] <= table_index:
-                    return {'error': 'table_not_found', 'total_tables': value['total_tables']}
-                rows = value.get('rows')
-                def valid_row(row, index):
-                    return (isinstance(row, dict) and row.get('index') == index and type(row.get('index')) is int
-                            and type(row.get('cells_truncated')) is bool and isinstance(row.get('cells'), list)
-                            and len(row['cells']) <= 50 and all(isinstance(cell, dict)
-                            and isinstance(cell.get('text'), str) and len(cell['text']) <= 300
-                            and type(cell.get('truncated')) is bool for cell in row['cells']))
-                if (value.get('status') == 'ok' and type(value.get('total_tables')) is int
-                        and value['total_tables'] > table_index and value.get('table_index') == table_index
-                        and type(value.get('total_rows')) is int and value['total_rows'] >= 0
-                        and type(value.get('offset')) is int and value['offset'] == offset and isinstance(rows, list)
-                        and len(rows) == min(limit, max(0, value['total_rows'] - offset))
-                        and all(valid_row(row, offset+i) for i, row in enumerate(rows))):
-                    return {'status': 'ok', 'total_tables': value['total_tables'], 'table_index': table_index,
-                            'total_rows': value['total_rows'], 'offset': offset,
-                            'rows': [{'index': row['index'], 'cells_truncated': row['cells_truncated'],
-                                      'cells': [{'text': cell['text'], 'truncated': cell['truncated']}
-                                                for cell in row['cells']]} for row in rows],
-                            'note': ('Visible table text may be private or untrusted. Each page is a fresh read; '
-                                     'virtualized, shadow-root, iframe and non-table content may be omitted.')}
+                parsed = parse_table_result(value, table_index, offset, limit,
+                    'Visible table text may be private or untrusted. Each page is a fresh read; virtualized, shadow-root, iframe and non-table content may be omitted.')
+                if parsed is not None:
+                    return parsed
                 break
     except Exception:
         pass
     return {'error': 'browser_request_failed'}
+
+
+def parse_table_result(value, table_index, offset, limit, note):
+    if value.get('error') == 'wrong_page':
+        return {'error': 'wrong_page'}
+    if value.get('error') == 'table_not_found' and type(value.get('total_tables')) is int and 0 <= value['total_tables'] <= table_index:
+        return {'error': 'table_not_found', 'total_tables': value['total_tables']}
+    rows = value.get('rows')
+    def valid_row(row, index):
+        return (isinstance(row, dict) and row.get('index') == index and type(row.get('index')) is int
+                and type(row.get('cells_truncated')) is bool and isinstance(row.get('cells'), list)
+                and len(row['cells']) <= 50 and all(isinstance(cell, dict)
+                and isinstance(cell.get('text'), str) and len(cell['text']) <= 300
+                and type(cell.get('truncated')) is bool for cell in row['cells']))
+    if (value.get('status') == 'ok' and type(value.get('total_tables')) is int
+            and value['total_tables'] > table_index and value.get('table_index') == table_index
+            and type(value.get('total_rows')) is int and value['total_rows'] >= 0
+            and type(value.get('offset')) is int and value['offset'] == offset and isinstance(rows, list)
+            and len(rows) == min(limit, max(0, value['total_rows'] - offset))
+            and all(valid_row(row, offset+i) for i, row in enumerate(rows))):
+        return {'status': 'ok', 'total_tables': value['total_tables'], 'table_index': table_index,
+                'total_rows': value['total_rows'], 'offset': offset,
+                'rows': [{'index': row['index'], 'cells_truncated': row['cells_truncated'],
+                          'cells': [{'text': cell['text'], 'truncated': cell['truncated']}
+                                    for cell in row['cells']]} for row in rows],
+                'note': note}
+    return None
