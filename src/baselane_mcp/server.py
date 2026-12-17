@@ -84,7 +84,7 @@ def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any
 
 @mcp.tool(annotations=LIVE_READ)
 def inspect_browser_form_state(offset: int = 0, limit: int = 100) -> dict[str, Any]:
-    """Read visible selection, numeric and date field states; results may contain private data."""
+    """Read visible selection, numeric and date states with control indexes; results may be private."""
     return _inspect_browser_form_state(offset, limit)
 
 
