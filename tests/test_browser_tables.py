@@ -31,14 +31,17 @@ const cells = [cell([{nodeValue:'Revenue',parentElement:visible},{nodeValue:'sec
  cell([{nodeValue:'123',parentElement:visible},{nodeValue:'input secret',parentElement:input}])];
 const table = element({querySelectorAll:()=>[row]});
 const row = element({closest: selector => selector.startsWith('table,') ? table : null, querySelectorAll:()=>cells});
-global.document = {querySelectorAll:()=>[table], createTreeWalker:el=>{let i=0; return {nextNode:()=>el.nodes[i++] || null};}};
+const hiddenTable = element({closest: selector => selector.includes('aria-hidden') ? {} : null});
+global.document = {querySelectorAll:()=>[table, hiddenTable], createTreeWalker:el=>{let i=0; return {nextNode:()=>el.nodes[i++] || null};}};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
 '''
         expression = _SCRIPT.replace('TABLE_INDEX', '0').replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '20')
         for enabled, expected in ((False, 'Revenue'), (True, 'Revenue heading')):
             script = expression.replace('INCLUDE_ARIA_HIDDEN', str(enabled).lower())
             result = subprocess.run(['node', '-e', harness], input=script, text=True, capture_output=True, check=True, timeout=10)
-            rows = json.loads(result.stdout)['rows']
+            data = json.loads(result.stdout)
+            self.assertEqual(data['total_tables'], 1)
+            rows = data['rows']
             self.assertEqual([cell['text'] for cell in rows[0]['cells']], [expected, '123'])
 
     def test_response_validation_and_target(self):
