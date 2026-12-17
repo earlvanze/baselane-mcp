@@ -20,6 +20,7 @@ from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_t
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
+from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
 from baselane_mcp.browser_upload import inspect as _inspect_browser_uploads, prepare as _prepare_browser_upload, apply as _apply_browser_upload, receipt as _browser_upload_receipt, receipts as _browser_upload_receipts
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
@@ -134,6 +135,20 @@ def capture_browser_viewport(target_id: str | None = None) -> Image:
     """Capture the visible Baselane tab as a PNG. It can contain private information, including content in frames."""
     with _browser_target_context(target_id):
         return Image(data=_capture_browser_viewport(), format='png')
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_point_click(x: float, y: float, intent: str, target_id: str | None = None) -> dict[str, Any]:
+    """Preview a click at fractions of the viewport width and height; review the screenshot and effect."""
+    with _browser_target_context(target_id):
+        return _prepare_browser_point(x, y, intent)
+
+
+@mcp.tool()
+def apply_browser_point_click(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Dispatch one exactly approved visual click; it may change accounts or move money."""
+    with _browser_target_context(target_id):
+        return _apply_browser_point(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool(annotations=LIVE_READ)
