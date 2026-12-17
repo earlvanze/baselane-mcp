@@ -65,7 +65,8 @@ def inspect(offset=0, limit=100):
                 if (value.get('status') == 'ok' and type(value.get('total')) is int and value['total'] >= 0
                         and type(value.get('offset')) is int and value['offset'] == offset and isinstance(rows, list)
                         and len(rows) == min(limit, max(0, value['total']-offset)) and all(valid_row(row) for row in rows)):
-                    return {**value, 'note':'Validation state and labels may be private or untrusted. Custom and server-side validation may be missing; indexes can shift.'}
+                    return {'status':'ok', 'total':value['total'], 'offset':offset, 'fields':rows,
+                            'note':'Validation state and labels may be private or untrusted. Custom and server-side validation may be missing; indexes can shift.'}
                 break
     except Exception:
         pass
