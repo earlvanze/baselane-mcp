@@ -16,7 +16,7 @@ from baselane_mcp.browser_field_value import inspect_browser_field_value as _ins
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
-from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section
+from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
@@ -159,6 +159,12 @@ def list_browser_field_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
 def navigate_browser_section(section: str, confirm: bool = False) -> dict[str, Any]:
     """Navigate to rent, statements, transactions, reports, or tax_center; unsaved work may be lost."""
     return _navigate_browser_section(section, confirm)
+
+
+@mcp.tool()
+def navigate_browser_path(path: str, confirm: bool = False) -> dict[str, Any]:
+    """Navigate to a Baselane-relative path; unsaved browser work may be lost."""
+    return _navigate_browser_path(path, confirm)
 
 
 @mcp.tool()
