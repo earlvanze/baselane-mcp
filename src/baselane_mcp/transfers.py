@@ -523,14 +523,17 @@ def _state_lock(path: Path) -> Iterator[None]:
 def _account_by_transfer_id(
     accounts: list[dict[str, Any]], transfer_account_id: int
 ) -> dict[str, Any] | None:
+    match = None
     for account in accounts:
         try:
-            candidate = int(account["transfer_account_id"])
-        except (KeyError, TypeError, ValueError):
-            continue
+            candidate = _parse_positive_id(account.get("transfer_account_id"), "transfer account ID")
+        except TransferValidationError as exc:
+            raise TransferError("Baselane returned an invalid transfer account ID") from exc
         if candidate == transfer_account_id:
-            return account
-    return None
+            if match is not None:
+                raise TransferError("Baselane returned ambiguous transfer account IDs")
+            match = account
+    return match
 
 
 def check_transfer_eligibility(plan: dict[str, Any], graphql_runner: GraphQLRunner) -> dict[str, Any]:

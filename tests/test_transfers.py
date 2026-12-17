@@ -181,6 +181,30 @@ class TransferTests(unittest.TestCase):
                 self.assertEqual(calls, ['BankAccountsActive'])
                 self.assertFalse((Path(root) / 'state.json').exists())
 
+    def test_ambiguous_or_invalid_account_id_blocks_preview_and_submission(self):
+        ambiguous = accounts()
+        ambiguous['data']['bankAccounts'].append(
+            {'id': '3', 'transferAccountId': '0101', 'isExternal': False,
+             'isBankConnected': True, 'availableBalance': '100.00'})
+        invalid = accounts()
+        invalid['data']['bankAccounts'].append(
+            {'id': '3', 'transferAccountId': 101.9, 'isExternal': False,
+             'isBankConnected': True, 'availableBalance': '100.00'})
+        for response in (ambiguous, invalid):
+            with self.subTest(response=response), tempfile.TemporaryDirectory() as root:
+                calls = []
+                def run(request):
+                    calls.append(request['operationName'])
+                    return response
+                p = plan()
+                with self.assertRaises(TransferError):
+                    check_transfer_eligibility(p, run)
+                with self.assertRaises(TransferError):
+                    execute_transfer(plan=p, confirmation_token=p['confirmation_token'],
+                                     graphql_runner=run, state_path=Path(root) / 'state.json')
+                self.assertEqual(calls, ['BankAccountsActive', 'BankAccountsActive'])
+                self.assertFalse((Path(root) / 'state.json').exists())
+
     def test_consistent_nested_and_top_level_account_is_merged(self):
         child = {'id': '2', 'transferAccountId': 102, 'isExternal': False,
                  'isBankConnected': True, 'availableBalance': '10.00'}
