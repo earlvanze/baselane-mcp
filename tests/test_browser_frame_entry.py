@@ -16,6 +16,12 @@ from baselane_mcp.server import prepare_browser_frame_field
 
 
 class FrameEntryTests(unittest.TestCase):
+    def setUp(self):
+        # These tests mock CDP command responses; connection routing has its own tests.
+        isolation = patch('baselane_mcp.browser_frame_connection._isolated_context', side_effect=lambda session, frame_id: session)
+        isolation.start()
+        self.addCleanup(isolation.stop)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_contenteditable_in_frame(self):
         harness = r'''

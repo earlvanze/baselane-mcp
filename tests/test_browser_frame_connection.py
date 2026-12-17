@@ -42,10 +42,33 @@ class FrameConnectionTests(unittest.TestCase):
         parent = Parent()
         @contextmanager
         def connection(*args, **kwargs):
-            yield object()
+            yield Parent()
         with self.assertRaisesRegex(RuntimeError,'dispatch failure'):
             with frame_connection(parent, connection, 9222, 'frame'):
                 raise RuntimeError('dispatch failure')
+        self.assertEqual(parent.sent, [])
+
+    def test_separate_target_also_uses_isolated_context(self):
+        parent, target = Parent(), Parent()
+        @contextmanager
+        def connection(*args, **kwargs):
+            yield target
+        with frame_connection(parent, connection, 9222, 'frame') as frame:
+            value = _call(frame, 1, 'Runtime.evaluate', {'expression':'self.origin','returnByValue':True})
+        self.assertEqual(value['result']['value'], 'frame value')
+        self.assertEqual(parent.sent, [])
+        self.assertEqual(target.sent[0]['method'], 'Page.createIsolatedWorld')
+        self.assertEqual(target.sent[1]['params']['contextId'], 42)
+
+    def test_world_creation_failure_does_not_fall_back_to_parent(self):
+        parent = Parent()
+        @contextmanager
+        def connection(*args, **kwargs):
+            yield object()
+        with patch('baselane_mcp.browser_frame_connection._call', side_effect=ValueError('world failed')):
+            with self.assertRaisesRegex(ValueError, 'world failed'):
+                with frame_connection(parent, connection, 9222, 'frame'):
+                    pass
         self.assertEqual(parent.sent, [])
 
     def test_invalid_isolated_context_fails_closed(self):

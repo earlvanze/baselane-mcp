@@ -39,26 +39,30 @@ class _ContextConnection:
                 return json.dumps(message)
 
 
+def _isolated_context(session, frame_id):
+    result = _call(session, 8_999_999, 'Page.createIsolatedWorld',
+                   {'frameId':frame_id, 'worldName':'baselane-mcp'})
+    context_id = result.get('executionContextId')
+    if type(context_id) is not int or context_id <= 0:
+        raise ValueError('frame execution context unavailable')
+    return _ContextConnection(session, context_id)
+
+
 @contextmanager
 def frame_connection(parent, connect, port, frame_id, max_size=1000000):
-    """Prefer the frame's CDP target; fall back to a parent-owned isolated world.
+    """Use an isolated world on the frame target or its parent renderer.
 
-    The caller must bind and recheck the selected frame's identity around use.
-    Only connection setup failures trigger the fallback; evaluation failures do not.
+    Callers bind and recheck frame identity around use. Only connection setup
+    failures trigger fallback; world creation or evaluation failures do not.
     """
     try:
         manager = connect(f'ws://127.0.0.1:{port}/devtools/page/{frame_id}',
                           open_timeout=3, close_timeout=1, max_size=max_size, proxy=None)
         frame = manager.__enter__()
     except Exception:
-        result = _call(parent, 8_999_999, 'Page.createIsolatedWorld',
-                       {'frameId':frame_id, 'worldName':'baselane-mcp'})
-        context_id = result.get('executionContextId')
-        if type(context_id) is not int or context_id <= 0:
-            raise ValueError('frame execution context unavailable')
-        yield _ContextConnection(parent, context_id)
+        yield _isolated_context(parent, frame_id)
     else:
         try:
-            yield frame
+            yield _isolated_context(frame, frame_id)
         finally:
             manager.__exit__(None, None, None)
