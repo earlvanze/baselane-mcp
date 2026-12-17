@@ -23,6 +23,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(catalog['apply_live_graphql_mutation'].annotations)
                 self.assertIsNone(catalog['submit_cash_transfer'].annotations)
                 self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer',
+                                 'prepare_monthly_accrual_entries',
                                  'inspect_saved_transaction_snapshot', 'prepare_saved_profit_loss',
                                  'export_saved_transaction_snapshot_csv', 'prepare_live_transaction_review_status',
                                  'apply_live_transaction_review_status', 'review_unit_leases',

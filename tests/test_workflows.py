@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from baselane_mcp.workflows import plan_monthly_accruals, review_ledger
+from baselane_mcp.accrual_previews import prepare_accrual_entries
+from baselane_mcp.manual_transactions import preview_manual_transaction
 
 
 def config():
@@ -13,6 +15,33 @@ def config():
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_accrual_plan_produces_individually_approvable_manual_previews(self):
+        result = prepare_accrual_entries(config(), [], '2026-02',
+                                         {'Example Property': 'property-1'}, {'Taxes': 'category-1'}, 'reviewed source')
+        self.assertEqual(len(result['entries']), 1)
+        entry = result['entries'][0]
+        proposal = entry['proposal']
+        expected = preview_manual_transaction(proposal['merchant_name'], '-10.25', '2026-02-28',
+                                              'property-1', 'category-1', proposal['note'], 'reviewed source')
+        self.assertEqual((proposal, entry['sha256']), (expected['proposal'], expected['sha256']))
+        booked = plan_monthly_accruals(config(), [], '2026-02')['rows']
+        self.assertEqual(prepare_accrual_entries(config(), booked, '2026-02', {}, {}, 'source')['entries'], [])
+
+    def test_accrual_previews_require_exact_mappings_and_evidence(self):
+        c = config()
+        c['templates'][0]['sub_category'] = 'Local'
+        for properties, categories, evidence in (({}, {'Taxes / Local': 'c'}, 'source'),
+                                                  ({'Example Property': 'p'}, {'Taxes': 'c'}, 'source'),
+                                                  ({'Example Property': ' p '}, {'Taxes / Local': 'c'}, 'source'),
+                                                  ({'Example Property': 'p'}, {'Taxes / Local': 'c'}, ' ')):
+            with self.subTest(properties=properties, categories=categories, evidence=evidence), self.assertRaises(ValueError):
+                prepare_accrual_entries(c, [], '2026-02', properties, categories, evidence)
+        result = prepare_accrual_entries(c, [], '2026-02', {'Example Property': 'p'}, {'Taxes / Local': 'c'}, 'source')
+        self.assertEqual(result['entries'][0]['proposal']['category_id'], 'c')
+        c['templates'].append(dict(c['templates'][0], kind='other', marker='OTHER'))
+        with self.assertRaisesRegex(ValueError, 'collide'):
+            prepare_accrual_entries(c, [], '2026-02', {'Example Property': 'p'}, {'Taxes / Local': 'c'}, 'source')
+
     def test_preview_caps_posting_day_and_is_idempotent_against_marker(self):
         plan = plan_monthly_accruals(config(), [], '2026-02')
         self.assertEqual(plan['rows'][0]['Date'], '2026-02-28')
