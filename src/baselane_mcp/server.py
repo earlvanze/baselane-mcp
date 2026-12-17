@@ -1001,6 +1001,52 @@ def _local_state() -> Path:
 
 
 @mcp.tool()
+def save_live_lease_snapshot(name: str, states: list[str], page_size: int = 100,
+                             tenant_profile_id: str | None = None) -> dict[str, Any]:
+    """Capture a private lease snapshot for stable offline review."""
+    from baselane_mcp.saved_leases import save
+    connector = Connector.from_environment()
+    return save(connector.state_dir, name, connector._request, states, page_size, tenant_profile_id)
+
+
+@mcp.tool()
+def review_saved_lease_expirations(name: str, start_date: str, end_date: str,
+                                   limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review lease end dates in a saved capture."""
+    from baselane_mcp.saved_leases import review_expirations
+    return review_expirations(_local_state(), name, start_date, end_date, limit, offset)
+
+
+@mcp.tool()
+def review_saved_unit_leases(name: str, unit_id: str, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Review leases for one unit in a saved capture."""
+    from baselane_mcp.saved_leases import review_unit
+    return review_unit(_local_state(), name, unit_id, limit, offset)
+
+
+@mcp.tool()
+def compare_saved_lease_snapshots(before_name: str, after_name: str,
+                                  limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """Compare lease captures with the same state and tenant scope."""
+    from baselane_mcp.saved_leases import compare
+    return compare(_local_state(), before_name, after_name, limit, offset)
+
+
+@mcp.tool()
+def list_saved_lease_snapshots(limit: int = 100, offset: int = 0) -> dict[str, Any]:
+    """List saved private lease captures."""
+    from baselane_mcp.saved_leases import list_saved
+    return list_saved(_local_state(), limit, offset)
+
+
+@mcp.tool()
+def delete_saved_lease_snapshot(name: str, confirm: bool = False) -> dict[str, Any]:
+    """Delete one saved private lease capture after confirmation."""
+    from baselane_mcp.saved_leases import delete
+    return delete(_local_state(), name, confirm)
+
+
+@mcp.tool()
 def fingerprint_saved_snapshot(name: str, kind: str, expected_sha256: str | None = None) -> dict[str, Any]:
     """Hash a saved transaction or rent invoice snapshot and optionally compare a previously recorded digest."""
     from baselane_mcp.saved_snapshots import fingerprint_snapshot
