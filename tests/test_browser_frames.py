@@ -5,6 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from baselane_mcp.browser_frames import _SCRIPT, inspect
+from baselane_mcp.server import inspect_browser_frames
+from baselane_mcp.browser_controls import _configured_target_id
 from test_statements import socket
 
 
@@ -37,6 +39,14 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
         with patch('baselane_mcp.browser_frames._browser_target', return_value=(9222,'tab')), \
              patch('baselane_mcp.browser_frames.connect', return_value=socket(value)):
             self.assertEqual(inspect(), {'error':'browser_request_failed'})
+
+    def test_mcp_wrapper_selects_target_and_forwards_pagination(self):
+        def fake_inspect(offset, limit):
+            return {'target': _configured_target_id(), 'offset': offset, 'limit': limit}
+        with patch('baselane_mcp.server._inspect_browser_frames', side_effect=fake_inspect):
+            result = inspect_browser_frames(3, 7, target_id='tab-123')
+        self.assertEqual(result, {'target': 'tab-123', 'offset': 3, 'limit': 7})
+        self.assertIsNone(_configured_target_id())
 
     def test_argument_limits(self):
         for offset, limit in [(-1,1),(True,1),(0,0),(0,101)]:
