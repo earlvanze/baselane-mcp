@@ -11,10 +11,11 @@ from baselane_mcp.graphql_mutation import _database, _json
 _SCRIPT = _CLICK_SCRIPT.replace(
     "if (!['button','a','tr'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};",
     """const type = (el.type || '').toLowerCase();
- if (!(el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' &&
+ if (!(el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' &&
    ['text','search','email','tel','url','number','date','month','week','time','datetime-local','checkbox','radio'].includes(type))))
    return {error:'not_editable'};
- if (el.readOnly || /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '')) return {error:'not_editable'};
+ if (el.readOnly || el.getAttribute('aria-readonly') === 'true' || /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '')) return {error:'not_editable'};
+ if (el.isContentEditable && el.querySelector('[contenteditable="false"]')) return {error:'not_editable'};
  if (el.tagName === 'SELECT') {
    if (el.multiple) {
      if (!Array.isArray(args.value) || new Set(args.value).size !== args.value.length) return {error:'invalid_value'};
@@ -32,7 +33,7 @@ _SCRIPT = _CLICK_SCRIPT.replace(
  } else if (typeof args.value !== 'string') return {error:'invalid_value'};
  else if (type === 'checkbox' || type === 'radio') {
    if (!['true','false'].includes(args.value) || (type === 'radio' && args.value !== 'true')) return {error:'invalid_value'};
- } else {
+ } else if (!el.isContentEditable) {
    const probe = el.cloneNode(false);
    probe.value = args.value;
    if (probe.value !== args.value) return {error:'invalid_value'};
@@ -40,6 +41,10 @@ _SCRIPT = _CLICK_SCRIPT.replace(
 _SCRIPT = _SCRIPT.replace("return {kind:", "return {kind:tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : ")
 _SCRIPT = _SCRIPT.replace("el.click();", """if (el.tagName === 'INPUT' && ['checkbox','radio'].includes(type)) {
    if (el.checked !== (args.value === 'true')) el.click();
+ } else if (el.isContentEditable) {
+   el.textContent = args.value;
+   el.dispatchEvent(new Event('input', {bubbles:true}));
+   el.dispatchEvent(new Event('change', {bubbles:true}));
  } else {
    if (el.tagName === 'SELECT' && el.multiple) {
      for (const option of el.options) option.selected = args.value.includes(option.value);
