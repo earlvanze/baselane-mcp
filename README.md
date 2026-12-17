@@ -4,7 +4,7 @@ A Model Context Protocol server for Baselane. Review ledgers and balances, searc
 
 This independent integration is licensed under the [MIT License](LICENSE). The license covers this project's code; it does not license Baselane's proprietary service, software, or trademarks. Baselane's [Terms of Use](https://www.baselane.com/legal/general-agreements/terms-of-use) apply separately and include restrictions on reverse engineering and automated scraping. Review the terms and any permissions applicable to your use. Do not copy Baselane's proprietary code or assets into this repository without permission.
 
-The pagination consistency check in `src/baselane_mcp/service.py` is identified as adapted from `lofty-cpai-core`. No separate license was found in the local source repository when this provenance was reviewed; rights to that source and the origins of all other integration material have not been independently verified. The MIT notice does not grant rights the project's contributors do not hold.
+The pagination consistency check in `src/baselane_mcp/service.py` and parts of the monthly accrual planner in `src/baselane_mcp/workflows.py` are identified as adapted from `lofty-cpai-core`. No separate license was found in the local source repository when this provenance was reviewed; rights to that source and the origins of all other integration material have not been independently verified. The MIT notice does not grant rights the project's contributors do not hold.
 
 ## Install and run
 
