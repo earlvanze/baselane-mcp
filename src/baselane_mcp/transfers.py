@@ -533,6 +533,55 @@ def _account_by_transfer_id(
     return None
 
 
+def check_transfer_eligibility(plan: dict[str, Any], graphql_runner: GraphQLRunner) -> dict[str, Any]:
+    """Check current account eligibility and funding without submitting a transfer."""
+    accounts = list_active_transfer_accounts(graphql_runner)
+    source = _account_by_transfer_id(
+        accounts, plan["from_transfer_account_id"]
+    )
+    destination = _account_by_transfer_id(
+        accounts, plan["to_transfer_account_id"]
+    )
+    if source is None:
+        raise TransferValidationError(
+            "source is not an eligible internal Baselane workspace account"
+        )
+    if destination is None:
+        raise TransferValidationError(
+            "destination is not an eligible internal Baselane workspace account"
+        )
+    if source.get("is_external") is not False:
+        raise TransferValidationError(
+            "source must be an internal account in this Baselane workspace"
+        )
+    if destination.get("is_external") is not False:
+        raise TransferValidationError(
+            "destination must be an internal account in this Baselane workspace"
+        )
+    if source.get("is_bank_connected") is not True:
+        raise TransferValidationError(
+            "source must be a connected Baselane workspace account"
+        )
+    if destination.get("is_bank_connected") is not True:
+        raise TransferValidationError(
+            "destination must be a connected Baselane workspace account"
+        )
+
+    try:
+        available = Decimal(str(source.get("available_balance")))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise TransferValidationError(
+            "source account available balance could not be verified"
+        ) from exc
+    amount = Decimal(plan["amount"])
+    if not available.is_finite() or available < amount:
+        raise TransferValidationError(
+            f"insufficient available balance: {format(available, '.2f')} available"
+        )
+
+    return {"source": source, "destination": destination, "available_balance": format(available, ".2f")}
+
+
 def _safe_transfer_receipt(transfer: dict[str, Any]) -> dict[str, Any]:
     return {
         "transfer_id": transfer.get("id"),
@@ -613,49 +662,9 @@ def execute_transfer(
                 if action_fields(previous) == action_fields(plan):
                     raise TransferStateError('an identical transfer has an unresolved receipt; reconcile before further action')
 
-        accounts = list_active_transfer_accounts(graphql_runner)
-        source = _account_by_transfer_id(
-            accounts, plan["from_transfer_account_id"]
-        )
-        destination = _account_by_transfer_id(
-            accounts, plan["to_transfer_account_id"]
-        )
-        if source is None:
-            raise TransferValidationError(
-                "source is not an eligible internal Baselane workspace account"
-            )
-        if destination is None:
-            raise TransferValidationError(
-                "destination is not an eligible internal Baselane workspace account"
-            )
-        if source.get("is_external") is not False:
-            raise TransferValidationError(
-                "source must be an internal account in this Baselane workspace"
-            )
-        if destination.get("is_external") is not False:
-            raise TransferValidationError(
-                "destination must be an internal account in this Baselane workspace"
-            )
-        if source.get("is_bank_connected") is not True:
-            raise TransferValidationError(
-                "source must be a connected Baselane workspace account"
-            )
-        if destination.get("is_bank_connected") is not True:
-            raise TransferValidationError(
-                "destination must be a connected Baselane workspace account"
-            )
-
-        try:
-            available = Decimal(str(source.get("available_balance")))
-        except (InvalidOperation, TypeError, ValueError) as exc:
-            raise TransferValidationError(
-                "source account available balance could not be verified"
-            ) from exc
+        eligibility = check_transfer_eligibility(plan, graphql_runner)
+        source, destination = eligibility["source"], eligibility["destination"]
         amount = Decimal(plan["amount"])
-        if not available.is_finite() or available < amount:
-            raise TransferValidationError(
-                f"insufficient available balance: {format(available, '.2f')} available"
-            )
 
         state["transfers"][expected_token] = {
             "status": "submitting",

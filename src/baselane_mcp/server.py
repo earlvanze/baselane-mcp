@@ -46,7 +46,7 @@ from baselane_mcp.service import SNAPSHOT_LIMITATION
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.profit_loss import report_snapshot, report_saved_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, TransferAuthenticationRequired
+from baselane_mcp.transfers import build_transfer_plan, check_transfer_eligibility, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, TransferAuthenticationRequired
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.operations import _date
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
@@ -1418,6 +1418,17 @@ def list_transfer_accounts() -> dict[str, Any]:
 def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True, intent_id: str | None = None) -> dict[str, Any]:
     """Prepare an internal cash transfer for explicit approval; no money moves."""
     return build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day, intent_id=intent_id)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def check_cash_transfer_eligibility(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True, intent_id: str | None = None) -> dict[str, Any]:
+    """Check current transfer accounts and source balance without moving money.
+
+    This is a point-in-time check, not an authorization or guarantee of submission.
+    """
+    plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day, intent_id=intent_id)
+    connector = Connector.from_environment()
+    return {'plan': plan, 'eligibility': check_transfer_eligibility(plan, connector._request)}
 
 
 @mcp.tool()
