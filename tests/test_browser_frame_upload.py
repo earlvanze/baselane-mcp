@@ -2,6 +2,8 @@ import json
 import shutil
 import subprocess
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
@@ -22,7 +24,7 @@ let events=[]; let el={tagName:'INPUT',type:'file',multiple:d.multiple,disabled:
  getAttribute:k=>k==='aria-label'?'Upload':null,matches:()=>false,dispatchEvent:e=>events.push(e.type)};
 global.document={documentElement:{outerHTML:d.changed?'<html>changed</html>':'<html>same</html>'},querySelectorAll:()=>[el]};
 global.DataTransfer=class {constructor(){this.files=[];this.items={add:f=>this.files.push(f)}}};
-global.File=class {constructor(bytes,name,options){this.name=name;this.type=options.type}};
+global.File=class {constructor(bytes,name,options){this.name=name;this.type=options.type;this.bytes=Array.from(bytes[0])}};
 global.Event=class {constructor(type){this.type=type}};
 (async()=>process.stdout.write(JSON.stringify({result:await eval(d.script),events,files:el.files||[]})))();
 '''
@@ -36,8 +38,37 @@ global.Event=class {constructor(type){this.type=type}};
         self.assertEqual(result['result'], {'status':'requested'})
         self.assertEqual(result['events'], ['input','change'])
         self.assertEqual([f['name'] for f in result['files']], ['one.txt','two.txt'])
+        self.assertEqual([f['bytes'] for f in result['files']], [[97],[98]])
         self.assertEqual(execute(args, changed=True)['result'], {'error':'page_changed'})
         self.assertEqual(execute(args, multiple=False)['result'], {'error':'not_clickable'})
+
+    def test_concurrent_selections_dispatch_once(self):
+        preview = {'status':'ok','control':{'kind':'input:file','label':'Upload','disabled':False},'snapshot':'a'*64}
+        entered, release = threading.Event(), threading.Event()
+        def dispatch(*args):
+            entered.set()
+            if not release.wait(5): raise TimeoutError('dispatch was not released')
+            return {'status':'requested'}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private',return_value=True), \
+             patch('baselane_mcp.browser_frame_upload._browser_target',return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_upload.connect',side_effect=lambda *a,**k:nullcontext(object())), \
+             patch('baselane_mcp.browser_frame_upload._frame_identity',return_value=('frame',42)), \
+             patch('baselane_mcp.browser_frame_upload._parent_snapshot',return_value='b'*64), \
+             patch('baselane_mcp.browser_frame_upload._run',return_value=preview):
+            path = Path(directory)/'document.txt'; path.write_text('contents')
+            first = prepare(0,0,[str(path)],'Attach document')
+            second = prepare(0,0,[str(path)],'Attach same document again')
+            with patch('baselane_mcp.browser_frame_upload._run',side_effect=dispatch) as run, ThreadPoolExecutor(max_workers=2) as pool:
+                a = pool.submit(apply,Path(directory),first['proposal'],first['sha256'],True)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    b = pool.submit(apply,Path(directory),second['proposal'],second['sha256'],True)
+                finally:
+                    release.set()
+                self.assertEqual(a.result(timeout=10)['status'],'requested')
+                with self.assertRaisesRegex(ValueError,'distinct intent_id'): b.result(timeout=10)
+                self.assertEqual(run.call_count,1)
 
     def test_inventory_rejects_changed_frame_and_returns_hidden_inputs(self):
         data = {'status':'ok','total':1,'offset':0,'inputs':[{'label':'Upload','disabled':False,'multiple':True,'accept':'application/pdf','visible':False}]}
