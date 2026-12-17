@@ -97,6 +97,36 @@ global.document={documentElement:{outerHTML:input.changed?'<html>changed</html>'
         with patch.object(server, '_prepare_browser_key', side_effect=lambda *args: _configured_target_id()):
             self.assertEqual(server.prepare_browser_key(0,'Enter','Search',target_id='tab-2'), 'tab-2')
 
+    def test_separate_actions_and_resolution(self):
+        response={'control':{'kind':'input','label':'Search','disabled':False},'snapshot':'a'*64}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private', return_value=True), \
+             patch.object(browser_keyboard, '_browser_target', return_value=(9222,'tab')), \
+             patch.object(browser_keyboard, '_run', return_value=response), \
+             patch.object(browser_keyboard, '_dispatch', side_effect=[True, False, True]) as dispatch:
+            state=Path(directory)
+            first=browser_keyboard.prepare(0, 'ArrowDown', 'First step')
+            self.assertEqual(browser_keyboard.apply(state, first['proposal'], first['sha256'], confirm=True)['status'], 'requested')
+            revised=browser_keyboard.prepare(0, 'ArrowDown', 'Another step')
+            with self.assertRaises(ValueError): browser_keyboard.apply(state, revised['proposal'], revised['sha256'], confirm=True)
+            second=browser_keyboard.prepare(0, 'ArrowDown', 'Another step', 'step-2')
+            self.assertEqual(browser_keyboard.apply(state, second['proposal'], second['sha256'], confirm=True)['error'], 'key_outcome_uncertain')
+            third=browser_keyboard.prepare(0, 'ArrowDown', 'Next step', 'step-3')
+            with self.assertRaises(ValueError): browser_keyboard.apply(state, third['proposal'], third['sha256'], confirm=True)
+            with self.assertRaises(ValueError): browser_keyboard.resolve_receipt(state, second['sha256'], 'verified_not_applied', 'Checked')
+            with self.assertRaises(ValueError): browser_keyboard.resolve_receipt(state, second['sha256'], 'unknown', 'Checked', True)
+            resolved=browser_keyboard.resolve_receipt(state, second['sha256'], 'verified_not_applied', 'Checked', True)
+            self.assertEqual(resolved['receipt']['resolution']['evidence'], 'Checked')
+            with self.assertRaises(ValueError): browser_keyboard.resolve_receipt(state, second['sha256'], 'verified_applied', 'Checked', True)
+            with self.assertRaises(ValueError): browser_keyboard.apply(state, second['proposal'], second['sha256'], confirm=True)
+            reused=browser_keyboard.prepare(0, 'ArrowDown', 'Changed description', 'step-2')
+            with self.assertRaises(ValueError): browser_keyboard.apply(state, reused['proposal'], reused['sha256'], confirm=True)
+            self.assertEqual(browser_keyboard.apply(state, third['proposal'], third['sha256'], confirm=True)['status'], 'requested')
+            self.assertEqual(browser_keyboard.receipts(state)['receipts'][1]['resolution']['outcome'], 'verified_not_applied')
+            self.assertEqual(dispatch.call_count, 3)
+            for invalid in ('', 'bad id', 'x'*129, 1):
+                with self.assertRaises(ValueError): browser_keyboard.prepare(0, 'ArrowDown', 'Step', invalid)
+
 
 class KeyboardMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_prepare_exposes_target(self):

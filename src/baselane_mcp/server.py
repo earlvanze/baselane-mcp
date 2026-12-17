@@ -19,7 +19,7 @@ from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
 from baselane_mcp.browser_scroll import scroll as _scroll_browser_viewport
-from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts
+from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts, resolve_receipt as _resolve_browser_key_receipt
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
@@ -147,10 +147,10 @@ def scroll_browser_viewport(dx: int = 0, dy: int = 0, x: float | None = None, y:
 
 
 @mcp.tool(annotations=LIVE_READ)
-def prepare_browser_key(index: int, key: str, intent: str, target_id: str | None = None) -> dict[str, Any]:
+def prepare_browser_key(index: int, key: str, intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
     """Preview focusing a visible control and pressing a named navigation key."""
     with _browser_target_context(target_id):
-        return _prepare_browser_key(index, key, intent)
+        return _prepare_browser_key(index, key, intent, intent_id)
 
 
 @mcp.tool()
@@ -170,6 +170,12 @@ def get_browser_key_receipt(sha256: str) -> dict[str, Any]:
 def list_browser_key_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List private keyboard receipts, including uncertain actions."""
     return _browser_key_receipts(_local_state(), limit, offset)
+
+
+@mcp.tool()
+def resolve_browser_key_receipt(sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an independently investigated uncertain key action; this assertion does not verify its effect."""
+    return _resolve_browser_key_receipt(_local_state(), sha256, outcome, evidence, confirm)
 
 
 @mcp.tool(annotations=LIVE_READ)
