@@ -19,14 +19,14 @@ _SCRIPT = r'''(() => {
    const style = getComputedStyle(el);
    return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none';
  };
- const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')]
+ const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
  const controls = nodes.slice(offset, offset + limit).map(el => {
    const tag = el.tagName.toLowerCase();
    const kind = tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : tag;
    const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
-     (['button', 'a'].includes(tag) || el.getAttribute('role') === 'button' ? el.innerText : '') || '')
+     (['button', 'a'].includes(tag) || el.getAttribute('role') === 'button' || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);
    return {kind, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'};
  });
