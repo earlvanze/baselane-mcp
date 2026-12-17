@@ -41,15 +41,17 @@ const body=element(doc), host=element(doc), hiddenHost=element(doc,{excluded:tru
 const shadow={host}, hiddenShadow={host:hiddenHost}; host.shadowRoot=shadow; hiddenHost.shadowRoot=hiddenShadow;
 const inner=element(shadow), nested=element(shadow), nestedShadow={host:nested}; nested.shadowRoot=nestedShadow;
 const nestedInner=element(nestedShadow), hiddenInner=element(hiddenShadow);
-const lists=new Map([[body,[text('Outside',body),host,hiddenHost]],
- [shadow,[text('Shadow',inner),nested]], [nestedShadow,[text('Nested',nestedInner)]],
+const direct={nodeType:3,nodeValue:'Direct',parentElement:null,parentNode:shadow};
+const undisplayed={nodeType:3,nodeValue:'Unassigned',parentElement:host,parentNode:host,assignedSlot:null};
+const lists=new Map([[body,[text('Outside',body),host,undisplayed,hiddenHost]],
+ [shadow,[direct,text('Shadow',inner),nested]], [nestedShadow,[text('Nested',nestedInner)]],
  [hiddenShadow,[text('Secret',hiddenInner)]]]);
 global.document={body,createTreeWalker:root=>{let i=0; const nodes=lists.get(root)||[]; return {nextNode:()=>nodes[i++]||null};}};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
 '''
         expression = _SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100')
         result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
-        self.assertEqual(json.loads(result.stdout)['text'], 'Outside Shadow Nested')
+        self.assertEqual(json.loads(result.stdout)['text'], 'Outside Direct Shadow Nested')
 
     def test_response_validation_and_unicode_pagination(self):
         value = {'status': 'ok', 'total': 2, 'offset': 0, 'text': '😀x', 'truncated': False}

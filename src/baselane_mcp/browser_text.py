@@ -36,7 +36,10 @@ _SCRIPT = r'''(() => {
        walkers.push(document.createTreeWalker(node.shadowRoot, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT));
      continue;
    }
-   const parent = node.parentElement;
+   // Direct shadow-root text has no parentElement. Unassigned light-DOM text
+   // under a shadow host is not rendered, even though its host has a box.
+   const parent = node.parentElement || node.parentNode?.host;
+   if (parent?.shadowRoot && node.parentNode === parent && !node.assignedSlot) continue;
    if (!parent || !allowed(parent)) continue;
    const style = getComputedStyle(parent);
    if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none') continue;
