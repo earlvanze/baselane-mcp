@@ -140,7 +140,8 @@ class ConnectorTests(unittest.TestCase):
         identifiers = ['a', 'b', 'c', 'd', 'e', 'f']
         row = {'id': '', 'date': '2026-01-01', 'amount': '1', 'bankAccountId': '1',
                'propertyId': None, 'tagId': None, 'pending': False, 'isDeleted': False,
-               'merchantName': 'Example', 'note': None, 'isManual': False, 'parentId': None, 'isSplit': False}
+               'merchantName': 'Example', 'note': None, 'isManual': False, 'parentId': None, 'isSplit': False,
+               'unitId': 'unit', 'entityId': 42}
         requests = []
         def request(payload):
             requests.append(payload)
@@ -151,12 +152,17 @@ class ConnectorTests(unittest.TestCase):
         result = c.read_transactions_by_id(identifiers)
         self.assertEqual([x['transaction_id'] for x in result], identifiers)
         self.assertEqual(result[2]['status'], 'not_found')
+        self.assertEqual(result[0]['transaction']['unitId'], 'unit')
+        self.assertEqual(result[0]['transaction']['entityId'], 42)
         self.assertEqual(len(requests), 2)
         self.assertTrue(all(call['query'].startswith('query ') for call in requests))
+        self.assertTrue(all('unitId entityId' in call['query'] for call in requests))
         for invalid in ([], ['a', 'a'], [''], [123]):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 c.read_transactions_by_id(invalid)
-        for data in ({}, {'t0': {}}, {'t0': dict(row, id='other')}):
+        missing_entity = dict(row, id='a')
+        del missing_entity['entityId']
+        for data in ({}, {'t0': {}}, {'t0': dict(row, id='other')}, {'t0': missing_entity}):
             c._request = lambda _: {'data': data}
             with self.subTest(data=data), self.assertRaises(RetagError):
                 c.read_transactions_by_id(['a'])
@@ -166,7 +172,8 @@ class ConnectorTests(unittest.TestCase):
         identifiers = ['a', 'b', 'c', 'd', 'e', 'f']
         row = {'date': '2026-01-01', 'amount': '1', 'bankAccountId': '1', 'propertyId': None,
                'tagId': None, 'pending': False, 'isDeleted': False, 'merchantName': 'Example',
-               'note': None, 'isManual': False, 'parentId': None, 'isSplit': False}
+               'note': None, 'isManual': False, 'parentId': None, 'isSplit': False,
+               'unitId': None, 'entityId': None}
         for method, alias in ((c.read_transactions_by_id, 't'), (c.read_split_parents, 'p')):
             sizes = []
             def request(payload):

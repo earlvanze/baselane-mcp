@@ -198,7 +198,7 @@ class Connector:
                 or any(not isinstance(ident, str) or not ident.strip() for ident in transaction_ids)
                 or len(set(transaction_ids)) != len(transaction_ids)):
             raise ValueError('transaction IDs must be distinct nonempty strings')
-        fields = FIELDS + ' merchantName note isManual parentId isSplit'
+        fields = FIELDS + ' merchantName note isManual parentId isSplit unitId entityId'
         required = fields.split()
         rows = []
         def fetch(batch):
