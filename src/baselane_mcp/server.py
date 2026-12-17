@@ -1034,6 +1034,13 @@ def review_saved_unit_leases(name: str, unit_id: str, limit: int = 100, offset: 
 
 
 @mcp.tool()
+def export_saved_lease_snapshot_csv(name: str, output_path: str) -> dict[str, Any]:
+    """Export all leases in a saved capture to a new private spreadsheet CSV, offline."""
+    from baselane_mcp.saved_leases import export_csv
+    return export_csv(_local_state(), name, output_path)
+
+
+@mcp.tool()
 def compare_saved_lease_snapshots(before_name: str, after_name: str,
                                   limit: int = 100, offset: int = 0,
                                   allow_unverified_workspace: bool = False) -> dict[str, Any]:
