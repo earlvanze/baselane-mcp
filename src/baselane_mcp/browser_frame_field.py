@@ -12,14 +12,15 @@ _FIELD = _CONTROLS.replace('PAGE_OFFSET', 'CONTROL_INDEX').replace('PAGE_LIMIT',
 _FIELD = _FIELD[:_FIELD.index(' return {origin:location.origin')] + r'''
  const el=nodes[CONTROL_INDEX], control=controls[0];
  if (!el || !control) return {error:'control_not_found'};
- const type=el.isContentEditable ? 'contenteditable' : el.tagName==='TEXTAREA' ? 'textarea' : (el.type||'').toLowerCase();
- if (!(el.isContentEditable || el.tagName==='TEXTAREA' || (el.tagName==='INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
+ const editable = el.isContentEditable && /^(?:|true|plaintext-only)$/i.test(el.getAttribute('contenteditable') ?? 'inherit') && !['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
+ const type=editable ? 'contenteditable' : el.tagName==='TEXTAREA' ? 'textarea' : (el.type||'').toLowerCase();
+ if (!(editable || el.tagName==='TEXTAREA' || (el.tagName==='INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
  const referenced=(el.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent||'').join(' ');
  const markers=[el.name,el.id,el.getAttribute('aria-label'),referenced,el.getAttribute('placeholder'),...(el.labels||[])].join(' ');
  const labelText=[...(el.labels||[])].map(x=>x.innerText||'').join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete||'') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(markers+' '+labelText)) return {error:'sensitive_field'};
- const value=(el.isContentEditable ? el.textContent : el.value)||'';
+ const value=(editable ? el.textContent : el.value)||'';
  return {origin:location.origin,status:'ok',index:CONTROL_INDEX,type,label:control.label,value:value.slice(0,10000),
    truncated:value.length>10000,disabled:control.disabled,read_only:!!el.readOnly || el.getAttribute('aria-readonly')==='true'};
 })()'''

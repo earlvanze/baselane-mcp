@@ -19,7 +19,7 @@ global.location={origin:'https://app.baselane.com',pathname:'/rent',href:'https:
 global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
 global.Event=class {constructor(type){this.type=type}};
 const el={tagName:'DIV',isContentEditable:true,isConnected:true,disabled:false,textContent:'old',events:[],
- getAttribute:k=>k==='aria-label'?'Notes':k==='aria-readonly'&&data.readonly?'true':null,
+ getAttribute:k=>k==='aria-label'?'Notes':k==='aria-readonly'&&data.readonly?'true':k==='contenteditable'?(data.inherited?null:data.invalid?'inherit':'true'):null,
  getClientRects:()=>[1],closest:()=>null,matches:()=>false,querySelector:()=>data.protected?{}:null,
  dispatchEvent(e){this.events.push(e.type)}};
 global.document={documentElement:{outerHTML:data.changed?'<html>changed</html>':'<html>same</html>'},
@@ -40,7 +40,7 @@ global.document={documentElement:{outerHTML:data.changed?'<html>changed</html>':
         self.assertEqual((applied['text'],applied['events'],applied['result']['status']),
                          ('new',['input','change'],'requested'))
         self.assertEqual(execute(args, changed=True)['result'], {'error':'page_changed'})
-        for flag in ('readonly','protected'):
+        for flag in ('readonly','protected','inherited','invalid'):
             self.assertEqual(execute(args, **{flag:True})['result'], {'error':'not_editable'})
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
@@ -51,7 +51,7 @@ Object.defineProperty(global, 'crypto', {value:require('crypto').webcrypto});
 global.location = {origin:'https://app.baselane.com',pathname:'/rent',href:'https://app.baselane.com/rent'};
 global.getComputedStyle = () => ({visibility:'visible',display:'block'});
 global.Event = class { constructor(type) { this.type = type; } };
-class Field { constructor() {this.tagName='INPUT';this.type='text';this._value='old';this.isConnected=true;this.disabled=false;this.readOnly=false;this.autocomplete='';this.events=[];}
+class Field { constructor() {this.tagName='INPUT';this.type='text';this.isContentEditable=!!input.inherited;this._value='old';this.isConnected=true;this.disabled=false;this.readOnly=false;this.autocomplete='';this.events=[];}
  get value() {return this._value;} set value(v) {this._value=v;}
  getAttribute(k) {return k === 'placeholder' ? 'Memo' : null;}
  getClientRects() {return [1];} closest() {return null;} cloneNode() {return new Field();}
@@ -62,9 +62,9 @@ global.document = {documentElement:{outerHTML:input.changed ? '<html>changed</ht
  querySelectorAll:s => s.startsWith('button,') || s.startsWith('input,') ? [field] : []};
 (async () => process.stdout.write(JSON.stringify({result:await eval(input.script),value:field.value,events:field.events})))();
 '''
-        def execute(args, changed=False):
+        def execute(args, changed=False, inherited=False):
             expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
-            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression, 'changed':changed}),
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression, 'changed':changed, 'inherited':inherited}),
                                     text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
             return json.loads(result.stdout)
         preview = execute({'mode':'preview', 'index':0, 'value':'new'})
@@ -75,6 +75,7 @@ global.document = {documentElement:{outerHTML:input.changed ? '<html>changed</ht
         applied = execute(args)
         self.assertEqual((applied['value'], applied['events'], applied['result']['status']), ('new', ['input','change'], 'requested'))
         self.assertEqual(execute(args, changed=True)['result'], {'error':'page_changed'})
+        self.assertEqual(execute(args, inherited=True)['value'], 'new')
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_multi_select_preview_apply_and_disabled_options(self):

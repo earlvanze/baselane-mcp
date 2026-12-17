@@ -25,14 +25,15 @@ _SCRIPT = r'''(() => {
    });
  const el = controls[CONTROL_INDEX];
  if (!el) return {error:'control_not_found'};
- const type = el.isContentEditable ? 'contenteditable' : el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || '').toLowerCase();
- if (!(el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
+ const editable = el.isContentEditable && /^(?:|true|plaintext-only)$/i.test(el.getAttribute('contenteditable') ?? 'inherit') && !['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
+ const type = editable ? 'contenteditable' : el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || '').toLowerCase();
+ if (!(editable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
  const labelText = [...(el.labels || [])].map(x => x.innerText || '').join(' ');
  const markers = [el.name, el.id, el.getAttribute('aria-label'), referencedLabel(el), el.getAttribute('placeholder'), labelText].join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete || '') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(markers)) return {error:'sensitive_field'};
  const label = (referencedLabel(el) || el.getAttribute('aria-label') || labelText || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
- const text = (el.isContentEditable ? el.textContent : el.value) || '';
+ const text = (editable ? el.textContent : el.value) || '';
  if (!valid()) return {error:'wrong_page'};
  return {status:'ok', index:CONTROL_INDEX, type, label, value:text.slice(0,10000), truncated:text.length > 10000,
    disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true', read_only:!!el.readOnly || el.getAttribute('aria-readonly') === 'true'};
