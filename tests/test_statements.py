@@ -116,6 +116,20 @@ Object.defineProperty(global, 'crypto', {value:{subtle:{digest:async (_, bytes) 
                 self.assertEqual(list_browser_statements()['error'], expected)
                 connect.assert_not_called()
 
+    def test_explicit_tab_selection_requires_statements_page(self):
+        targets = [TARGET, dict(TARGET, id='tab2'), dict(TARGET, id='rent', url='https://app.baselane.com/rent')]
+        value = {'status':'ok', 'statements':[]}
+        with patch('baselane_mcp.statements.urllib.request.build_opener', return_value=opener(targets)), \
+             patch('baselane_mcp.statements.connect', return_value=socket(value)) as connect:
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'tab2'}):
+                self.assertEqual(list_browser_statements()['status'], 'ok')
+                self.assertTrue(connect.call_args.args[0].endswith('/tab2'))
+            connect.reset_mock()
+            for selected, error in [('rent','selected_browser_tab_not_found'), ('missing','selected_browser_tab_not_found'), ('../bad','invalid_cdp_target_id')]:
+                with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':selected}):
+                    self.assertEqual(list_browser_statements()['error'], error)
+                    connect.assert_not_called()
+
     def test_download_requires_valid_fingerprint_and_confirmation(self):
         for fp, confirm in [(FP, False), ('bad', True)]:
             with self.assertRaises(ValueError):

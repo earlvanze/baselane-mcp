@@ -19,6 +19,27 @@ class BrowserHeadersTests(unittest.TestCase):
              patch('baselane_mcp.browser_headers.connect', return_value=socket):
             return capture_browser_headers(9222)
 
+    def test_capture_selects_only_configured_eligible_tab(self):
+        targets = [{'type':'page', 'id':'first', 'url':'https://app.baselane.com/rent'},
+                   {'type':'page', 'id':'second', 'url':'https://app.baselane.com/transactions'},
+                   {'type':'page', 'id':'login', 'url':'https://app.baselane.com/login'}]
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(targets).encode()
+        opener = MagicMock()
+        opener.open.return_value = response
+        ws = MagicMock()
+        ws.__enter__.return_value.recv.return_value = json.dumps({'id':1, 'result':{'result':{'value':False}}})
+        with patch('baselane_mcp.browser_headers.urllib.request.build_opener', return_value=opener), \
+             patch('baselane_mcp.browser_headers.connect', return_value=ws) as connect:
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'second'}), self.assertRaises(ValueError):
+                capture_browser_headers(9222)
+            self.assertTrue(connect.call_args.args[0].endswith('/second'))
+            connect.reset_mock()
+            for selected in ('missing', 'login', '../bad'):
+                with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':selected}), self.assertRaises(ValueError):
+                    capture_browser_headers(9222)
+                connect.assert_not_called()
+
     def test_only_correlated_endpoint_headers_are_returned(self):
         events = [
             {'id': 1, 'result': {'result': {'value': True}}},

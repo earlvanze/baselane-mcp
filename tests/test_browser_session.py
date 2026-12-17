@@ -22,6 +22,26 @@ class BrowserSessionTests(unittest.TestCase):
             self.assertEqual(check_browser_session()['reason'], 'no_baselane_tab')
             ws.assert_not_called()
 
+    def test_selected_tab_is_used_and_ineligible_tab_is_rejected(self):
+        targets = [{'type':'page', 'url':'https://app.baselane.com/rent', 'id':'first'},
+                   {'type':'page', 'url':'https://app.baselane.com/transactions', 'id':'second'},
+                   {'type':'page', 'url':'https://app.baselane.com/login', 'id':'login'}]
+        ws = MagicMock()
+        ws.__enter__.return_value.recv.return_value = json.dumps({'id':1, 'result':{'result':{'value':True}}})
+        with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)), \
+             patch('baselane_mcp.browser_session.connect', return_value=ws) as connect:
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'second'}):
+                self.assertEqual(check_browser_session()['status'], 'verified')
+                self.assertTrue(connect.call_args.args[0].endswith('/second'))
+            connect.reset_mock()
+            for selected in ('missing', 'login'):
+                with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':selected}):
+                    self.assertEqual(check_browser_session(refresh=True)['reason'], 'selected_browser_tab_not_found')
+                    connect.assert_not_called()
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'../bad'}):
+                self.assertEqual(check_browser_session()['reason'], 'invalid_cdp_target_id')
+                connect.assert_not_called()
+
     def test_login_tab_is_not_authentication(self):
         targets = [{'type': 'page', 'url': 'https://app.baselane.com/login', 'id': 'a'}]
         with patch('baselane_mcp.browser_session.urllib.request.build_opener', return_value=browser(targets)):

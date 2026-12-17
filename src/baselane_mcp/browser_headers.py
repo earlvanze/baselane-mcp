@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_controls import _configured_target_id
 from baselane_mcp.connector import _NoRedirect
 
 _ALLOWED = {'cookie', 'authorization', 'x-firebase-appcheck', 'x-firebase-gmpid'}
@@ -49,6 +50,11 @@ def capture_browser_headers(port):
                 eligible.append(target)
         except ValueError:
             continue
+    selected = _configured_target_id()
+    if selected is not None:
+        eligible = [page for page in eligible if page.get('id') == selected]
+        if not eligible:
+            raise ValueError('selected browser tab not found or ineligible')
     if len(eligible) != 1:
         raise ValueError('exactly one signed-in Baselane tab is required')
     target_id = eligible[0].get('id')

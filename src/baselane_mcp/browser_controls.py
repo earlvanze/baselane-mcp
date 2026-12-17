@@ -96,10 +96,19 @@ def list_browser_tabs():
     return {'tabs': tabs}
 
 
-def _browser_target():
-    """Select an explicitly configured target, or require exactly one tab."""
+def _configured_target_id():
+    """Return the configured browser target or reject malformed selections."""
     selected = os.environ.get('BASELANE_CDP_TARGET_ID')
     if selected is not None and not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', selected):
+        raise ValueError('invalid_cdp_target_id')
+    return selected
+
+
+def _browser_target():
+    """Select an explicitly configured target, or require exactly one tab."""
+    try:
+        selected = _configured_target_id()
+    except ValueError:
         return {'error': 'invalid_cdp_target_id'}
     result = _browser_pages()
     if isinstance(result, dict):

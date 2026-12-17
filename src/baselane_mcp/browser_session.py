@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_controls import _configured_target_id
 from baselane_mcp.connector import Connector, _NoRedirect
 def _account_query():
     return {'operationName': 'BankAccountsActive',
@@ -109,6 +110,14 @@ def check_browser_session(refresh: bool = False):
                 pages.append((target, url))
         except ValueError:
             continue
+    try:
+        selected = _configured_target_id()
+    except ValueError:
+        return {'status': 'unverified', 'reason': 'invalid_cdp_target_id'}
+    if selected is not None:
+        pages = [(target, url) for target, url in pages if target.get('id') == selected]
+        if len(pages) != 1 or pages[0][1].path.lower().startswith(('/login', '/signin')):
+            return {'status': 'unverified', 'reason': 'selected_browser_tab_not_found'}
     if not pages:
         return {'status': 'unverified', 'reason': 'no_baselane_tab'}
     eligible = [(target, url) for target, url in pages if not url.path.lower().startswith(('/login', '/signin'))]
