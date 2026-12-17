@@ -10,6 +10,7 @@ from baselane_mcp.browser_frame_click import apply, prepare
 from baselane_mcp.browser_frame_connection import frame_connection
 from baselane_mcp.browser_frame_controls import _call
 from baselane_mcp.browser_frame_controls import inspect
+from baselane_mcp.browser_frame_keyboard import _document_loader
 
 
 class Parent:
@@ -59,6 +60,33 @@ class FrameConnectionTests(unittest.TestCase):
         self.assertEqual(parent.sent, [])
         self.assertEqual(target.sent[0]['method'], 'Page.createIsolatedWorld')
         self.assertEqual(target.sent[1]['params']['contextId'], 42)
+
+    def test_out_of_process_document_loader_uses_isolated_frame_connection(self):
+        class TreeSession(Parent):
+            def __init__(self, frame_id):
+                super().__init__()
+                self.frame_id = frame_id
+
+            def recv(self, **kwargs):
+                request = self.sent[-1]
+                if request['method'] == 'Page.getFrameTree':
+                    return json.dumps({'id': request['id'], 'result': {'frameTree': {
+                        'frame': {'id': self.frame_id, 'loaderId': 'document'}}}})
+                return super().recv(**kwargs)
+
+        top, target = TreeSession('top'), TreeSession('frame')
+        @contextmanager
+        def connection(*args, **kwargs):
+            yield target
+
+        with frame_connection(top, connection, 9222, 'frame') as frame:
+            self.assertEqual(_document_loader(top, frame, 'frame', 13), 'document')
+            self.assertEqual(_call(frame, 14, 'Runtime.evaluate', {'expression':'self.origin'})['result']['value'], 'frame value')
+            with self.assertRaisesRegex(ValueError, 'unsupported frame command'):
+                frame.send(json.dumps({'id':15, 'method':'Page.getFrameTree', 'params':{'unexpected':True}}))
+        self.assertEqual(target.sent[1]['method'], 'Page.getFrameTree')
+        self.assertEqual(target.sent[1]['params'], {})
+        self.assertEqual(target.sent[2]['params']['contextId'], 42)
 
     def test_world_creation_failure_does_not_fall_back_to_parent(self):
         parent = Parent()
