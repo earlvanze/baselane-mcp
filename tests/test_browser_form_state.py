@@ -35,6 +35,35 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
             {'control_index':1,'type':'number','label':'Amount','disabled':False,'state':'123.45'},
             {'control_index':2,'type':'checkbox','label':'Recurring','disabled':False,'state':True}]})
 
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_accessible_state_and_control_indexes(self):
+        harness = r'''
+const fs = require('fs');
+global.location = {origin:'https://app.baselane.com',pathname:'/rent'};
+global.getComputedStyle = x => ({visibility:'visible',display:'block',opacity:x.opacity || '1'});
+function role(kind,state,extra={}) {return {tagName:'DIV',innerText:kind,disabled:false,name:'',id:'',autocomplete:'',
+ getAttribute:k=>k==='role'?kind:k==='aria-selected'||k==='aria-checked'?state:null,
+ getClientRects:()=>[1],closest:()=>null,...extra};}
+const nodes = [role('option','true'),role('tab','false'),role('menuitemcheckbox','mixed'),
+ role('menuitemradio',null),role('tab','bad'),role('option','true',{parentElement:{opacity:'0'}}),role('menuitem','true')];
+global.document = {querySelectorAll:()=>nodes};
+process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
+'''
+        expression = _SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100')
+        result = subprocess.run(['node','-e',harness], input=expression, text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+        rows = json.loads(result.stdout)['fields']
+        self.assertEqual([(x['control_index'],x['type'],x['state']) for x in rows], [
+            (0,'aria:option',True),(1,'aria:tab',False),(2,'aria:menuitemcheckbox','mixed'),
+            (3,'aria:menuitemradio',None),(4,'aria:tab',None)])
+        self.assertEqual(rows[0]['label'], 'option')
+        with patch('baselane_mcp.browser_form_state._browser_target', return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_form_state.connect', return_value=socket({'status':'ok','total':len(rows),'offset':0,'fields':rows})):
+            self.assertEqual(inspect_browser_form_state()['fields'], rows)
+        rows[0]['state'] = 'mixed'
+        with patch('baselane_mcp.browser_form_state._browser_target', return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_form_state.connect', return_value=socket({'status':'ok','total':len(rows),'offset':0,'fields':rows})):
+            self.assertEqual(inspect_browser_form_state(), {'error':'browser_request_failed'})
+
     def test_response_validation_and_input_limits(self):
         value = {'status':'ok','total':1,'offset':0,'fields':[{'control_index':3,'type':'radio','label':'Choice','disabled':False,'state':True}]}
         with patch('baselane_mcp.browser_form_state._browser_target', return_value=(9222, 'tab')), \

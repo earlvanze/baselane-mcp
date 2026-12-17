@@ -28,23 +28,31 @@ _SCRIPT = r'''(() => {
    });
  const controlIndexes = new Map(controls.map((el, index) => [el, index]));
  const allowed = new Set(['number', 'date', 'month', 'week', 'time', 'datetime-local', 'checkbox', 'radio']);
- const nodes = [...document.querySelectorAll('input, select')].filter(el => {
+ const nodes = controls.filter(el => {
+   const role = el.getAttribute?.('role');
+   const aria = !['INPUT','SELECT'].includes(el.tagName) && ['option','menuitemcheckbox','menuitemradio','tab'].includes(role);
+   if (!(el.tagName === 'INPUT' || el.tagName === 'SELECT' || aria)) return false;
    const style = getComputedStyle(el);
    const type = (el.type || '').toLowerCase();
    const sensitive = /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(
        [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), ...(el.labels || [])].map(x => typeof x === 'string' ? x : (x?.innerText || '')).join(' '));
-   return !sensitive && (el.tagName === 'SELECT' || allowed.has(type)) &&
+   return !sensitive && (el.tagName === 'SELECT' || allowed.has(type) || aria) &&
      el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el) &&
      !el.closest('[hidden], [inert], [aria-hidden="true"]');
  });
  const rows = nodes.slice(offset, offset + limit).map(el => {
-   const type = el.tagName === 'SELECT' ? 'select' : (el.type || '').toLowerCase();
+   const role = el.getAttribute('role');
+   const aria = !['INPUT','SELECT'].includes(el.tagName) && ['option','menuitemcheckbox','menuitemradio','tab'].includes(role);
+   const type = aria ? 'aria:' + role : el.tagName === 'SELECT' ? 'select' : (el.type || '').toLowerCase();
    const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
-     (el.tagName === 'INPUT' ? el.getAttribute('placeholder') : '') || '')
+     (el.tagName === 'INPUT' ? el.getAttribute('placeholder') : '') || (aria ? el.innerText : '') || '')
      .replace(/\s+/g, ' ').trim().slice(0, 300);
    let state;
-   if (type === 'select') state = [...el.selectedOptions].map(x => (x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300)).slice(0, 20);
+   if (aria) {
+     const raw = el.getAttribute(role === 'option' || role === 'tab' ? 'aria-selected' : 'aria-checked');
+     state = raw === 'true' ? true : raw === 'false' ? false : raw === 'mixed' && role === 'menuitemcheckbox' ? 'mixed' : null;
+   } else if (type === 'select') state = [...el.selectedOptions].map(x => (x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300)).slice(0, 20);
    else if (type === 'checkbox' || type === 'radio') state = !!el.checked;
    else state = (el.value || '').slice(0, 100);
    return {control_index: controlIndexes.get(el), type, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', state};
@@ -92,6 +100,8 @@ def inspect_browser_form_state(offset=0, limit=100):
                         return False
                     if kind in ('checkbox', 'radio'):
                         return type(state) is bool
+                    if kind in ('aria:option', 'aria:tab', 'aria:menuitemcheckbox', 'aria:menuitemradio'):
+                        return state is None or type(state) is bool or (kind == 'aria:menuitemcheckbox' and state == 'mixed')
                     if kind == 'select':
                         return isinstance(state, list) and len(state) <= 20 and all(isinstance(s, str) and len(s) <= 300 for s in state)
                     return kind in ('number', 'date', 'month', 'week', 'time', 'datetime-local') and isinstance(state, str) and len(state) <= 100
