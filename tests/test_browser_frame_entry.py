@@ -2,7 +2,9 @@ import json
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
@@ -14,6 +16,33 @@ from baselane_mcp.server import prepare_browser_frame_field
 
 
 class FrameEntryTests(unittest.TestCase):
+    def test_simultaneous_field_requests_dispatch_once(self):
+        preview={'status':'ok','control':{'kind':'input:text','label':'Description','disabled':False},'snapshot':'a'*64}
+        entered,release=threading.Event(),threading.Event()
+        def dispatch(*args):
+            entered.set()
+            if not release.wait(5): raise TimeoutError('dispatch was not released')
+            return {'status':'requested'}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private',return_value=True), \
+             patch('baselane_mcp.browser_frame_entry._browser_target',return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_entry.connect',side_effect=lambda *a,**k:nullcontext(object())), \
+             patch('baselane_mcp.browser_frame_entry._frame_identity',return_value=('frame',42)), \
+             patch('baselane_mcp.browser_frame_entry._parent_snapshot',return_value='b'*64), \
+             patch('baselane_mcp.browser_frame_entry._run',return_value=preview):
+            first=prepare(0,0,'new','Change description')
+            second=prepare(0,0,'new','Update description')
+            with patch('baselane_mcp.browser_frame_entry._run',side_effect=dispatch) as run, ThreadPoolExecutor(max_workers=2) as pool:
+                a=pool.submit(apply,Path(directory),first['proposal'],first['sha256'],True)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    b=pool.submit(apply,Path(directory),second['proposal'],second['sha256'],True)
+                finally:
+                    release.set()
+                self.assertEqual(a.result(timeout=10)['status'],'requested')
+                with self.assertRaisesRegex(ValueError,'distinct intent_id'): b.result(timeout=10)
+                self.assertEqual(run.call_count,1)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_preview_apply_and_stale_snapshot(self):
         harness = r'''
@@ -56,6 +85,27 @@ const el=new Input();global.document={documentElement:{outerHTML:data.changed?'<
             self.assertEqual(receipt(Path(directory),digest)['receipt']['status'],'applying')
             with self.assertRaises(ValueError): apply(Path(directory),proposal,digest,True)
             with self.assertRaises(ValueError): apply(Path(directory),dict(proposal,value='other'),digest,True)
+
+    def test_uncertain_frame_change_blocks_new_intent_until_resolved(self):
+        from baselane_mcp.browser_form_entry import resolve_receipt
+        preview={'status':'ok','control':{'kind':'input:text','label':'Description','disabled':False},'snapshot':'a'*64}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private',return_value=True), \
+             patch('baselane_mcp.browser_frame_entry._browser_target',return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_entry.connect',side_effect=lambda *a,**k:nullcontext(object())), \
+             patch('baselane_mcp.browser_frame_entry._frame_identity',return_value=('frame',42)), \
+             patch('baselane_mcp.browser_frame_entry._parent_snapshot',return_value='b'*64), \
+             patch('baselane_mcp.browser_frame_entry._run',return_value=preview) as run:
+            state=Path(directory)
+            first=prepare(0,0,'new','Change description','first')
+            second=prepare(0,0,'new','Change description again','second')
+            run.return_value={'error':'browser_request_failed'}
+            self.assertEqual(apply(state,first['proposal'],first['sha256'],True)['error'],'field_change_outcome_uncertain')
+            with self.assertRaisesRegex(ValueError,'uncertain'): apply(state,second['proposal'],second['sha256'],True)
+            resolve_receipt(state,first['sha256'],'verified_not_applied','Checked the form state',True)
+            run.return_value={'status':'requested'}
+            self.assertEqual(apply(state,second['proposal'],second['sha256'],True)['status'],'requested')
+            with self.assertRaisesRegex(ValueError,'receipt already exists'): apply(state,first['proposal'],first['sha256'],True)
 
     def test_wrapper(self):
         with patch('baselane_mcp.server._prepare_frame_field',side_effect=lambda f,i,v,intent,ident:(_configured_target_id(),f,i,v)):
