@@ -17,6 +17,7 @@ from baselane_mcp.browser_link import inspect_browser_link_path as _inspect_brow
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_validation import inspect as _inspect_browser_validation
 from baselane_mcp.browser_frames import inspect as _inspect_browser_frames
+from baselane_mcp.browser_frame_controls import inspect as _inspect_browser_frame_controls
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
@@ -121,6 +122,13 @@ def inspect_browser_frames(offset: int = 0, limit: int = 100, target_id: str | N
     """Locate visible embedded frames without returning frame URLs or contents."""
     with _browser_target_context(target_id):
         return _inspect_browser_frames(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_frame_controls(index: int, offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """Inspect visible controls inside a selected embedded frame; labels may be private."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_frame_controls(index, offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
