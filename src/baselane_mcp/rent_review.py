@@ -25,6 +25,16 @@ def _format_cents(value):
     return f'{sign}{whole}.{fractional:02d}'
 
 
+def _unit_key(property_id, unit_id):
+    """Keep unidentified units separate for each known property."""
+    unit_id = str(unit_id) if type(unit_id) in (str, int) and str(unit_id).strip() else None
+    return property_id, unit_id
+
+
+def _unit_sort(key):
+    return tuple((value is None, value or '') for value in key)
+
+
 def review_payment_dates(invoices, start_date, end_date, limit=100, offset=0,
                          property_id=None, include_amounts=False, unit_id=None):
     """Summarize invoice records by their recorded payment dates, not cash settlement."""
@@ -51,7 +61,7 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         raise ValueError('unit_id must be a nonempty string or null')
     if type(include_amounts) is not bool:
         raise ValueError('include_amounts must be a boolean')
-    seen, matches, months, properties, states = set(), [], {}, {}, {}
+    seen, matches, months, properties, states, units = set(), [], {}, {}, {}, {}
     for invoice in invoices:
         if not isinstance(invoice, dict):
             raise ValueError('invoice records must be objects')
@@ -79,7 +89,8 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         month = payment_date.isoformat()[:7]
         state = invoice.get('state')
         state = state if isinstance(state, str) and state.strip() else None
-        for groups, key in ((months, month), (properties, prop), (states, state)):
+        unit_key = _unit_key(prop, invoice_unit_id)
+        for groups, key in ((months, month), (properties, prop), (states, state), (units, unit_key)):
             if key not in groups:
                 groups[key] = {'count': 0, 'cents': 0}
             groups[key]['count'] += 1
@@ -88,6 +99,7 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
             months[month]['cents'] += cents
             properties[prop]['cents'] += cents
             states[state]['cents'] += cents
+            units[unit_key]['cents'] += cents
         matches.append((payment_date, str(ident), invoice))
     matches.sort(key=lambda row: (row[0], row[1]))
     def summary(key_name, key, group):
@@ -103,6 +115,8 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
                              for key in sorted(properties, key=lambda value: (value is None, value or ''))],
               'states': [summary('state', key, states[key])
                          for key in sorted(states, key=lambda value: (value is None, value or ''))],
+              'units': [{'property_id': key[0], **summary('unit_id', key[1], units[key])}
+                        for key in sorted(units, key=_unit_sort)],
               'invoices': [invoice for _, _, invoice in matches[offset:offset + limit]],
               'note': ((('Due dates do not establish expected or received cash, outstanding balances, '
                          'or future invoice creation. ') if date_kind == 'due' else
@@ -210,6 +224,7 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
     amounts = dict.fromkeys(buckets, 0)
     property_amounts = {}
     properties = {}
+    units = {}
     matches = []
     seen = set()
     for invoice in invoices:
@@ -248,21 +263,34 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
                                        'bucket_counts': dict.fromkeys(buckets, 0)}
         properties[invoice_property_id]['matched'] += 1
         properties[invoice_property_id]['bucket_counts'][bucket] += 1
+        unit_key = _unit_key(invoice_property_id, invoice_unit_id)
+        if unit_key not in units:
+            units[unit_key] = {'property_id': unit_key[0], 'unit_id': unit_key[1], 'matched': 0,
+                               'bucket_counts': dict.fromkeys(buckets, 0), '_amounts': dict.fromkeys(buckets, 0)}
+        units[unit_key]['matched'] += 1
+        units[unit_key]['bucket_counts'][bucket] += 1
         if include_amounts:
             cents = _cents(invoice.get('amount'))
             amounts[bucket] += cents
             if invoice_property_id not in property_amounts:
                 property_amounts[invoice_property_id] = dict.fromkeys(buckets, 0)
             property_amounts[invoice_property_id][bucket] += cents
+            units[unit_key]['_amounts'][bucket] += cents
         matches.append({'days_past_due': days, 'bucket': bucket, 'invoice': invoice})
     matches.sort(key=lambda item: (-item['days_past_due'], str(item['invoice']['id'])))
     if include_amounts:
         for key, group in properties.items():
             group['gross_invoice_amount'] = _format_cents(sum(property_amounts[key].values()))
             group['gross_amount_by_bucket'] = {bucket: _format_cents(value) for bucket, value in property_amounts[key].items()}
+    for group in units.values():
+        unit_amounts = group.pop('_amounts')
+        if include_amounts:
+            group['gross_invoice_amount'] = _format_cents(sum(unit_amounts.values()))
+            group['gross_amount_by_bucket'] = {bucket: _format_cents(value) for bucket, value in unit_amounts.items()}
     result = {'as_of_date': as_of_date, 'states': states, 'property_id': property_id, 'unit_id': unit_id, 'source_rows': len(invoices),
             'matched': len(matches), 'bucket_counts': buckets,
             'property_breakdown': [properties[key] for key in sorted(properties, key=lambda key: (key is None, key or ''))],
+            'unit_breakdown': [units[key] for key in sorted(units, key=_unit_sort)],
             'offset': offset,
             'truncated': offset + limit < len(matches), 'invoices': matches[offset:offset + limit],
             'note': ('Current invoice states are used even for a past as-of date; this is not historical aging. '

@@ -14,6 +14,25 @@ from baselane_mcp.server import review_live_rent_due_dates
 
 
 class RentReviewTests(unittest.TestCase):
+    def test_invoice_reviews_group_units_across_pages_and_unknown_ids(self):
+        rows = [
+            {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-02-01', 'invoiceCharge': {'paymentDate': '2026-02-01'}, 'amount': '10.10', 'propertyUnit': {'propertyId': 7, 'unitId': 2}},
+            {'id': 'b', 'state': 'OPEN', 'dueDate': '2026-02-02', 'invoiceCharge': {'paymentDate': '2026-02-02'}, 'amount': '2.30', 'propertyUnit': {'propertyId': '7', 'unitId': '2'}},
+            {'id': 'c', 'state': 'OPEN', 'dueDate': '2026-02-03', 'invoiceCharge': {'paymentDate': '2026-02-03'}, 'amount': '1.00', 'propertyUnit': {'propertyId': 8, 'unitId': 2}},
+            {'id': 'd', 'state': 'OPEN', 'dueDate': '2026-02-04', 'invoiceCharge': {'paymentDate': '2026-02-04'}, 'amount': '3.00', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'e', 'state': 'OPEN', 'dueDate': '2026-02-05', 'invoiceCharge': {'paymentDate': '2026-02-05'}, 'amount': '4.00', 'propertyUnit': None},
+        ]
+        expected = [('7','2',2,'12.40'),('7',None,1,'3.00'),('8','2',1,'1.00'),(None,None,1,'4.00')]
+        for review in (review_due_dates, review_payment_dates):
+            result = review(rows, '2026-02-01', '2026-02-28', limit=1, include_amounts=True)
+            self.assertEqual([(x['property_id'],x['unit_id'],x['invoice_count'],x['gross_invoice_amount']) for x in result['units']], expected)
+            self.assertEqual(len(result['invoices']), 1)
+            self.assertNotIn('gross_invoice_amount', review(rows, '2026-02-01', '2026-02-28')['units'][0])
+        result = review_invoice_aging(rows, '2026-03-31', ['OPEN'], limit=1, include_amounts=True)
+        self.assertEqual([(x['property_id'],x['unit_id'],x['matched'],x['gross_invoice_amount']) for x in result['unit_breakdown']], expected)
+        self.assertEqual(sum(sum(x['bucket_counts'].values()) for x in result['unit_breakdown']), 5)
+        self.assertNotIn('gross_invoice_amount', review_invoice_aging(rows, '2026-03-31', ['OPEN'])['unit_breakdown'][0])
+
     def test_unit_leases_counts_all_matches_and_excludes_unknown_unit(self):
         rows = [{'id': 'b', 'propertyUnitId': 7, 'state': 'ACTIVE'},
                 {'id': 'a', 'propertyUnitId': '7', 'state': 'ENDED'},
