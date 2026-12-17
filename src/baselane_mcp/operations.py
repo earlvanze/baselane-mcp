@@ -6,6 +6,8 @@ caller-supplied and may be sensitive.
 from __future__ import annotations
 
 import hashlib
+import heapq
+import itertools
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import json
@@ -93,32 +95,59 @@ def transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5,
             raise ValueError('unique row IDs and nonempty accounts are required')
         seen.add(ident)
         normalized.append((ident, account, _date(row.get('date')), _amount(row.get('amount'))))
-    # Index by amount and day to avoid comparing every pair of unrelated entries.
-    by_amount = defaultdict(list)
-    for index, (_, _, day, amount) in enumerate(normalized):
+    # Keep input indices sorted within each amount/day and amount/day/account.
+    # This permits counting pairs without materializing every matching pair.
+    by_amount = defaultdict(lambda: defaultdict(list))
+    by_account = defaultdict(list)
+    for index, (_, account, day, amount) in enumerate(normalized):
         if amount:
-            by_amount[amount].append((day.toordinal(), index))
-    for group in by_amount.values():
-        group.sort()
+            ordinal = day.toordinal()
+            by_amount[amount][ordinal].append(index)
+            by_account[(amount, ordinal, account)].append(index)
+    days_by_amount = {amount: sorted(days) for amount, days in by_amount.items()}
     candidates = []
     matched = 0
     for i, (ident, account, day, amount) in enumerate(normalized):
         if not amount:
             continue
-        group = by_amount.get(amount.copy_negate(), [])
+        opposite = amount.copy_negate()
+        days = days_by_amount.get(opposite, [])
         ordinal = day.toordinal()
-        left = bisect_left(group, (ordinal - max_lag_days, -1))
-        right = bisect_right(group, (ordinal + max_lag_days, len(normalized)))
-        # Original row order keeps pages stable for the same input.
-        indices = sorted(index for _, index in group[left:right] if index > i)
+        left = bisect_left(days, ordinal - max_lag_days)
+        right = bisect_right(days, ordinal + max_lag_days)
+        lists = [(by_amount[opposite][d], by_account.get((opposite, d, account), []))
+                 for d in days[left:right]]
+
+        def eligible_through(index):
+            return sum(bisect_right(all_rows, index) - bisect_right(all_rows, i)
+                       - bisect_right(same_account, index) + bisect_right(same_account, i)
+                       for all_rows, same_account in lists)
+
+        count = eligible_through(len(normalized) - 1)
+        skip = max(0, offset - matched)
+        if count > skip and (limit is None or len(candidates) < limit):
+            # Locate the first requested candidate without walking earlier pages.
+            lo, hi = i + 1, len(normalized) - 1
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if eligible_through(mid) > skip:
+                    hi = mid
+                else:
+                    lo = mid + 1
+            streams = [itertools.islice(all_rows, bisect_left(all_rows, lo), None)
+                       for all_rows, _ in lists]
+            indices = heapq.merge(*streams)
+        else:
+            indices = ()
         for index in indices:
             other_id, other_account, other_day, _ = normalized[index]
             if account == other_account:
                 continue
-            if matched >= offset and (limit is None or matched - offset < limit):
-                candidates.append({'row_id': ident, 'counterpart_id': other_id,
-                                   'lag_days': abs((day - other_day).days)})
-            matched += 1
+            candidates.append({'row_id': ident, 'counterpart_id': other_id,
+                               'lag_days': abs((day - other_day).days)})
+            if limit is not None and len(candidates) == limit:
+                break
+        matched += count
     return {'candidates': candidates, 'matched': matched, 'offset': offset,
             'truncated': offset + len(candidates) < matched, 'status': 'review_required',
             'note': 'Equal and opposite amounts are suggestions; verify independent evidence and avoid reuse.'}
