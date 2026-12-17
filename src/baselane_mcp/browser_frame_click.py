@@ -28,7 +28,7 @@ _CLICK = _CLICK[:_CLICK.index(' return {origin:location.origin')] + r'''
  const el=nodes[args.index], control=controls[0];
  if (!el || !control) return {error:'control_not_found'};
  const role=el.getAttribute('role');
- if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','menuitem','tab'].includes(role)) return {error:'not_clickable'};
+ if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};
  if (control.disabled || !control.label || el.matches(':disabled')) return {error:'control_unavailable'};
  const origin=location.origin;
  if (!/^https?:\/\//.test(origin)) return {error:'wrong_page'};

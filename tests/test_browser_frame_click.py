@@ -15,6 +15,33 @@ from baselane_mcp.browser_controls import _configured_target_id
 
 class FrameClickTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_accessible_frame_controls_can_be_previewed_and_clicked(self):
+        harness = r'''
+const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+let clicked=false;
+const el={tagName:'DIV',innerText:'Choice',isConnected:true,disabled:false,parentElement:null,
+ getAttribute:k=>k==='role'?data.role:null,closest:()=>null,matches:()=>false,click:()=>{clicked=true},
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40})};
+global.document={documentElement:{outerHTML:'<html>same</html>'},
+ querySelectorAll:s=>s.includes('[role="'+data.role+'"]')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),clicked})))();
+'''
+        def execute(role, args):
+            data={'role':role,'script':_CLICK.replace('ARGS',json.dumps(args),1)}
+            return json.loads(subprocess.run(['node','-e',harness],input=json.dumps(data),text=True,
+                                             capture_output=True,check=True,timeout=10).stdout)
+        for role in ('option','menuitemcheckbox','menuitemradio','combobox'):
+            with self.subTest(role=role):
+                preview=execute(role,{'mode':'preview','index':0})
+                self.assertEqual(preview['result']['control']['kind'],'role:'+role)
+                self.assertFalse(preview['clicked'])
+                args={'mode':'apply','index':0,'control':preview['result']['control'],'snapshot':preview['result']['snapshot']}
+                self.assertEqual(execute(role,args),{'result':{'status':'requested'},'clicked':True})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_identical_controls_reordered_during_hash_are_rejected(self):
         harness = r'''
 const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));

@@ -17,7 +17,7 @@ from baselane_mcp.graphql_mutation import _database, _json
 # Match the frame inventory's ordering while using the top-level field rules.
 _validation = _FORM[_FORM.index("const type = (el.type || '').toLowerCase();"):_FORM.index(" if (!info.label || info.disabled)")]
 _action = _FORM[_FORM.index(" if (el.tagName === 'INPUT' && ['checkbox','radio'].includes(type))", _FORM.index("if (args.mode === 'preview')")):_FORM.index(" return {status:'requested'};")]
-_click_check = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','menuitem','tab'].includes(role)) return {error:'not_clickable'};"
+_click_check = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};"
 _SCRIPT = _CLICK.replace(_click_check, _validation).replace("el.click(); return {status:'requested'};", _action + " return {status:'requested'};")
 _ERRORS = {'control_not_found', 'not_editable', 'invalid_value', 'control_unavailable', 'wrong_page', 'snapshot_unavailable', 'page_changed'}
 
