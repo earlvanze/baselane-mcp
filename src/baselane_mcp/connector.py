@@ -168,9 +168,15 @@ class Connector:
             result = json.loads(raw)
             if payload.get('operationName') == 'createTransfer' and is_bank_otp_challenge(result):
                 raise BankOtpChallenge()
-            if not isinstance(result, dict) or result.get('errors'):
-                raise ValueError('GraphQL request failed')
+            if not isinstance(result, dict):
+                raise ValueError('invalid GraphQL response')
+            if result.get('errors'):
+                raise RetagError('Baselane returned a GraphQL error; response details are withheld')
             return result
+        except urllib.error.HTTPError as exc:
+            # Do not expose response bodies, headers, URLs, or reason phrases.
+            status = exc.code if type(exc.code) is int and 100 <= exc.code <= 599 else None
+            raise RetagError(f'Baselane returned HTTP {status}' if status is not None else 'Baselane returned an HTTP error') from None
         except (OSError, ValueError, TypeError, urllib.error.URLError) as exc:
             raise RetagError('Baselane request failed; check the session and connector configuration') from exc
 
