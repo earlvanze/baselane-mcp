@@ -23,7 +23,7 @@ global.document = {body:{}, createTreeWalker:() => ({nextNode:() => nodes.shift(
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0, 'utf8'))));
 '''
         expression = _SCRIPT.replace('PAGE_OFFSET', '5').replace('PAGE_LIMIT', '10')
-        result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
+        result = subprocess.run(['node', '-e', harness], input=expression, text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
         self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 20, 'offset': 5, 'text': 'received 😀', 'truncated': False})
 
     def test_response_validation_and_unicode_pagination(self):
