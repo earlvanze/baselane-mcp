@@ -12,6 +12,7 @@ from baselane_mcp.graphql_query import run_query as _run_graphql_query
 from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, submit as _submit_graphql_mutation, receipts as _graphql_mutation_receipts, get_receipt as _get_graphql_mutation_receipt, resolve_receipt as _resolve_graphql_mutation_receipt
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls
+from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
@@ -76,6 +77,12 @@ def check_browser_session(refresh: bool = False) -> dict[str, Any]:
 def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any]:
     """Page through visible controls in one Baselane browser tab without returning input values."""
     return _inspect_browser_controls(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_form_state(offset: int = 0, limit: int = 100) -> dict[str, Any]:
+    """Read visible selection, numeric and date field states; results may contain private data."""
+    return _inspect_browser_form_state(offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
