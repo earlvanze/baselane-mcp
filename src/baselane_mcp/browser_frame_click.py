@@ -12,7 +12,7 @@ from baselane_mcp.graphql_mutation import _database, _json
 _PARENT = r'''(async () => {
  if (location.origin !== 'https://app.baselane.com' || /^\/(login|signin)(\/|$)/i.test(location.pathname)) return null;
  const capture = () => JSON.stringify([location.href,document.documentElement.outerHTML,
-   [...document.querySelectorAll('input,textarea,select')].map(e=>[e.value,!!e.checked,e.selectedIndex ?? null])]);
+   [...document.querySelectorAll('input,textarea,select')].map(e=>[e.value,!!e.checked,e.selectedIndex ?? null,e.tagName==='SELECT'?[...e.options].map(o=>!!o.selected):null])]);
  const before=capture(); if (before.length>4000000) return null;
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(before));
  if (capture()!==before || location.origin!=='https://app.baselane.com') return null;
@@ -31,7 +31,7 @@ _CLICK = _CLICK[:_CLICK.index(' return {origin:location.origin')] + r'''
  const origin=location.origin;
  if (!/^https?:\/\//.test(origin)) return {error:'wrong_page'};
  const capture=()=>JSON.stringify([location.href,document.documentElement.outerHTML,
-   [...document.querySelectorAll('input,textarea,select')].map(e=>[e.value,!!e.checked,e.selectedIndex ?? null])]);
+   [...document.querySelectorAll('input,textarea,select')].map(e=>[e.value,!!e.checked,e.selectedIndex ?? null,e.tagName==='SELECT'?[...e.options].map(o=>!!o.selected):null])]);
  const before=capture(); if (before.length>4000000) return {error:'snapshot_unavailable'};
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(before));
  const snapshot=[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');

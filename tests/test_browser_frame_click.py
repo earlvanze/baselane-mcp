@@ -7,13 +7,34 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.browser_frame_click import _CLICK, prepare, apply
+from baselane_mcp.browser_frame_click import _CLICK, _PARENT, prepare, apply
 from baselane_mcp.browser_click import receipt
 from baselane_mcp.server import prepare_browser_frame_click
 from baselane_mcp.browser_controls import _configured_target_id
 
 
 class FrameClickTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_snapshots_capture_all_multiselect_choices(self):
+        harness = r'''
+const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:input.parent?'https://app.baselane.com':'https://vendor.example',pathname:'/form',href:input.parent?'https://app.baselane.com/form':'https://vendor.example/form'};
+global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+const button={tagName:'BUTTON',innerText:'Continue',isConnected:true,disabled:false,parentElement:null,getAttribute:()=>null,closest:()=>null,matches:()=>false,
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40})};
+const select={tagName:'SELECT',value:'first',selectedIndex:0,options:[{selected:true},{selected:input.changed}]};
+global.document={documentElement:{outerHTML:'<html>unchanged</html>'},querySelectorAll:s=>s.startsWith('button,')?[button]:[select]};
+(async()=>process.stdout.write(JSON.stringify(await eval(input.script))))();
+'''
+        def execute(script, parent=False, changed=False):
+            run=subprocess.run(['node','-e',harness],input=json.dumps({'script':script,'parent':parent,'changed':changed}),text=True,capture_output=True,check=True,timeout=10)
+            return json.loads(run.stdout)
+        self.assertNotEqual(execute(_PARENT,True),execute(_PARENT,True,True))
+        preview=execute(_CLICK.replace('ARGS',json.dumps({'mode':'preview','index':0}),1))
+        args={'mode':'apply','index':0,'control':preview['control'],'snapshot':preview['snapshot']}
+        self.assertEqual(execute(_CLICK.replace('ARGS',json.dumps(args),1),changed=True),{'error':'page_changed'})
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_preview_click_and_stale_frame(self):
         harness = r'''
