@@ -100,6 +100,19 @@ def review_unit(state, name, unit_id, limit=100, offset=0):
     return _context(review_unit_leases(capture['leases'], unit_id, limit, offset), name, capture)
 
 
+def export_csv(state, name, output_path):
+    """Export every captured lease to a new private spreadsheet file offline."""
+    from pathlib import Path
+    from baselane_mcp.export import snapshot_to_csv
+
+    if not isinstance(output_path, str) or not Path(output_path).is_absolute():
+        raise ValueError('output_path must be an absolute path')
+    capture = _load(state, name)
+    count = snapshot_to_csv(capture['leases'], Path(output_path))
+    return {'snapshot_name': name, 'leases': count, 'path': output_path,
+            'note': 'Private local capture may be stale or incomplete; CSV is not a lossless backup.'}
+
+
 def compare(state, before_name, after_name, limit=100, offset=0, allow_unverified_workspace=False):
     if type(allow_unverified_workspace) is not bool:
         raise ValueError('allow_unverified_workspace must be a boolean')

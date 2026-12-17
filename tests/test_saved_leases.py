@@ -1,4 +1,5 @@
 import os
+import csv
 import json
 import tempfile
 import unittest
@@ -9,6 +10,31 @@ from baselane_mcp import saved_leases, server
 
 
 class SavedLeaseTests(unittest.TestCase):
+    def test_export_saved_leases_offline_without_overwrite(self):
+        rows = [{'id': str(i), 'propertyName': '=unsafe' if i == 0 else 'Example',
+                 'tenantProfile': {'status': 'ACTIVE'}} for i in range(205)]
+        source = {'leases': rows, 'total_count': len(rows), 'pages_read': 3, 'page_size': 100}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            with patch('baselane_mcp.saved_leases.all_leases', return_value=source), \
+                    patch('baselane_mcp.saved_leases.current_workspace', return_value={'workspace': {'id': 'one'}}):
+                saved_leases.save(state, 'leases', object(), ['ACTIVE'])
+            path = Path(root) / 'leases.csv'
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
+                    patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
+                self.assertEqual(server.export_saved_lease_snapshot_csv('leases', str(path))['leases'], 205)
+                with path.open(encoding='utf-8', newline='') as handle:
+                    exported = list(csv.DictReader(handle))
+                self.assertEqual(len(exported), 205)
+                self.assertEqual(exported[0]['propertyName'], "'=unsafe")
+                self.assertEqual(json.loads(exported[0]['tenantProfile']), {'status': 'ACTIVE'})
+                with self.assertRaises(FileExistsError):
+                    server.export_saved_lease_snapshot_csv('leases', str(path))
+                with self.assertRaises(ValueError):
+                    server.export_saved_lease_snapshot_csv('leases', 'relative.csv')
+            if os.name != 'nt':
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
+
     def test_capture_paginates_actual_collector_and_keeps_scope(self):
         rows = [{'id': str(i), 'state': 'ACTIVE', 'endDate': '2027-01-01',
                  'tenantProfileId': 'tenant', 'propertyUnitId': '1'} for i in range(205)]
