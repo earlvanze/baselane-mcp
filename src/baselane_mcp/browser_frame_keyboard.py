@@ -70,7 +70,8 @@ def _dispatch(port, proposal):
                 args = {'mode':'apply', 'index':proposal['index'], 'control':proposal['control'], 'snapshot':proposal['snapshot']}
                 if _run(port, proposal['frame_id'], args, _SCRIPT, _ERRORS, frame) != {'status':'requested'}:
                     return False
-                if _frame_identity(top, proposal['frame_index'], 4) != identity:
+                if (_frame_identity(top, proposal['frame_index'], 4) != identity
+                        or _parent_snapshot(top, 12) != proposal['parent_snapshot']):
                     return False
                 # The iframe element must still be the focused element in the parent.
                 owner = _call(top, 6, 'DOM.resolveNode', {'backendNodeId':proposal['backend_id']})
