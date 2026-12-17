@@ -8,6 +8,8 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const args = ARGS;
+ const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
  const opaque = el => {
    // Native checkboxes and radios may intentionally use a transparent input with a visible label.
    let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
@@ -22,7 +24,7 @@ _SCRIPT = r'''(() => {
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
  const el = nodes[args.index];
  if (!el || el.tagName !== 'SELECT') return {error:'not_select'};
- const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) || '').replace(/\s+/g,' ').trim().slice(0,300);
+ const label = (referencedLabel(el) || el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) || '').replace(/\s+/g,' ').trim().slice(0,300);
  const options = [...el.options].slice(args.offset, args.offset + args.limit).map(option => ({
    label:(option.textContent || '').replace(/\s+/g,' ').trim().slice(0,300), value:option.value.slice(0,10000),
    disabled:!!option.disabled || !!option.closest('optgroup:disabled'), selected:!!option.selected}));

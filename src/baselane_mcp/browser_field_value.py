@@ -9,6 +9,8 @@ from baselane_mcp.browser_controls import _browser_target
 _SCRIPT = r'''(() => {
  const valid = () => location.origin === 'https://app.baselane.com' && !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
+ const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
  const opaque = el => {
    let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
    for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
@@ -26,10 +28,10 @@ _SCRIPT = r'''(() => {
  const type = el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || '').toLowerCase();
  if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
  const labelText = [...(el.labels || [])].map(x => x.innerText || '').join(' ');
- const markers = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), labelText].join(' ');
+ const markers = [el.name, el.id, el.getAttribute('aria-label'), referencedLabel(el), el.getAttribute('placeholder'), labelText].join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete || '') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(markers)) return {error:'sensitive_field'};
- const label = (el.getAttribute('aria-label') || labelText || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+ const label = (referencedLabel(el) || el.getAttribute('aria-label') || labelText || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
  const text = el.value || '';
  if (!valid()) return {error:'wrong_page'};
  return {status:'ok', index:CONTROL_INDEX, type, label, value:text.slice(0,10000), truncated:text.length > 10000,

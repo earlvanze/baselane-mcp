@@ -58,7 +58,7 @@ global.location={origin:'https://app.baselane.com',pathname:'/rent'};
 global.getComputedStyle=()=>({visibility:'visible',display:'block'});
 const options=[{textContent:'First choice',value:'one',disabled:false,selected:true,closest:()=>null},
  {textContent:'Second choice',value:'two',disabled:true,selected:false,closest:()=>null}];
-const el={tagName:'SELECT',options,multiple:false,getAttribute:()=> 'Category',getClientRects:()=>[1],closest:()=>null};
+const el={tagName:'SELECT',options,multiple:false,getAttribute:k=> k === 'aria-label' ? 'Category' : null,getClientRects:()=>[1],closest:()=>null};
 global.document={querySelectorAll:()=>[el]};
 process.stdout.write(JSON.stringify(eval(input.script)));
 '''
