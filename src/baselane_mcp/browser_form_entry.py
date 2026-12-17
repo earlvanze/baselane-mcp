@@ -13,7 +13,7 @@ _SCRIPT = _CLICK_SCRIPT.replace(
     """const type = (el.type || '').toLowerCase();
  const editable = el.isContentEditable && /^(?:|true|plaintext-only)$/i.test(el.getAttribute('contenteditable') ?? 'inherit') && !['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
  if (!(editable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' &&
-   ['text','search','email','tel','url','number','date','month','week','time','datetime-local','checkbox','radio'].includes(type))))
+   ['text','search','email','tel','url','number','range','color','date','month','week','time','datetime-local','checkbox','radio'].includes(type))))
    return {error:'not_editable'};
  if (el.readOnly || el.getAttribute('aria-readonly') === 'true' || /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '')) return {error:'not_editable'};
  if (editable && el.querySelector('[contenteditable="false" i]')) return {error:'not_editable'};

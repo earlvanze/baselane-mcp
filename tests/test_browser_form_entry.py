@@ -11,6 +11,41 @@ from baselane_mcp.browser_form_entry import _SCRIPT, apply, prepare, receipt, re
 
 class FormEntryTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_range_and_color_preview_and_apply(self):
+        harness = r'''
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://app.baselane.com',pathname:'/rent',href:'https://app.baselane.com/rent'};
+global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
+global.Event=class {constructor(type){this.type=type}};
+class Field {
+ constructor(){this.tagName='INPUT';this.type=data.type;this._value=data.initial;this.isConnected=true;this.disabled=false;this.readOnly=false;this.autocomplete='';this.events=[];}
+ get value(){return this._value;} set value(v){this._value=(this.type==='range' && (!/^\d+$/.test(v) || +v>100)) || (this.type==='color' && !/^#[0-9a-f]{6}$/.test(v)) ? 'normalized' : v;}
+ getAttribute(k){return k==='aria-label'?'Setting':null;} getClientRects(){return [1];} closest(){return null;}
+ cloneNode(){return new Field();} dispatchEvent(e){this.events.push(e.type);}
+}
+global.HTMLInputElement=Field;global.HTMLTextAreaElement=class {};const field=new Field();
+global.document={documentElement:{outerHTML:'<html></html>'},querySelectorAll:s=>s.startsWith('button,')||s.startsWith('input,')?[field]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),value:field.value,events:field.events})))();
+'''
+        def execute(kind, initial, args):
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({
+                'script': _SCRIPT.replace('ARGS', json.dumps(args), 1), 'type': kind, 'initial': initial}),
+                text=True, capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        for kind, initial, value, invalid in [('range', '20', '60', '150'), ('color', '#000000', '#abcdef', 'red')]:
+            with self.subTest(kind=kind):
+                preview = execute(kind, initial, {'mode':'preview','index':0,'value':value})
+                self.assertEqual(preview['value'], initial)
+                args = {'mode':'apply','index':0,'value':value,'control':preview['result']['control'],
+                        'snapshot':preview['result']['snapshot']}
+                applied = execute(kind, initial, args)
+                self.assertEqual((applied['value'], applied['events'], applied['result']['status']),
+                                 (value, ['input','change'], 'requested'))
+                self.assertEqual(execute(kind, initial, {'mode':'preview','index':0,'value':invalid})['result'],
+                                 {'error':'invalid_value'})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_contenteditable_preview_apply_and_protected_children(self):
         harness = r'''
 const data=JSON.parse(require('fs').readFileSync(0,'utf8'));

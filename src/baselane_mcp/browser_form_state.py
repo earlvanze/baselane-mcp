@@ -30,7 +30,7 @@ _SCRIPT = r'''(() => {
        !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase()));
    });
  const controlIndexes = new Map(controls.map((el, index) => [el, index]));
- const allowed = new Set(['number', 'date', 'month', 'week', 'time', 'datetime-local', 'checkbox', 'radio']);
+ const allowed = new Set(['number', 'range', 'color', 'date', 'month', 'week', 'time', 'datetime-local', 'checkbox', 'radio']);
  const nodes = controls.filter(el => {
    const role = el.getAttribute?.('role');
    const aria = (role === 'combobox' && el.tagName !== 'SELECT') || (!['INPUT','SELECT'].includes(el.tagName) && ['option','checkbox','radio','switch','menuitemcheckbox','menuitemradio','tab'].includes(role));
@@ -109,7 +109,7 @@ def inspect_browser_form_state(offset=0, limit=100):
                         return state is None or type(state) is bool or (kind in ('aria:checkbox', 'aria:menuitemcheckbox') and state == 'mixed')
                     if kind == 'select':
                         return isinstance(state, list) and len(state) <= 20 and all(isinstance(s, str) and len(s) <= 300 for s in state)
-                    return kind in ('number', 'date', 'month', 'week', 'time', 'datetime-local') and isinstance(state, str) and len(state) <= 100
+                    return kind in ('number', 'range', 'color', 'date', 'month', 'week', 'time', 'datetime-local') and isinstance(state, str) and len(state) <= 100
                 if (value.get('status') == 'ok' and type(value.get('total')) is int and value['total'] >= 0
                         and type(value.get('offset')) is int and value['offset'] == offset and isinstance(rows, list)
                         and len(rows) == min(limit, max(0, value['total'] - offset)) and all(valid_row(row) for row in rows)):

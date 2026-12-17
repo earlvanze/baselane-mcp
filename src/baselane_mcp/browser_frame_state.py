@@ -19,7 +19,7 @@ _STATE = _STATE[:_STATE.index(' return {origin:location.origin')] + r'''
  let kind,state;
  if (el.tagName==='SELECT') {kind='select';state=[...el.selectedOptions].map(x=>(x.textContent||'').replace(/\s+/g,' ').trim().slice(0,300)).slice(0,20);}
  else if (el.tagName==='INPUT' && ['checkbox','radio'].includes(type)) {kind=type;state=!!el.checked;}
- else if (el.tagName==='INPUT' && ['number','date','month','week','time','datetime-local'].includes(type)) {kind=type;state=(el.value||'').slice(0,100);}
+ else if (el.tagName==='INPUT' && ['number','range','color','date','month','week','time','datetime-local'].includes(type)) {kind=type;state=(el.value||'').slice(0,100);}
  else if (['checkbox','radio','switch','option','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) {
    kind='aria:'+role;const attr=['tab','option'].includes(role)?'aria-selected':role==='combobox'?'aria-expanded':'aria-checked';
    const raw=el.getAttribute(attr);
@@ -54,7 +54,7 @@ def inspect(frame_index,index):
         valid = ((kind in ('checkbox','radio') and type(state) is bool)
                  or (kind in ('aria:checkbox','aria:radio','aria:switch','aria:option','aria:menuitemcheckbox','aria:menuitemradio','aria:tab','aria:combobox') and (state is None or type(state) is bool or (kind in ('aria:checkbox','aria:menuitemcheckbox') and state == 'mixed')))
                  or (kind == 'select' and isinstance(state,list) and len(state) <= 20 and all(isinstance(s,str) and len(s) <= 300 for s in state))
-                 or (kind in ('number','date','month','week','time','datetime-local') and isinstance(state,str) and len(state) <= 100))
+                 or (kind in ('number','range','color','date','month','week','time','datetime-local') and isinstance(state,str) and len(state) <= 100))
         if not valid: raise ValueError('invalid state')
         return {**{k:v for k,v in value.items() if k != 'origin'},'note':'State may contain private or untrusted data. Sensitive-field filtering is heuristic; indexes may shift.'}
     except Exception:

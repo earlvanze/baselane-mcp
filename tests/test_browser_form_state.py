@@ -9,6 +9,25 @@ from test_statements import socket
 
 
 class BrowserFormStateTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required')
+    def test_range_and_color_states(self):
+        harness = r'''
+global.location={origin:'https://app.baselane.com',pathname:'/rent'};
+global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
+const nodes=['range','color'].map((type,i)=>({tagName:'INPUT',type,value:i?'#abcdef':'60',name:'',id:'',autocomplete:'',labels:[],disabled:false,
+ getAttribute:k=>k==='aria-label'?type:null,getClientRects:()=>[1],closest:()=>null}));
+global.document={querySelectorAll:()=>nodes};
+process.stdout.write(JSON.stringify(eval(require('fs').readFileSync(0,'utf8'))));
+'''
+        expression = _SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100')
+        result = json.loads(subprocess.run(['node','-e',harness], input=expression, text=True,
+                                           capture_output=True, check=True, timeout=10).stdout)
+        self.assertEqual([(row['type'],row['state']) for row in result['fields']],
+                         [('range','60'),('color','#abcdef')])
+        with patch('baselane_mcp.browser_form_state._browser_target', return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_form_state.connect', return_value=socket(result)):
+            self.assertEqual(inspect_browser_form_state()['fields'], result['fields'])
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_only_safe_form_states_are_returned(self):
         harness = r'''
