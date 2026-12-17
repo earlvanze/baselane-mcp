@@ -9,7 +9,7 @@ from baselane_mcp.graphql_mutation import _database, _json
 
 # Reuse the click workflow's control ordering, page snapshot, and stale-page checks.
 _SCRIPT = _CLICK_SCRIPT.replace(
-    "if (!['button','a'].includes(info.kind) && el.getAttribute('role') !== 'button' && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};",
+    "if (!['button','a'].includes(info.kind) && !['button','option','menuitem','menuitemcheckbox','menuitemradio','tab'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};",
     """const type = (el.type || '').toLowerCase();
  if (!(el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' &&
    ['text','search','email','tel','url','number','date','month','week','time','datetime-local','checkbox','radio'].includes(type))))
@@ -37,7 +37,7 @@ _SCRIPT = _CLICK_SCRIPT.replace(
    probe.value = args.value;
    if (probe.value !== args.value) return {error:'invalid_value'};
  }""")
-_SCRIPT = _SCRIPT.replace("return {kind:tag, label, disabled:", "return {kind:tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : tag, label, disabled:")
+_SCRIPT = _SCRIPT.replace("return {kind:", "return {kind:tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : ")
 _SCRIPT = _SCRIPT.replace("el.click();", """if (el.tagName === 'INPUT' && ['checkbox','radio'].includes(type)) {
    if (el.checked !== (args.value === 'true')) el.click();
  } else {
