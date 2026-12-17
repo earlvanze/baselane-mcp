@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+import urllib.error
 from contextlib import closing
 from unittest.mock import patch, MagicMock
 from pathlib import Path
@@ -17,6 +18,23 @@ from baselane_mcp.transfers import BankOtpChallenge
 
 
 class ConnectorTests(unittest.TestCase):
+    def test_upstream_error_diagnostics_do_not_expose_private_details(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            connector = Connector(headers, base / 'state')
+            opener = MagicMock()
+            with patch('baselane_mcp.connector.windows_private', return_value=True), patch('baselane_mcp.connector.urllib.request.build_opener', return_value=opener):
+                opener.open.side_effect = urllib.error.HTTPError('https://example.invalid/private', 400, 'PRIVATE', {}, io.BytesIO(b'PRIVATE'))
+                with self.assertRaises(RetagError) as caught:
+                    connector._request({'query': 'query { example }'})
+                self.assertEqual(str(caught.exception), 'Baselane returned HTTP 400')
+                self.assertTrue(caught.exception.__suppress_context__)
+                opener.open.side_effect = None
+                opener.open.return_value = io.BytesIO(b'{"errors":[{"message":"PRIVATE"}]}')
+                with self.assertRaises(RetagError) as caught:
+                    connector._request({'query': 'query { example }'})
+                self.assertEqual(str(caught.exception), 'Baselane returned a GraphQL error; response details are withheld')
+
     def test_review_status_uncertainty_blocks_other_transaction_writes(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             base = Path(root)
