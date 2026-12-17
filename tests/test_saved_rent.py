@@ -11,7 +11,9 @@ from baselane_mcp import saved_rent, server
 class SavedRentTests(unittest.TestCase):
     def test_export_all_invoices_privately_offline_without_overwrite(self):
         rows = [{'id': str(i), 'dueDate': '2026-01-01', 'amount': '1.20',
-                 'name': '=unsafe', 'propertyUnit': {'propertyId': 7}} for i in range(510)]
+                 'name': '=unsafe', 'propertyUnit': {'propertyId': 7, 'propertyName': '=unsafe'},
+                 'invoiceCharge': {'paymentDate': '2026-01-03', 'status': 'PAID'},
+                 'lateFeeDetails': {'lateFeeAmount': '2.50'}} for i in range(510)]
         source = {'invoices': rows, 'count': len(rows), 'windows_read': 1}
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'
@@ -26,13 +28,28 @@ class SavedRentTests(unittest.TestCase):
                 self.assertEqual(len(exported), 510)
                 self.assertEqual(exported[0]['name'], "'=unsafe")
                 self.assertEqual(exported[0]['amount'], '1.20')
-                self.assertEqual(exported[0]['propertyUnit'], '{"propertyId":7}')
+                self.assertEqual(exported[0]['propertyUnit'], '{"propertyId":7,"propertyName":"=unsafe"}')
+                self.assertEqual(exported[0]['propertyUnit.propertyId'], '7')
+                self.assertEqual(exported[0]['propertyUnit.propertyName'], "'=unsafe")
+                self.assertEqual(exported[0]['invoiceCharge.paymentDate'], '2026-01-03')
+                self.assertEqual(exported[0]['invoiceCharge.status'], 'PAID')
+                self.assertEqual(exported[0]['lateFeeDetails.lateFeeAmount'], '2.50')
                 if os.name != 'nt':
                     self.assertEqual(path.stat().st_mode & 0o077, 0)
                 with self.assertRaises(FileExistsError):
                     server.export_saved_rent_invoice_snapshot_csv('january', str(path))
                 with self.assertRaises(ValueError):
                     server.export_saved_rent_invoice_snapshot_csv('january', 'relative.csv')
+
+    def test_export_rejects_colliding_columns_before_creating_file(self):
+        capture = {'date_type': 'DUE_DATE', 'start_date': '2026-01-01', 'end_date': '2026-01-31',
+                   'invoices': [{'id': 'a', 'dueDate': '2026-01-01', 'propertyUnit.propertyId': 'original'},
+                                {'id': 'b', 'dueDate': '2026-01-02', 'propertyUnit': {'propertyId': 7}}]}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.saved_rent._load', return_value=capture):
+            path = Path(root) / 'invoices.csv'
+            with self.assertRaisesRegex(ValueError, 'collide'):
+                saved_rent.export_csv(Path(root), 'january', str(path))
+            self.assertFalse(path.exists())
 
     def test_compare_captures_offline_requires_matching_scope_and_pages_changes(self):
         old = [{'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN'},

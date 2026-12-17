@@ -146,7 +146,29 @@ def export_csv(state, name, output_path):
         raise ValueError('output_path must be an absolute path')
     capture = _load(state, name)
     _reviewer(capture.get('date_type'))(capture.get('invoices'), capture.get('start_date'), capture.get('end_date'), limit=1)
-    count = snapshot_to_csv(capture['invoices'], Path(output_path))
+    # Keep the original JSON cells and add the scalar fields users commonly
+    # filter on. Reject collisions even when they occur on different rows.
+    groups = {
+        'propertyUnit': ('unitId', 'unitName', 'propertyId', 'propertyName', 'propertyAddress'),
+        'invoiceCharge': ('status', 'paymentDate', 'payoutStatus', 'paymentTriggerType'),
+        'lateFeeDetails': ('lateFeeAmount', 'lateFeeCharged'),
+    }
+    reserved = {f'{group}.{field}' for group, fields in groups.items() for field in fields}
+    if any(reserved.intersection(row) for row in capture['invoices']):
+        raise ValueError('invoice fields collide with spreadsheet columns')
+    rows = []
+    for invoice in capture['invoices']:
+        row = dict(invoice)
+        for group, fields in groups.items():
+            nested = invoice.get(group)
+            if nested is not None and not isinstance(nested, dict):
+                raise ValueError('invoice nested fields must be objects or null')
+            if nested is not None:
+                for field in fields:
+                    if field in nested:
+                        row[f'{group}.{field}'] = nested[field]
+        rows.append(row)
+    count = snapshot_to_csv(rows, Path(output_path))
     return {'snapshot_name': name, 'invoices': count, 'path': output_path,
             'note': 'Private local capture may be stale or incomplete; CSV is not a lossless backup.'}
 
