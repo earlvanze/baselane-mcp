@@ -55,6 +55,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
             one=single.prepare(0,str(a),'Attach one')
             b.write_bytes(b'new')
             with self.assertRaises(ValueError): multi.apply(state,proposal['proposal'],proposal['sha256'],True)
+
             b.write_bytes(b'two')
             with patch.object(multi, '_run', return_value={'error':'browser_request_failed'}) as run:
                 self.assertEqual(multi.apply(state,proposal['proposal'],proposal['sha256'],True)['error'], 'file_selection_outcome_uncertain')
@@ -65,3 +66,32 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
             self.assertNotIn('b25l',json.dumps(saved))
             with self.assertRaises(ValueError): single.apply(state,one['proposal'],one['sha256'],True)
             with self.assertRaises(ValueError): multi.apply(state,proposal['proposal'],proposal['sha256'],True)
+
+    def test_uncertain_multi_selection_blocks_single_until_resolved(self):
+        response={'control':{'kind':'input:file','label':'Receipts','disabled':False},'snapshot':'a'*64}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private', return_value=True), \
+             patch.object(multi, '_browser_target', return_value=(9222,'tab')), \
+             patch.object(single, '_browser_target', return_value=(9222,'tab')), \
+             patch.object(multi, '_run', return_value=response), \
+             patch.object(single, '_run', return_value=response):
+            state=Path(directory)
+            a,b=state/'a.txt',state/'b.txt'
+            a.write_bytes(b'one'); b.write_bytes(b'two')
+            first=multi.prepare(0,[str(a),str(b)],'Attach both')
+            next_action=single.prepare(0,str(b),'Attach missing file','later')
+            with patch.object(multi,'_run',return_value={'error':'browser_request_failed'}):
+                self.assertEqual(multi.apply(state,first['proposal'],first['sha256'],True)['error'],'file_selection_outcome_uncertain')
+            with self.assertRaises(ValueError): single.apply(state,next_action['proposal'],next_action['sha256'],True)
+            with self.assertRaises(ValueError): single.resolve_receipt(state,first['sha256'],'verified_partially_applied','Checked')
+            with self.assertRaises(ValueError): single.resolve_receipt(state,first['sha256'],'unknown','Checked',True)
+            single.resolve_receipt(state,first['sha256'],'verified_partially_applied','First file present; second absent',True)
+            self.assertEqual(single.receipts(state)['receipts'][0]['resolution']['outcome'],'verified_partially_applied')
+            with self.assertRaises(ValueError): single.resolve_receipt(state,first['sha256'],'verified_applied','Checked',True)
+            with self.assertRaises(ValueError): multi.apply(state,first['proposal'],first['sha256'],True)
+            no_id=single.prepare(0,str(b),'Attach missing file')
+            with self.assertRaises(ValueError): single.apply(state,no_id['proposal'],no_id['sha256'],True)
+            with patch.object(single,'_run',return_value={'status':'requested'}):
+                self.assertEqual(single.apply(state,next_action['proposal'],next_action['sha256'],True)['status'],'requested')
+            reused=single.prepare(0,str(b),'Different words','later')
+            with self.assertRaises(ValueError): single.apply(state,reused['proposal'],reused['sha256'],True)

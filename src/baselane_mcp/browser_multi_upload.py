@@ -2,13 +2,12 @@
 import base64
 import hashlib
 import hmac
-import json
 import mimetypes
 import re
 
 from baselane_mcp.browser_click import _proposal_digest, _run
 from baselane_mcp.browser_controls import _browser_target
-from baselane_mcp.browser_upload import _SCRIPT as _SINGLE_SCRIPT, _ERRORS, _read_file, _upload_limit
+from baselane_mcp.browser_upload import _SCRIPT as _SINGLE_SCRIPT, _ERRORS, _read_file, _upload_limit, _intent_id, _tables, _check_repeat
 from baselane_mcp.graphql_mutation import _database, _json
 
 _CHECK = "if (el.tagName !== 'INPUT' || (el.type || '').toLowerCase() !== 'file') return {error:'not_clickable'};"
@@ -54,8 +53,9 @@ def _arguments(index, intent):
         raise ValueError('intent must describe the action in 1 to 2000 characters')
 
 
-def prepare(index, paths, intent):
+def prepare(index, paths, intent, intent_id=None):
     _arguments(index, intent)
+    _intent_id(intent_id)
     files, _ = _files(paths)
     target = _browser_target()
     if isinstance(target, dict):
@@ -66,6 +66,8 @@ def prepare(index, paths, intent):
         return result
     proposal = {'index':index, 'files':files, 'intent':intent.strip(), 'target_id':target_id,
                 'control':result['control'], 'snapshot':result['snapshot']}
+    if intent_id is not None:
+        proposal['intent_id'] = intent_id
     return {'proposal':proposal, 'sha256':_proposal_digest(proposal),
             'note':'Review every file, account, input and effect. Selection can immediately upload files; paths and metadata are stored in the private receipt.'}
 
@@ -73,11 +75,14 @@ def prepare(index, paths, intent):
 def apply(state_dir, proposal, sha256, confirm=False):
     if confirm is not True:
         raise ValueError('explicit approval of this exact file selection is required')
-    if (not isinstance(proposal, dict) or set(proposal) != {'index','files','intent','target_id','control','snapshot'}
+    if (not isinstance(proposal, dict) or set(proposal) not in ({'index','files','intent','target_id','control','snapshot'}, {'index','files','intent','target_id','control','snapshot','intent_id'})
             or not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(_proposal_digest(proposal), sha256)):
         raise ValueError('invalid file proposal or digest')
     _arguments(proposal['index'], proposal['intent'])
+    _intent_id(proposal.get('intent_id'))
+    if 'intent_id' in proposal and proposal['intent_id'] is None:
+        raise ValueError('invalid file selection intent_id')
     files = proposal['files']
     if not isinstance(files, list) or not 2 <= len(files) <= 100 or any(not isinstance(f, dict) or set(f) != {'path','filename','size','file_sha256','mime_type'} for f in files):
         raise ValueError('invalid file list')
@@ -96,13 +101,10 @@ def apply(state_dir, proposal, sha256, confirm=False):
     if target_id != proposal['target_id']:
         return {'error':'browser_target_changed'}
     with _database(state_dir) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS browser_upload_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        _tables(db)
         if db.execute('SELECT 1 FROM browser_upload_receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this file selection; investigate before retrying')
-        for (prior_json,) in db.execute('SELECT proposal FROM browser_upload_receipts'):
-            prior = json.loads(prior_json)
-            if all(prior.get(key) == proposal[key] for key in ('target_id','index','snapshot')):
-                raise ValueError('this input and page snapshot already have a receipt; investigate before retrying')
+        _check_repeat(db, proposal)
         db.execute('INSERT INTO browser_upload_receipts VALUES (?, ?, ?)', (sha256, _json(proposal), 'applying'))
         db.commit()
         encoded = [{'filename':f['filename'], 'mime_type':f['mime_type'], 'content':base64.b64encode(data).decode('ascii')}
