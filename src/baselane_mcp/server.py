@@ -32,6 +32,7 @@ from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser
 from baselane_mcp.browser_scroll import scroll as _scroll_browser_viewport
 from baselane_mcp.browser_frame_scroll import scroll as _scroll_browser_frame
 from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts, resolve_receipt as _resolve_browser_key_receipt
+from baselane_mcp.browser_frame_keyboard import prepare as _prepare_frame_key, apply as _apply_frame_key
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts, resolve_receipt as _resolve_browser_click_receipt
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
@@ -236,6 +237,20 @@ def apply_browser_key(proposal: dict[str, Any], sha256: str, confirm: bool = Fal
     """Focus and press the approved key; focus or key events can submit forms or change data."""
     with _browser_target_context(target_id):
         return _apply_browser_key(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_frame_key(frame_index: int, index: int, key: str, intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview focusing a visible frame control and pressing a named navigation key."""
+    with _browser_target_context(target_id):
+        return _prepare_frame_key(frame_index, index, key, intent, intent_id)
+
+
+@mcp.tool()
+def apply_browser_frame_key(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Focus and press the approved key in a frame; these events can change data."""
+    with _browser_target_context(target_id):
+        return _apply_frame_key(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool()
