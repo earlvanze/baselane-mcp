@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from baselane_mcp.browser_navigation import navigate_browser_section
+from baselane_mcp.browser_navigation import navigate_browser_section, navigate_browser_path
 from test_statements import opener, socket
 
 
@@ -13,6 +13,21 @@ class BrowserNavigationTests(unittest.TestCase):
         for section, confirm in [('rent', False), ('https://example.com', True), ('rent', 1)]:
             with self.subTest(section=section, confirm=confirm), self.assertRaises(ValueError):
                 navigate_browser_section(section, confirm)
+
+    def test_relative_path_navigation_requires_confirmation_and_rejects_external_urls(self):
+        for path, confirm in [('/properties', False), ('//other.example/path', True),
+                              ('https://other.example', True), ('/\\other.example', True),
+                              ('/path\nother', True), ('', True), ('/' + 'a' * 2048, True),
+                              ('/properties', 1)]:
+            with self.subTest(path=path, confirm=confirm), self.assertRaises(ValueError):
+                navigate_browser_path(path, confirm)
+        target = {'type':'page', 'url':'https://app.baselane.com/leases', 'id':'tab1'}
+        ws = socket({'status':'requested'})
+        with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target])), \
+             patch('baselane_mcp.browser_navigation.connect', return_value=ws):
+            self.assertEqual(navigate_browser_path('/properties?filter=active#details', True)['status'], 'requested')
+        expression = json.loads(ws.__enter__.return_value.send.call_args.args[0])['params']['expression']
+        self.assertIn('https://app.baselane.com/properties?filter=active#details', expression)
 
     def test_selects_one_tab_and_sends_only_fixed_destination(self):
         target = {'type': 'page', 'url': 'https://app.baselane.com/leases', 'id': 'tab1'}

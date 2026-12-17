@@ -21,11 +21,28 @@ def navigate_browser_section(section, confirm=False):
         raise ValueError('section must be one of: ' + ', '.join(_DESTINATIONS))
     if confirm is not True:
         raise ValueError('explicit confirmation is required to navigate the browser tab')
+    result = _navigate(_DESTINATIONS[section])
+    if result.get('status') == 'requested':
+        result['section'] = section
+    return result
+
+
+def navigate_browser_path(path, confirm=False):
+    """Request a same-origin path; it can discard unsaved browser work."""
+    if (not isinstance(path, str) or not 1 <= len(path) <= 2048 or not path.startswith('/')
+            or path.startswith('//') or '\\' in path or any(ord(char) < 32 or ord(char) == 127 for char in path)):
+        raise ValueError('path must be an absolute Baselane-relative path without control characters or backslashes')
+    if confirm is not True:
+        raise ValueError('explicit confirmation is required to navigate the browser tab')
+    return _navigate('https://app.baselane.com' + path)
+
+
+def _navigate(url):
     target = _browser_target()
     if isinstance(target, dict):
         return target
     port, target_id = target
-    destination = json.dumps(_DESTINATIONS[section])
+    destination = json.dumps(url)
     expression = ("(() => { if (location.origin !== 'https://app.baselane.com' || "
                   "/^\\/(login|signin)(\\/|$)/i.test(location.pathname)) "
                   "return {error:'wrong_page'}; "
@@ -45,7 +62,7 @@ def navigate_browser_section(section, confirm=False):
                 if not result.get('exceptionDetails') and value == {'error': 'wrong_page'}:
                     return value
                 if not result.get('exceptionDetails') and value == {'status': 'requested'}:
-                    return {'status': 'requested', 'section': section,
+                    return {'status': 'requested',
                             'note': 'Navigation was requested; the destination and sign-in state have not been verified.'}
                 break
     except Exception:
