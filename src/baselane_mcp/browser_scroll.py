@@ -34,12 +34,16 @@ _SCRIPT = r'''(() => {
 })()'''
 
 
-def scroll(dx=0, dy=0, x=None, y=None):
+def _validate(dx, dy, x, y):
     if any(type(n) is not int or not -2000 <= n <= 2000 for n in (dx, dy)) or (dx == 0 and dy == 0):
         raise ValueError('dx and dy must be integer CSS pixels between -2000 and 2000, with at least one nonzero')
     if (x is None) != (y is None) or (x is not None and any(
             type(n) not in (int, float) or not 0 <= n < 1 or not math.isfinite(n) for n in (x, y))):
         raise ValueError('x and y must both be omitted or finite viewport fractions from 0 inclusive to 1 exclusive')
+
+
+def scroll(dx=0, dy=0, x=None, y=None):
+    _validate(dx, dy, x, y)
     target = _browser_target()
     if isinstance(target, dict):
         return target
