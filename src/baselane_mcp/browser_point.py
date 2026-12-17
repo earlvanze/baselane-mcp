@@ -15,12 +15,29 @@ _SCRIPT = r'''(async () => {
  const x = Math.floor(args.x * innerWidth), y = Math.floor(args.y * innerHeight);
  if (!innerWidth || !innerHeight || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)
    return {error:'point_unavailable'};
- const hit = document.elementFromPoint(x, y);
- if (!hit || hit.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]') ||
-     hit.getRootNode() !== document) return {error:'point_unavailable'};
+ const hitAtPoint = () => {
+   let hit = document.elementFromPoint(x, y);
+   while (hit && hit.shadowRoot) {
+     const inner = hit.shadowRoot.elementFromPoint(x, y);
+     if (!inner || inner === hit) break;
+     hit = inner;
+   }
+   return hit;
+ };
+ const hit = hitAtPoint();
+ const ancestors = el => {
+   const result = [];
+   for (let node = el; node;) {
+     result.push(node);
+     node = node.parentElement || node.getRootNode()?.host || null;
+   }
+   return result;
+ };
+ if (!hit || ancestors(hit).some(node => node.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]')))
+   return {error:'point_unavailable'};
  const target = hit.closest('button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"]') || hit;
  if (hit.isContentEditable || target.isContentEditable || target.querySelector('[contenteditable]:not([contenteditable="false" i])') ||
-     target.closest('[disabled], [aria-disabled="true"]') || target.matches(':disabled') ||
+     ancestors(target).some(node => node.closest('[disabled], [aria-disabled="true"]')) || target.matches(':disabled') ||
      (target.tagName === 'INPUT' && !['button','submit','checkbox','radio'].includes((target.type || '').toLowerCase())) ||
      ['SELECT','TEXTAREA'].includes(target.tagName)) return {error:'point_unavailable'};
  const style = getComputedStyle(target);
@@ -28,7 +45,7 @@ _SCRIPT = r'''(async () => {
    return {error:'point_unavailable'};
  const path = el => {
    const parts=[];
-   for (let node=el; node && node.nodeType===1; node=node.parentElement) {
+   for (let node=el; node && node.nodeType===1; node=node.parentElement || node.getRootNode()?.host || null) {
      let index=1; for (let sibling=node.previousElementSibling; sibling; sibling=sibling.previousElementSibling)
        if (sibling.tagName===node.tagName) index++;
      parts.push(node.tagName+':'+index);
@@ -42,12 +59,15 @@ _SCRIPT = r'''(async () => {
    .replace(/\s+/g,' ').trim().slice(0,300) || '(unlabeled element)';
  const targetPath = path(target), hitPath = path(hit);
  const capture = () => {
-   const fields=[...document.querySelectorAll('input, textarea, select')].map(el => ({
+   const roots = [document];
+   for (let i=0; i<roots.length; i++)
+     for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+   const fields=roots.flatMap(root => [...root.querySelectorAll('input, textarea, select')]).map(el => ({
      value:el.value, checked:!!el.checked, selectedIndex:el.selectedIndex ?? null,
      selected:el.tagName==='SELECT' ? [...el.options].map(option => !!option.selected) : null
    }));
    const bounds=target.getBoundingClientRect();
-   const data=JSON.stringify([location.href,document.documentElement.outerHTML,fields,
+   const data=JSON.stringify([location.href,document.documentElement.outerHTML,roots.slice(1).map(root => root.innerHTML),fields,
      innerWidth,innerHeight,devicePixelRatio,scrollX,scrollY,
      [bounds.x,bounds.y,bounds.width,bounds.height],path(target),path(hit)]);
    return data.length <= 4000000 ? data : null;
@@ -56,7 +76,7 @@ _SCRIPT = r'''(async () => {
  if (before===null) return {error:'snapshot_unavailable'};
  const control = {kind:'point:' + await digest(targetPath), label, disabled:false};
  const snapshot=await digest(before);
- if (!valid() || capture()!==before || document.elementFromPoint(x,y)!==hit ||
+ if (!valid() || capture()!==before || hitAtPoint()!==hit ||
      !target.isConnected || !hit.isConnected || path(target)!==targetPath || path(hit)!==hitPath ||
      rect.width <= 0 || rect.height <= 0) return {error:'page_changed'};
  if (args.mode==='preview') return {status:'ok', control, snapshot};
