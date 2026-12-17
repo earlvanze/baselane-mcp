@@ -19,6 +19,7 @@ from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
 from baselane_mcp.browser_scroll import scroll as _scroll_browser_viewport
+from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
@@ -143,6 +144,32 @@ def scroll_browser_viewport(dx: int = 0, dy: int = 0, x: float | None = None, y:
     """Scroll the viewport, or the nearest scrollable panel under optional viewport fractions x and y."""
     with _browser_target_context(target_id):
         return _scroll_browser_viewport(dx, dy, x, y)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_key(index: int, key: str, intent: str, target_id: str | None = None) -> dict[str, Any]:
+    """Preview focusing a visible control and pressing a named navigation key."""
+    with _browser_target_context(target_id):
+        return _prepare_browser_key(index, key, intent)
+
+
+@mcp.tool()
+def apply_browser_key(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Focus and press the approved key; focus or key events can submit forms or change data."""
+    with _browser_target_context(target_id):
+        return _apply_browser_key(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool()
+def get_browser_key_receipt(sha256: str) -> dict[str, Any]:
+    """Read the private local receipt for a keyboard action."""
+    return _browser_key_receipt(_local_state(), sha256)
+
+
+@mcp.tool()
+def list_browser_key_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """List private keyboard receipts, including uncertain actions."""
+    return _browser_key_receipts(_local_state(), limit, offset)
 
 
 @mcp.tool(annotations=LIVE_READ)
