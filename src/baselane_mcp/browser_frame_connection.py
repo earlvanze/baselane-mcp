@@ -7,7 +7,7 @@ from baselane_mcp.browser_frame_controls import _call
 
 
 class _ContextConnection:
-    """Route Runtime.evaluate through an isolated world on the parent session."""
+    """Route frame evaluation to an isolated world and allow document identity checks."""
     def __init__(self, parent, context_id):
         self.parent = parent
         self.context_id = context_id
@@ -16,14 +16,18 @@ class _ContextConnection:
 
     def send(self, message):
         request = json.loads(message)
-        if request.get('method') != 'Runtime.evaluate' or type(request.get('id')) is not int:
+        method = request.get('method')
+        if (type(request.get('id')) is not int or
+                (method != 'Runtime.evaluate' and
+                 not (method == 'Page.getFrameTree' and request.get('params', {}) == {}))):
             raise ValueError('unsupported frame command')
         if self.request_id is not None:
             raise ValueError('frame command already pending')
         self.request_id = request['id']
         self.serial += 1
         request['id'] = self.serial
-        request['params'] = {**request.get('params', {}), 'contextId': self.context_id}
+        if method == 'Runtime.evaluate':
+            request['params'] = {**request.get('params', {}), 'contextId': self.context_id}
         self.parent.send(json.dumps(request))
 
     def recv(self, **kwargs):
