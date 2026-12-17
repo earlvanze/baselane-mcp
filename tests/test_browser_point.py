@@ -31,7 +31,12 @@ const el={tagName:'DIV',isContentEditable:!!input.editable,nodeType:1,parentElem
  matches:()=>false,getAttribute:()=>null,getClientRects:()=>[1],querySelector:()=>input.editableChild?{}:null,
  getBoundingClientRect:()=>({x:10,y:20,width:50,height:40}),
  dispatchEvent:event=>{clicked={x:event.clientX,y:event.clientY,type:event.type};}};
-global.document={elementFromPoint:()=>el,documentElement:{outerHTML:input.changed?'<html>changed</html>':'<html>same</html>'},querySelectorAll:()=>[]};
+const root={innerHTML:input.shadowChanged?'changed':'same',elementFromPoint:()=>el,querySelectorAll:()=>[]};
+const host={tagName:'DIV',nodeType:1,parentElement:null,previousElementSibling:null,shadowRoot:root,
+ getRootNode:()=>document,closest:()=>input.hostDisabled?host:null};
+if(input.shadow) el.getRootNode=()=>root;
+root.host=host;
+global.document={elementFromPoint:()=>input.shadow?host:el,documentElement:{outerHTML:input.changed?'<html>changed</html>':'<html>same</html>'},querySelectorAll:s=>s==='*'&&input.shadow?[host]:[]};
 (async()=>{const crypto=globalThis.crypto; process.stdout.write(JSON.stringify({result:await eval(input.script),clicked}));})();
 '''
         def execute(args, **flags):
@@ -50,6 +55,11 @@ global.document={elementFromPoint:()=>el,documentElement:{outerHTML:input.change
         self.assertEqual(execute(args, disabled=True)['result'], {'error':'point_unavailable'})
         self.assertEqual(execute(args, editable=True)['result'], {'error':'point_unavailable'})
         self.assertEqual(execute(args, editableChild=True)['result'], {'error':'point_unavailable'})
+        shadow = execute({'mode':'preview','x':0.25,'y':0.5}, shadow=True)['result']
+        shadow_args = {'mode':'apply','x':0.25,'y':0.5,'control':shadow['control'],'snapshot':shadow['snapshot']}
+        self.assertEqual(execute(shadow_args, shadow=True)['clicked']['type'], 'click')
+        self.assertEqual(execute(shadow_args, shadow=True, shadowChanged=True)['result'], {'error':'page_changed'})
+        self.assertEqual(execute(shadow_args, shadow=True, hostDisabled=True)['result'], {'error':'point_unavailable'})
 
     def test_receipt_and_validation(self):
         response = {'status':'ok','control':{'kind':'point:'+'a'*64,'label':'Icon','disabled':False},'snapshot':'b'*64}
