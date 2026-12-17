@@ -7,6 +7,7 @@ import time
 from websockets.sync.client import connect
 
 from baselane_mcp.browser_controls import _browser_target
+from baselane_mcp.browser_shadow import _HELPERS
 from baselane_mcp.browser_frames import _SCRIPT as _FRAMES_SCRIPT
 
 # Select using exactly the same filtering and ordering as inspect_browser_frames.
@@ -45,6 +46,12 @@ _CONTROLS = r'''(() => {
  });
  return {origin:location.origin,status:'ok',total:nodes.length,offset,controls};
 })()'''
+# Insert before offset so derived upload scripts retain the snapshot helpers.
+_CONTROLS = _CONTROLS.replace("(() => {", "(() => {" + _HELPERS, 1)
+_CONTROLS = _CONTROLS.replace("document.getElementById(id)?.textContent", "(el.getRootNode?.()?.getElementById?.(id) || document.getElementById?.(id))?.textContent")
+_CONTROLS = _CONTROLS.replace("if (el.closest('[hidden], [inert], [aria-hidden=\"true\"]')) return false;", "if (hiddenInTree(el)) return false;")
+_CONTROLS = _CONTROLS.replace('n=n.parentElement)', 'n=n.assignedSlot || n.parentElement || n.getRootNode?.()?.host || null)')
+_CONTROLS = _CONTROLS.replace("document.querySelectorAll('button,a[href],", "shadowQuery('button,a[href],")
 _ORIGIN = "location.origin"
 
 

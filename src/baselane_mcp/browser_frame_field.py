@@ -15,7 +15,7 @@ _FIELD = _FIELD[:_FIELD.index(' return {origin:location.origin')] + r'''
  const editable = el.isContentEditable && /^(?:|true|plaintext-only)$/i.test(el.getAttribute('contenteditable') ?? 'inherit') && !['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
  const type=editable ? 'contenteditable' : el.tagName==='TEXTAREA' ? 'textarea' : (el.type||'').toLowerCase();
  if (!(editable || el.tagName==='TEXTAREA' || (el.tagName==='INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
- const referenced=(el.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent||'').join(' ');
+ const referenced=referencedLabel(el);
  const markers=[el.name,el.id,el.getAttribute('aria-label'),referenced,el.getAttribute('placeholder'),...(el.labels||[])].join(' ');
  const labelText=[...(el.labels||[])].map(x=>x.innerText||'').join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete||'') ||
