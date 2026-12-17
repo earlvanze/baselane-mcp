@@ -13,7 +13,7 @@ from baselane_mcp.graphql_mutation import _database, _json
 
 _KEYS = {'Space':32, 'Enter':13, 'Escape':27, 'Tab':9, 'ArrowUp':38, 'ArrowDown':40,
          'ArrowLeft':37, 'ArrowRight':39, 'Home':36, 'End':35, 'PageUp':33, 'PageDown':34}
-_CLICKABLE = "if (!['button','a','tr'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};"
+_CLICKABLE = "if (!['button','a','tr'].includes(info.kind) && !['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};"
 if _CLICKABLE not in _CLICK_SCRIPT or ' el.click();' not in _CLICK_SCRIPT:
     raise RuntimeError('browser control script is incompatible with keyboard workflow')
 _SCRIPT = _CLICK_SCRIPT.replace(_CLICKABLE, "if (typeof el.focus !== 'function') return {error:'not_focusable'};")

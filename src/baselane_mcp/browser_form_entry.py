@@ -9,7 +9,7 @@ from baselane_mcp.graphql_mutation import _database, _json
 
 # Reuse the click workflow's control ordering, page snapshot, and stale-page checks.
 _SCRIPT = _CLICK_SCRIPT.replace(
-    "if (!['button','a','tr'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};",
+    "if (!['button','a','tr'].includes(info.kind) && !['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};",
     """const type = (el.type || '').toLowerCase();
  const editable = el.isContentEditable && /^(?:|true|plaintext-only)$/i.test(el.getAttribute('contenteditable') ?? 'inherit') && !['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
  if (!(editable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' &&

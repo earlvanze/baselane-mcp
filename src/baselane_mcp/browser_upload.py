@@ -30,7 +30,7 @@ _UPLOAD_CONTROLS = r''' const controls = () => shadowQuery('input[type="file"]')
  };
 '''
 _SCRIPT = _CLICK_SCRIPT[:_START] + _UPLOAD_CONTROLS + _CLICK_SCRIPT[_END:]
-_OLD_CHECK = "if (!['button','a','tr'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};"
+_OLD_CHECK = "if (!['button','a','tr'].includes(info.kind) && !['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(el.getAttribute('role')) && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};"
 _SCRIPT = _SCRIPT.replace(_OLD_CHECK, "if (el.tagName !== 'INPUT' || (el.type || '').toLowerCase() !== 'file') return {error:'not_clickable'};")
 _SCRIPT = _SCRIPT.replace(' el.click();', r''' const data = atob(args.content);
  const uploadBytes = new Uint8Array(data.length);

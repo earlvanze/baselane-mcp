@@ -30,7 +30,7 @@ _nodes = r''' const referencedLabel = el => (el.getAttribute('aria-labelledby') 
      el.getAttribute('name') || el.id || 'Unlabeled file input').replace(/\s+/g,' ').trim().slice(0,300),
    disabled:!!el.disabled || el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true'}));
 '''
-_check = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};"
+_check = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};"
 _action = r'''const transfer=new DataTransfer();
  for (const file of args.files) {
    const data=atob(file.content), bytes=new Uint8Array(data.length);

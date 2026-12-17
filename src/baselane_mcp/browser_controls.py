@@ -31,16 +31,16 @@ _SCRIPT = r'''(() => {
    const style = getComputedStyle(el);
    return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el);
  };
- const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [contenteditable]:not([contenteditable="false"]), tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="combobox"], [role="dialog"] div[tabindex="-1"]')]
+ const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [contenteditable]:not([contenteditable="false"]), tbody tr, [role="row"], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="combobox"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
  const controls = nodes.slice(offset, offset + limit).map(el => {
    const tag = el.tagName.toLowerCase();
    const role = el.getAttribute('role');
-   const kind = tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : (['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(role) && !['button', 'a'].includes(tag) ? 'role:' + role : tag);
+   const kind = tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : (['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(role) && !['button', 'a'].includes(tag) ? 'role:' + role : tag);
    const label = (referencedLabel(el) || (el.getAttribute('aria-label') || '').trim() || (el.labels && [...el.labels].map(x => x.innerText).join(' ').trim()) ||
      (['input', 'textarea'].includes(tag) || el.isContentEditable ? el.getAttribute('placeholder') : '') ||
-     (!el.isContentEditable && (['button', 'a', 'tr'].includes(tag) || ['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]')) ? (el.innerText || '').trim() : '') ||
+     (!el.isContentEditable && (['button', 'a', 'tr'].includes(tag) || ['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox','row'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]')) ? (el.innerText || '').trim() : '') ||
      (['button', 'a'].includes(tag) || role === 'button' ? el.getAttribute('title') : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);
    return {kind, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'};

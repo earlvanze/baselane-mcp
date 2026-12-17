@@ -123,6 +123,35 @@ global.document={documentElement:{outerHTML:input.changed?'<html>changed</html>'
         self.assertEqual(execute(args),{'result':{'status':'requested'},'clicked':True})
         self.assertEqual(execute(args,True),{'result':{'error':'page_changed'},'clicked':False})
 
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_accessible_link_inventory_and_click(self):
+        harness = r'''
+const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://vendor.example',href:'https://vendor.example/doc'};
+global.innerWidth=500;global.innerHeight=400;
+global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+let clicked=false;
+const el={tagName:'DIV',innerText:'View document',isConnected:true,disabled:false,parentElement:null,
+ getAttribute:k=>k==='role'?'link':k==='aria-disabled'&&input.disabled?'true':null,
+ closest:()=>null,matches:()=>false,click:()=>{clicked=true},
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40})};
+global.document={documentElement:{outerHTML:'<html>same</html>'},
+ querySelectorAll:s=>s.startsWith('button,') && s.includes('[role="link"]')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})))();
+'''
+        def execute(args, disabled=False):
+            expression = _CLICK.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script': expression, 'disabled': disabled}),
+                                    text=True, capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        preview = execute({'mode': 'preview', 'index': 0})
+        self.assertEqual(preview['result']['control']['kind'], 'role:link')
+        self.assertFalse(preview['clicked'])
+        args = {'mode': 'apply', 'index': 0, 'control': preview['result']['control'], 'snapshot': preview['result']['snapshot']}
+        self.assertEqual(execute(args), {'result': {'status': 'requested'}, 'clicked': True})
+        self.assertEqual(execute(args, disabled=True)['result'], {'error': 'control_unavailable'})
+
     def test_receipt_blocks_uncertain_retry_and_binds_parent(self):
         with tempfile.TemporaryDirectory() as directory, \
              patch('baselane_mcp.connector.windows_private',return_value=True), \

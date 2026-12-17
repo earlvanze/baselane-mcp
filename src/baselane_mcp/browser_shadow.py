@@ -35,7 +35,7 @@ def extend(script, snapshot=False):
         raise ValueError('incompatible browser control script')
     script = script.replace(marker, _HELPERS + marker, 1)
     script = script.replace("document.getElementById(id)?.textContent", "(el.getRootNode?.()?.getElementById?.(id) || document.getElementById?.(id))?.textContent")
-    selector = "document.querySelectorAll('button, a[href], input, select, textarea, [contenteditable]:not([contenteditable=\"false\"]), tbody tr, [role=\"row\"], [role=\"button\"], [role=\"checkbox\"], [role=\"radio\"], [role=\"switch\"], [role=\"option\"], [role=\"menuitem\"], [role=\"menuitemcheckbox\"], [role=\"menuitemradio\"], [role=\"tab\"], [role=\"combobox\"], [role=\"dialog\"] div[tabindex=\"-1\"]')"
+    selector = "document.querySelectorAll('button, a[href], input, select, textarea, [contenteditable]:not([contenteditable=\"false\"]), tbody tr, [role=\"row\"], [role=\"button\"], [role=\"link\"], [role=\"checkbox\"], [role=\"radio\"], [role=\"switch\"], [role=\"option\"], [role=\"menuitem\"], [role=\"menuitemcheckbox\"], [role=\"menuitemradio\"], [role=\"tab\"], [role=\"combobox\"], [role=\"dialog\"] div[tabindex=\"-1\"]')"
     if script.count(selector) != 1:
         raise ValueError('incompatible browser control selector')
     script = script.replace(selector, selector.replace('document.querySelectorAll', 'shadowQuery'))
