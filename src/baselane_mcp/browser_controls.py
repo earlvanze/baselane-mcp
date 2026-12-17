@@ -12,12 +12,19 @@ from baselane_mcp.connector import _NoRedirect
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const opaque = el => {
+   // Native checkboxes and radios may intentionally use a transparent input with a visible label.
+   let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
+   for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+   return true;
+ };
+
  const valid = () => location.origin === 'https://app.baselane.com' &&
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
  const visible = el => {
    const style = getComputedStyle(el);
-   return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none';
+   return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el);
  };
  const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
