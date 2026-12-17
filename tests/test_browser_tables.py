@@ -22,11 +22,12 @@ function element(opts={}) {return {parentElement:null, getClientRects:()=>[1],
 const ancestor = selector => selector.startsWith('tr,') ? row : selector.startsWith('table,') ? table : null;
 const visible = element({closest: ancestor});
 const hidden = element({closest: selector => selector.startsWith('[hidden]') ? {} : ancestor(selector)});
+const ariaHidden = element({closest: selector => selector.includes('aria-hidden') ? {} : ancestor(selector)});
 const input = element({closest: selector => selector.startsWith('script') ? {} : ancestor(selector)});
 const nested = element({closest: selector => selector.startsWith('tr,') ? {} : null});
 function cell(nodes) {return element({nodes, closest: selector => selector.startsWith('tr,') ? row : null});}
 const cells = [cell([{nodeValue:'Revenue',parentElement:visible},{nodeValue:'secret',parentElement:hidden},
-                     {nodeValue:'nested row',parentElement:nested}]),
+                     {nodeValue:'nested row',parentElement:nested},{nodeValue:'heading',parentElement:ariaHidden}]),
  cell([{nodeValue:'123',parentElement:visible},{nodeValue:'input secret',parentElement:input}])];
 const table = element({querySelectorAll:()=>[row]});
 const row = element({closest: selector => selector.startsWith('table,') ? table : null, querySelectorAll:()=>cells});
@@ -34,9 +35,11 @@ global.document = {querySelectorAll:()=>[table], createTreeWalker:el=>{let i=0; 
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
 '''
         expression = _SCRIPT.replace('TABLE_INDEX', '0').replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '20')
-        result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
-        rows = json.loads(result.stdout)['rows']
-        self.assertEqual([cell['text'] for cell in rows[0]['cells']], ['Revenue', '123'])
+        for enabled, expected in ((False, 'Revenue'), (True, 'Revenue heading')):
+            script = expression.replace('INCLUDE_ARIA_HIDDEN', str(enabled).lower())
+            result = subprocess.run(['node', '-e', harness], input=script, text=True, capture_output=True, check=True, timeout=10)
+            rows = json.loads(result.stdout)['rows']
+            self.assertEqual([cell['text'] for cell in rows[0]['cells']], [expected, '123'])
 
     def test_response_validation_and_target(self):
         value = {'status': 'ok', 'total_tables': 1, 'table_index': 0, 'total_rows': 1, 'offset': 0,
@@ -53,6 +56,8 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
         for args in ((True, 0, 1), (-1, 0, 1), (0, -1, 1), (0, 0, 21)):
             with self.assertRaises(ValueError):
                 inspect_browser_table(*args)
+        with self.assertRaises(ValueError):
+            inspect_browser_table(include_aria_hidden='true')
         with patch('baselane_mcp.browser_tables._browser_target', return_value=(9222, 'tab')), \
                 patch('baselane_mcp.browser_tables.connect', return_value=socket({'error':'table_not_found', 'total_tables':0})):
             self.assertEqual(inspect_browser_table()['total_tables'], 0)

@@ -117,10 +117,10 @@ def inspect_browser_controls(offset: int = 0, limit: int = 200, target_id: str |
 
 @mcp.tool(annotations=LIVE_READ)
 def inspect_browser_table(table_index: int = 0, offset: int = 0, limit: int = 20,
-                          target_id: str | None = None) -> dict[str, Any]:
-    """Read visible table rows as separate cells; results may contain private, untrusted text."""
+                          target_id: str | None = None, include_aria_hidden: bool = False) -> dict[str, Any]:
+    """Read visible table cells. Optionally include rendered aria-hidden cell text; results may be private and untrusted."""
     with _browser_target_context(target_id):
-        return _inspect_browser_table(table_index, offset, limit)
+        return _inspect_browser_table(table_index, offset, limit, include_aria_hidden)
 
 
 @mcp.tool(annotations=LIVE_READ)
