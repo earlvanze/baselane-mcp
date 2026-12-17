@@ -57,3 +57,15 @@ process.stdout.write(JSON.stringify({result:eval(input.expression), destination}
             value = json.loads(result.stdout)
             self.assertEqual(value['destination'] == 'https://app.baselane.com/banking/statements', expected)
             self.assertEqual(value['result'], {'status': 'requested'} if expected else {'error': 'wrong_page'})
+
+    def test_available_sections_have_fixed_destinations(self):
+        expected = {'transactions': '/transactions', 'reports': '/cashflow', 'tax_center': '/tax-center'}
+        target = {'type': 'page', 'url': 'https://app.baselane.com/leases', 'id': 'tab1'}
+        for section, path in expected.items():
+            with self.subTest(section=section):
+                ws = socket({'status': 'requested'})
+                with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target])), \
+                     patch('baselane_mcp.browser_navigation.connect', return_value=ws):
+                    self.assertEqual(navigate_browser_section(section, True)['section'], section)
+                expression = json.loads(ws.__enter__.return_value.send.call_args.args[0])['params']['expression']
+                self.assertIn('https://app.baselane.com' + path, expression)
