@@ -42,7 +42,8 @@ const panel={scrollable:input.panel,parentElement:null,scrollHeight:1000,clientH
  scrollBy:v=>{moved={target:'panel',...v}}};
 const hit={parentElement:panel,scrollHeight:10,clientHeight:10,scrollWidth:10,clientWidth:10,
  closest:()=>input.frame?hit:null,getRootNode:()=>document};
-global.document={elementFromPoint:()=>hit,body:{},documentElement:{}};
+global.document={elementFromPoint:()=>hit,body:input.body ? panel : {},documentElement:{}};
+document.scrollingElement=input.root ? panel : document.documentElement;
 process.stdout.write(JSON.stringify({result:eval(input.script),moved}));
 '''
         def execute(args, **flags):
@@ -54,6 +55,8 @@ process.stdout.write(JSON.stringify({result:eval(input.script),moved}));
         panel = {'dx':0, 'dy':500, 'x':0.5, 'y':0.5}
         self.assertEqual(execute(viewport)['moved']['target'], 'viewport')
         self.assertEqual(execute(panel, panel=True)['moved']['target'], 'panel')
+        self.assertEqual(execute(panel, panel=True, body=True)['moved']['target'], 'panel')
+        self.assertEqual(execute(panel, panel=True, root=True)['result'], {'error':'scrollable_panel_not_found'})
         self.assertEqual(execute(panel)['result'], {'error':'scrollable_panel_not_found'})
         self.assertIsNone(execute(panel, frame=True, panel=True)['moved'])
         self.assertEqual(execute(viewport, origin='https://other.example')['result'], {'error':'wrong_page'})
