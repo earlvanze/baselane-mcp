@@ -21,6 +21,7 @@ from baselane_mcp.browser_frame_controls import inspect as _inspect_browser_fram
 from baselane_mcp.browser_frame_text import inspect as _inspect_browser_frame_text
 from baselane_mcp.browser_frame_field import inspect as _inspect_browser_frame_field
 from baselane_mcp.browser_frame_options import inspect as _inspect_browser_frame_options
+from baselane_mcp.browser_frame_state import inspect as _inspect_browser_frame_state
 from baselane_mcp.browser_frame_click import prepare as _prepare_frame_click, apply as _apply_frame_click
 from baselane_mcp.browser_frame_entry import prepare as _prepare_frame_field, apply as _apply_frame_field
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
@@ -155,6 +156,13 @@ def inspect_browser_frame_options(frame_index: int, index: int, offset: int = 0,
     """Inspect native select options in an embedded frame; results may be private."""
     with _browser_target_context(target_id):
         return _inspect_browser_frame_options(frame_index, index, offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_frame_control_state(frame_index: int, index: int, target_id: str | None = None) -> dict[str, Any]:
+    """Read selection or non-text input state in an embedded frame; results may be private."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_frame_state(frame_index, index)
 
 
 @mcp.tool(annotations=LIVE_READ)
