@@ -88,6 +88,20 @@ class ManualTests(unittest.TestCase):
             apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
         self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'applying')
 
+    def test_entity_readback_mismatch_is_uncertain(self):
+        original = self.request
+        def request(payload):
+            result = original(payload)
+            if payload['operationName'] == 'ManualTransactionRead':
+                result['data']['transactionById']['entityId'] = 13
+            return result
+        self.connector._request = request
+        p = preview_manual_transaction('Example expense', '-10.50', '2026-01-31', 'property', 'category',
+                                       'Accrual', 'reviewed invoice', entity_id=12)
+        with self.assertRaises(UncertainWrite):
+            apply_manual_transaction(self.connector, p['proposal'], p['sha256'])
+        self.assertEqual(get_manual_receipt(self.connector, p['proposal'], p['sha256'])['status'], 'applying')
+
     def test_optional_field_validation(self):
         for unit, entity in (('', None), (' unit ', None), (None, True), (None, 0), (None, 1 << 31)):
             with self.subTest(unit=unit, entity=entity), self.assertRaises(RetagError):
