@@ -46,8 +46,8 @@ _SCRIPT = r'''(() => {
 })()'''
 
 
-def _browser_target():
-    """Select exactly one local, signed-in-looking Baselane tab."""
+def _browser_pages():
+    """Read eligible local Baselane page targets without returning query strings."""
     try:
         port = int(os.environ.get('BASELANE_CDP_PORT', '9222'))
         if not 1 <= port <= 65535:
@@ -76,6 +76,39 @@ def _browser_target():
                 pages.append(target)
         except ValueError:
             continue
+    return port, pages
+
+
+def list_browser_tabs():
+    """List eligible tab IDs and paths; paths may contain private information."""
+    result = _browser_pages()
+    if isinstance(result, dict):
+        return result
+    _, pages = result
+    tabs = []
+    for page in pages:
+        target_id = page.get('id')
+        if not isinstance(target_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', target_id):
+            return {'error': 'invalid_browser_target'}
+        tabs.append({'target_id': target_id, 'path': urlsplit(page['url']).path})
+    if len({tab['target_id'] for tab in tabs}) != len(tabs):
+        return {'error': 'invalid_browser_target'}
+    return {'tabs': tabs}
+
+
+def _browser_target():
+    """Select an explicitly configured target, or require exactly one tab."""
+    selected = os.environ.get('BASELANE_CDP_TARGET_ID')
+    if selected is not None and not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', selected):
+        return {'error': 'invalid_cdp_target_id'}
+    result = _browser_pages()
+    if isinstance(result, dict):
+        return result
+    port, pages = result
+    if selected is not None:
+        pages = [page for page in pages if page.get('id') == selected]
+        if not pages:
+            return {'error': 'selected_browser_tab_not_found'}
     if not pages:
         return {'error': 'no_baselane_tab'}
     if len(pages) != 1:

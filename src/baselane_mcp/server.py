@@ -11,7 +11,7 @@ from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
 from baselane_mcp.graphql_query import run_query as _run_graphql_query
 from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, submit as _submit_graphql_mutation, receipts as _graphql_mutation_receipts, get_receipt as _get_graphql_mutation_receipt, resolve_receipt as _resolve_graphql_mutation_receipt
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
-from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls
+from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls, list_browser_tabs as _list_browser_tabs
 from baselane_mcp.browser_field_value import inspect_browser_field_value as _inspect_browser_field_value
 from baselane_mcp.browser_link import inspect_browser_link_path as _inspect_browser_link_path
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
@@ -77,6 +77,12 @@ def get_auth_status() -> dict[str, Any]:
 def check_browser_session(refresh: bool = False) -> dict[str, Any]:
     """Check a browser session; refresh=true reloads the tab to capture App Check in memory."""
     return _browser_session(refresh=refresh)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def list_browser_tabs() -> dict[str, Any]:
+    """List eligible Baselane browser tab IDs and paths; paths can contain private information."""
+    return _list_browser_tabs()
 
 
 @mcp.tool(annotations=LIVE_READ)
