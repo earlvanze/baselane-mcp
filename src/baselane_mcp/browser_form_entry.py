@@ -11,18 +11,30 @@ from baselane_mcp.graphql_mutation import _database, _json
 _SCRIPT = _CLICK_SCRIPT.replace(
     "if (!['button','a'].includes(info.kind) && el.getAttribute('role') !== 'button') return {error:'not_clickable'};",
     """const type = (el.type || '').toLowerCase();
- if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' &&
-   ['text','search','email','tel','url','number','date','month','week','time','datetime-local'].includes(type))))
+ if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'SELECT' && !el.multiple) || (el.tagName === 'INPUT' &&
+   ['text','search','email','tel','url','number','date','month','week','time','datetime-local','checkbox','radio'].includes(type))))
    return {error:'not_editable'};
  if (el.readOnly || /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '')) return {error:'not_editable'};
- const probe = el.cloneNode(false);
- probe.value = args.value;
- if (probe.value !== args.value) return {error:'invalid_value'};""")
+ if (el.tagName === 'SELECT') {
+   const matches = [...el.options].filter(option => option.value === args.value);
+   if (matches.length !== 1 || matches[0].disabled || matches[0].closest('optgroup:disabled')) return {error:'invalid_value'};
+ } else if (type === 'checkbox' || type === 'radio') {
+   if (!['true','false'].includes(args.value) || (type === 'radio' && args.value !== 'true')) return {error:'invalid_value'};
+ } else {
+   const probe = el.cloneNode(false);
+   probe.value = args.value;
+   if (probe.value !== args.value) return {error:'invalid_value'};
+ }""")
 _SCRIPT = _SCRIPT.replace("return {kind:tag, label, disabled:", "return {kind:tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : tag, label, disabled:")
-_SCRIPT = _SCRIPT.replace("el.click();", """const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
- Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, args.value);
- el.dispatchEvent(new Event('input', {bubbles:true}));
- el.dispatchEvent(new Event('change', {bubbles:true}));""")
+_SCRIPT = _SCRIPT.replace("el.click();", """if (el.tagName === 'INPUT' && ['checkbox','radio'].includes(type)) {
+   if (el.checked !== (args.value === 'true')) el.click();
+ } else {
+   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype :
+     el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, args.value);
+   el.dispatchEvent(new Event('input', {bubbles:true}));
+   el.dispatchEvent(new Event('change', {bubbles:true}));
+ }""")
 _ERRORS = _ERRORS | {'not_editable', 'invalid_value'}
 
 

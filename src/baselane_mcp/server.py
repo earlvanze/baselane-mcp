@@ -13,6 +13,7 @@ from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, 
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
+from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
@@ -88,6 +89,12 @@ def inspect_browser_form_state(offset: int = 0, limit: int = 100) -> dict[str, A
 
 
 @mcp.tool(annotations=LIVE_READ)
+def inspect_browser_options(index: int, offset: int = 0, limit: int = 100) -> dict[str, Any]:
+    """List the choices and values of a visible native select control."""
+    return _inspect_browser_options(index, offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
 def inspect_browser_text(offset: int = 0, limit: int = 5000) -> dict[str, Any]:
     """Page through visible text in one Baselane browser tab; results can contain private data."""
     return _inspect_browser_text(offset, limit)
@@ -119,7 +126,7 @@ def list_browser_click_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
 
 @mcp.tool()
 def prepare_browser_field(index: int, value: str, intent: str) -> dict[str, Any]:
-    """Preview setting one visible text-like field; input events may save immediately."""
+    """Preview setting one visible field; input events may save immediately."""
     return _prepare_browser_field(index, value, intent)
 
 
