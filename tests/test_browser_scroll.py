@@ -10,6 +10,31 @@ from test_statements import socket
 
 
 class BrowserScrollTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_selects_panel_inside_open_shadow_root_and_rejects_hidden_host(self):
+        harness = r'''
+const input=JSON.parse(require('fs').readFileSync(0,'utf8')); let moved=null;
+global.location={origin:'https://app.baselane.com',pathname:'/rent'};
+global.innerWidth=500; global.innerHeight=500; global.window={scrollBy:()=>{moved='viewport'}};
+global.getComputedStyle=el=>({display:el.hidden?'none':'block',visibility:'visible',opacity:'1',
+ overflowY:el.scrollable?'auto':'visible',overflowX:'visible'});
+const host={parentElement:null,closest:()=>false,getRootNode:()=>document,hidden:input.hidden};
+const root={host,elementFromPoint:()=>hit,querySelectorAll:()=>[]}; host.shadowRoot=root;
+const panel={scrollable:true,parentElement:null,getRootNode:()=>root,closest:()=>false,scrollHeight:1000,clientHeight:100,
+ scrollWidth:100,clientWidth:100,scrollBy:()=>{moved='panel'}};
+const hit={parentElement:panel,getRootNode:()=>root,closest:()=>input.frame?hit:null};
+global.document={elementFromPoint:()=>host,querySelectorAll:()=>[],documentElement:{},scrollingElement:{}};
+process.stdout.write(JSON.stringify({result:eval(input.script),moved}));
+'''
+        script = browser_scroll._SCRIPT.replace('ARGS', json.dumps({'dx':0,'dy':100,'x':0.5,'y':0.5}), 1)
+        def execute(**flags):
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':script, **flags}),
+                                    text=True, capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        self.assertEqual(execute(), {'result':{'status':'requested','target':'panel'},'moved':'panel'})
+        self.assertEqual(execute(hidden=True), {'result':{'error':'point_unavailable'},'moved':None})
+        self.assertEqual(execute(frame=True), {'result':{'error':'point_unavailable'},'moved':None})
+
     def test_validation_and_target_selection(self):
         for args in [(0, 0, None, None), (True, 1, None, None), (2001, 0, None, None),
                      (0, 1, 0.5, None), (0, 1, 1, 0.5), (0, 1, float('nan'), 0.5),
