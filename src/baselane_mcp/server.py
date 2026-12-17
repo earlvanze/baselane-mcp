@@ -132,8 +132,8 @@ def list_browser_click_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
 
 
 @mcp.tool()
-def prepare_browser_field(index: int, value: str, intent: str) -> dict[str, Any]:
-    """Preview setting one visible field; input events may save immediately."""
+def prepare_browser_field(index: int, value: str | list[str], intent: str) -> dict[str, Any]:
+    """Preview setting one visible field; use a string list for a multi-select. Events may save immediately."""
     return _prepare_browser_field(index, value, intent)
 
 

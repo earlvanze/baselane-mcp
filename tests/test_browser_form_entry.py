@@ -43,6 +43,44 @@ global.document = {documentElement:{outerHTML:input.changed ? '<html>changed</ht
         self.assertEqual((applied['value'], applied['events'], applied['result']['status']), ('new', ['input','change'], 'requested'))
         self.assertEqual(execute(args, changed=True)['result'], {'error':'page_changed'})
 
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_multi_select_preview_apply_and_disabled_options(self):
+        harness = r'''
+const fs = require('fs'); const input = JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global, 'crypto', {value:require('crypto').webcrypto});
+global.location = {origin:'https://app.baselane.com',pathname:'/rent',href:'https://app.baselane.com/rent'};
+global.getComputedStyle = () => ({visibility:'visible',display:'block'});
+global.Event = class { constructor(type) { this.type = type; } };
+const option = (value, selected, disabled=false) => ({value,selected,disabled,closest:()=>null});
+const field = {tagName:'SELECT',type:'select-multiple',multiple:true,isConnected:true,disabled:false,readOnly:false,autocomplete:'',
+ options:[option('a',true),option('b',false),option('locked',true,true),option('blocked',false,true)],events:[],
+ get value() {return this.options.find(x => x.selected)?.value || '';},
+ get selectedIndex() {return this.options.findIndex(x => x.selected);},
+ getAttribute:k => k === 'aria-label' ? 'Choices' : null, getClientRects:()=>[1],closest:()=>null,
+ dispatchEvent(event) {this.events.push(event.type);}};
+global.document = {documentElement:{outerHTML:'<html>original</html>'},querySelectorAll:()=>[field]};
+(async () => process.stdout.write(JSON.stringify({result:await eval(input.script),selected:field.options.filter(x=>x.selected).map(x=>x.value),events:field.events})))();
+'''
+        def execute(args):
+            expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression}),
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        preview = execute({'mode':'preview', 'index':0, 'value':['b','locked']})
+        self.assertEqual(preview['selected'], ['a','locked'])
+        args = {'mode':'apply','index':0,'value':['b','locked'], 'control':preview['result']['control'], 'snapshot':preview['result']['snapshot']}
+        applied = execute(args)
+        self.assertEqual((applied['selected'],applied['events'],applied['result']['status']), (['b','locked'],['input','change'],'requested'))
+        for invalid in (['b'], ['blocked','locked'], ['b','b','locked'], ['missing','locked'], 'b'):
+            self.assertEqual(execute({'mode':'preview','index':0,'value':invalid})['result'], {'error':'invalid_value'})
+
+    def test_multi_select_argument_validation(self):
+        with patch('baselane_mcp.browser_form_entry._browser_target', return_value={'error':'no_baselane_tab'}):
+            self.assertEqual(prepare(0, [], 'Clear choices'), {'error':'no_baselane_tab'})
+            for value in (['same','same'], [42], ['x'] * 101, ['x' * 10001]):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    prepare(0, value, 'Change choices')
+
     def test_approval_receipt_and_duplicate_prevention(self):
         value = {'status':'ok','control':{'kind':'input:text','label':'Memo','disabled':False}, 'snapshot':'a'*64}
         with tempfile.TemporaryDirectory() as directory, \
