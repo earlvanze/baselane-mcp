@@ -103,6 +103,34 @@ server.main()
                 self.assertTrue(result.isError)
                 self.assertIn('insufficient available balance', result.content[0].text)
 
+    async def test_table_reader_arguments_and_target_through_stdio(self):
+        script = """
+from baselane_mcp import server, browser_controls
+def fake_table(table_index, offset, limit, include_aria_hidden):
+    return {'table_index': table_index, 'offset': offset, 'limit': limit,
+            'include_aria_hidden': include_aria_hidden,
+            'selected_target': browser_controls._configured_target_id()}
+server._inspect_browser_table = fake_table
+server.main()
+"""
+        params = StdioServerParameters(command=sys.executable, args=['-c', script])
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tool = next(t for t in (await session.list_tools()).tools if t.name == 'inspect_browser_table')
+                self.assertTrue(tool.annotations.readOnlyHint)
+                self.assertTrue(tool.annotations.openWorldHint)
+                result = await session.call_tool('inspect_browser_table', {
+                    'table_index': 2, 'offset': 3, 'limit': 4, 'target_id': 'example-tab',
+                    'include_aria_hidden': True})
+                self.assertFalse(result.isError)
+                self.assertEqual(result.structuredContent, {'table_index': 2, 'offset': 3, 'limit': 4,
+                    'include_aria_hidden': True, 'selected_target': 'example-tab'})
+                result = await session.call_tool('inspect_browser_table', {})
+                self.assertFalse(result.isError)
+                self.assertFalse(result.structuredContent['include_aria_hidden'])
+                self.assertIsNone(result.structuredContent['selected_target'])
+
 
 if __name__ == '__main__':
     unittest.main()
