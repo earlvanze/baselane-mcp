@@ -6,6 +6,7 @@ from baselane_mcp.baselane_views import invoices_by_payment_date
 from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
+from baselane_mcp.baselane_views import bank_interest
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
 from baselane_mcp.server import get_live_workspace, prepare_saved_tax_receipts_package
@@ -13,6 +14,18 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_bank_interest_summary_checks_fields(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'bankSummary': {'lastMonthInterest': '1.00',
+                    'currentMonthAccruedInterest': '0.25', 'lifetimeInterest': '2.00'}}}
+        self.assertEqual(bank_interest(request)['bank_interest']['lifetimeInterest'], '2.00')
+        self.assertEqual(calls[0]['operationName'], 'BankInterestSummary')
+        for value in (None, {}, {'lastMonthInterest': True, 'currentMonthAccruedInterest': 0, 'lifetimeInterest': 0}):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                bank_interest(lambda _: {'data': {'bankSummary': value}})
+
     def test_entity_directory_returns_associations_and_checks_shape(self):
         calls = []
         def request(payload):

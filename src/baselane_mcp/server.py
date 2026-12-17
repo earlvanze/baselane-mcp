@@ -27,6 +27,7 @@ from baselane_mcp.duplicates import review_duplicates as _review_duplicates
 from baselane_mcp.saved_snapshots import save_snapshot as _save_snapshot, search_saved_snapshot as _search_saved_snapshot, list_snapshots as _list_snapshots, load_snapshots as _load_snapshots, load_snapshot_ledger as _load_snapshot_ledger, inspect_snapshot as _inspect_snapshot
 from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import current_workspace as _current_workspace, cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
+from baselane_mcp.baselane_views import bank_interest as _bank_interest
 from baselane_mcp.tax_pdf import tax_form_pdf as _tax_form_pdf, save_tax_form_pdf as _save_tax_form_pdf
 from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
@@ -86,6 +87,12 @@ def verify_connector_authentication() -> dict[str, Any]:
 def get_live_workspace() -> dict[str, Any]:
     """Read the selected workspace ID and name from the configured live session."""
     return _current_workspace(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def get_live_bank_interest_summary() -> dict[str, Any]:
+    """Read Baselane's last-month, accrued, and lifetime bank interest summary."""
+    return _bank_interest(Connector.from_environment()._request)
 
 
 @mcp.tool()

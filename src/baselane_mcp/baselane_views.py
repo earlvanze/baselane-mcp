@@ -8,6 +8,9 @@ from baselane_mcp.operations import _date
 from baselane_mcp.service import transaction_date
 
 CURRENT_WORKSPACE = '''query currentWorkspace { currentWorkspace { id name } }'''
+BANK_INTEREST = '''query BankInterestSummary { bankSummary {
+  lastMonthInterest currentMonthAccruedInterest lifetimeInterest
+} }'''
 CASH_FLOW = '''query CashFlow($input: CashFlowInput) {
   cashFlow(input: $input) {
     summary { netCashFlow totalExpenseAmount totalRevenueAmount categorizedTrxCount uncategorizedTrxCount }
@@ -106,6 +109,14 @@ def current_workspace(request: Callable) -> dict[str, Any]:
             or 'name' not in result or not isinstance(result['name'], (str, type(None)))):
         raise RetagError('workspace response is incomplete')
     return {'workspace': {'id': result['id'], 'name': result['name']}}
+
+
+def bank_interest(request: Callable) -> dict[str, Any]:
+    result = _read(request, 'BankInterestSummary', BANK_INTEREST, {}, 'bankSummary', dict)
+    fields = ('lastMonthInterest', 'currentMonthAccruedInterest', 'lifetimeInterest')
+    if any(field not in result or type(result[field]) not in (int, float, str, type(None)) for field in fields):
+        raise RetagError('bank interest summary response is incomplete')
+    return {'bank_interest': {field: result[field] for field in fields}}
 
 
 def cash_flow(request: Callable, filters: dict[str, Any]) -> dict[str, Any]:
