@@ -799,13 +799,19 @@ def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, s
 
 
 @mcp.tool()
-def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100,
+def review_live_rent_invoice_aging(as_of_date: str, state: str | None = None, limit: int = 100,
                                    offset: int = 0, due_date_start: str | None = None,
                                    lease_id: str | None = None, property_id: str | None = None,
-                                   include_amounts: bool = False) -> dict[str, Any]:
-    """Review current live invoices, optionally filtering by due date, lease, or property."""
+                                   include_amounts: bool = False,
+                                   invoice_states: list[str] | None = None) -> dict[str, Any]:
+    """Review current invoices by Baselane group and/or individual invoice states."""
     # Validate caller arguments before making a live request.
-    _review_invoice_aging([], as_of_date, [state], limit, offset, property_id, include_amounts)
+    if state is not None and (not isinstance(state, str) or not state.strip()):
+        raise ValueError('state must be a nonempty string or null')
+    if state is None and invoice_states is None:
+        raise ValueError('provide a Baselane state filter or individual invoice_states')
+    _review_invoice_aging([], as_of_date, invoice_states if invoice_states is not None else [state],
+                          limit, offset, property_id, include_amounts)
     if due_date_start is not None and _date(due_date_start) > _date(as_of_date):
         raise ValueError('due_date_start must not follow as_of_date')
     if lease_id is not None and (not isinstance(lease_id, str) or not lease_id.strip()):
@@ -828,9 +834,12 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100
                                      or str(invoice['leaseId']) != lease_id):
             raise ValueError('invoice is outside the requested lease')
         actual_states.add(invoice['state'])
-    result = _review_invoice_aging(source['invoices'], as_of_date, sorted(actual_states) or [state], limit, offset, property_id, include_amounts)
+    selected_states = invoice_states if invoice_states is not None else sorted(actual_states) or [state]
+    result = _review_invoice_aging(source['invoices'], as_of_date, selected_states, limit, offset, property_id, include_amounts)
     result['states'] = sorted(actual_states)
     result['baselane_filter_state'] = state
+    if invoice_states is not None:
+        result['invoice_states_filter'] = invoice_states
     result['baselane_count'] = source['count']
     if lease_id is not None:
         result['lease_id'] = lease_id

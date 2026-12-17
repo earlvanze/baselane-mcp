@@ -284,6 +284,31 @@ class RentReviewTests(unittest.TestCase):
             query.return_value = {'invoices': [], 'count': 0}
             self.assertEqual(review_live_rent_invoice_aging('2026-03-31', 'PAYMENT_OUTSTANDING')['states'], [])
 
+    def test_live_aging_filters_individual_states_across_unfiltered_invoices(self):
+        rows = [{'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01', 'amount': '10'},
+                {'id': 'b', 'state': 'LATE', 'dueDate': '2026-02-01', 'amount': '20'},
+                {'id': 'c', 'state': 'PAID', 'dueDate': '2026-01-01', 'amount': '30'}]
+        response = {'invoices': rows, 'count': 3, 'windows_read': 1, 'note': 'Window completeness is unverified.'}
+        with patch('baselane_mcp.server.Connector.from_environment') as connector, \
+             patch('baselane_mcp.server._invoices', return_value=response) as direct, \
+             patch('baselane_mcp.server._invoices_by_due_date', return_value=response) as windowed:
+            for start in (None, '2026-01-01'):
+                result = review_live_rent_invoice_aging('2026-03-31', due_date_start=start,
+                            invoice_states=['OPEN', 'LATE'], include_amounts=True)
+                self.assertEqual(result['matched'], 2)
+                self.assertEqual(result['gross_invoice_amount'], '30.00')
+                self.assertEqual(result['states'], ['LATE', 'OPEN', 'PAID'])
+                self.assertEqual(result['invoice_states_filter'], ['OPEN', 'LATE'])
+                self.assertIsNone(result['baselane_filter_state'])
+            direct.assert_called_once_with(connector.return_value._request, state=None)
+            windowed.assert_called_once_with(connector.return_value._request, '2026-01-01', '2026-03-31', state=None)
+            connector.reset_mock()
+            for kwargs in ({}, {'invoice_states': []}, {'invoice_states': ['OPEN', 'OPEN']},
+                           {'state': ' ', 'invoice_states': ['OPEN']}):
+                with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                    review_live_rent_invoice_aging('2026-03-31', **kwargs)
+            connector.assert_not_called()
+
     def test_live_aging_rejects_mismatched_counts(self):
         row = {'id': 'a', 'state': 'OPEN', 'dueDate': '2026-01-01'}
         with patch('baselane_mcp.server.Connector.from_environment'), \
