@@ -172,3 +172,17 @@ def receipt(state_dir, sha256):
         db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
         row = db.execute('SELECT proposal, status FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone()
     return {'sha256':sha256, 'receipt':None if row is None else {'proposal':json.loads(row[0]), 'status':row[1]}}
+
+
+def receipts(state_dir, limit=50, offset=0):
+    """List private click receipts so an interrupted caller can find its digest."""
+    if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 100 and offset must be nonnegative')
+    with _database(state_dir) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        total = db.execute('SELECT count(*) FROM browser_click_receipts').fetchone()[0]
+        rows = db.execute('SELECT digest, proposal, status FROM browser_click_receipts '
+                          'ORDER BY rowid DESC LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+    return {'receipts':[{'sha256':digest, 'proposal':json.loads(proposal), 'status':status}
+                        for digest, proposal, status in rows],
+            'total':total, 'offset':offset, 'truncated':offset + limit < total}

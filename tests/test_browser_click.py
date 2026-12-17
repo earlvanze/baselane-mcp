@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.browser_click import _SCRIPT, _proposal_digest, apply, prepare, receipt
+from baselane_mcp.browser_click import _SCRIPT, _proposal_digest, apply, prepare, receipt, receipts
 
 
 class BrowserClickTests(unittest.TestCase):
@@ -61,6 +61,10 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
             result = apply(Path(directory), proposal, digest, confirm=True)
             self.assertEqual(result['error'], 'click_outcome_uncertain')
             self.assertEqual(receipt(Path(directory), digest)['receipt']['status'], 'applying')
+            self.assertEqual(receipts(Path(directory))['receipts'][0]['sha256'], digest)
+            self.assertEqual(receipts(Path(directory), limit=1, offset=1)['receipts'], [])
+            with self.assertRaises(ValueError):
+                receipts(Path(directory), limit=True)
             with self.assertRaises(ValueError):
                 apply(Path(directory), proposal, digest, confirm=True)
             revised = {**proposal, 'intent': 'Open edit again'}
