@@ -19,7 +19,8 @@ _SCRIPT = r'''(async () => {
  if (!hit || hit.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]') ||
      hit.getRootNode() !== document) return {error:'point_unavailable'};
  const target = hit.closest('button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"]') || hit;
- if (target.closest('[disabled], [aria-disabled="true"]') || target.matches(':disabled') ||
+ if (hit.isContentEditable || target.isContentEditable || target.querySelector('[contenteditable]:not([contenteditable="false" i])') ||
+     target.closest('[disabled], [aria-disabled="true"]') || target.matches(':disabled') ||
      (target.tagName === 'INPUT' && !['button','submit','checkbox','radio'].includes((target.type || '').toLowerCase())) ||
      ['SELECT','TEXTAREA'].includes(target.tagName)) return {error:'point_unavailable'};
  const style = getComputedStyle(target);

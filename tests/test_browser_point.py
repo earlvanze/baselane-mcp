@@ -26,9 +26,9 @@ global.innerWidth=1000; global.innerHeight=500; global.devicePixelRatio=1; globa
 global.getComputedStyle=()=>({visibility:'visible',display:'block'});
 global.MouseEvent=class {constructor(type,options){this.type=type; Object.assign(this,options);}};
 let clicked=null;
-const el={tagName:'DIV',nodeType:1,parentElement:null,previousElementSibling:null,innerText:'',isConnected:true,
+const el={tagName:'DIV',isContentEditable:!!input.editable,nodeType:1,parentElement:null,previousElementSibling:null,innerText:'',isConnected:true,
  getRootNode:()=>document,closest:s=>input.disabled && s.startsWith('[disabled]')?el:null,
- matches:()=>false,getAttribute:()=>null,getClientRects:()=>[1],
+ matches:()=>false,getAttribute:()=>null,getClientRects:()=>[1],querySelector:()=>input.editableChild?{}:null,
  getBoundingClientRect:()=>({x:10,y:20,width:50,height:40}),
  dispatchEvent:event=>{clicked={x:event.clientX,y:event.clientY,type:event.type};}};
 global.document={elementFromPoint:()=>el,documentElement:{outerHTML:input.changed?'<html>changed</html>':'<html>same</html>'},querySelectorAll:()=>[]};
@@ -48,6 +48,8 @@ global.document={elementFromPoint:()=>el,documentElement:{outerHTML:input.change
         for flags in ({'changed':True}, {'race':True}):
             self.assertEqual(execute(args, **flags), {'result':{'error':'page_changed'},'clicked':None})
         self.assertEqual(execute(args, disabled=True)['result'], {'error':'point_unavailable'})
+        self.assertEqual(execute(args, editable=True)['result'], {'error':'point_unavailable'})
+        self.assertEqual(execute(args, editableChild=True)['result'], {'error':'point_unavailable'})
 
     def test_receipt_and_validation(self):
         response = {'status':'ok','control':{'kind':'point:'+'a'*64,'label':'Icon','disabled':False},'snapshot':'b'*64}
