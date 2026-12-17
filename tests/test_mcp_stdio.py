@@ -14,6 +14,14 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 await session.initialize()
                 tools = await session.list_tools()
                 names = {tool.name for tool in tools.tools}
+                catalog = {tool.name: tool for tool in tools.tools}
+                for name in ('run_live_graphql_query', 'list_live_transactions', 'list_live_cards',
+                             'list_live_rent_invoices', 'list_live_tax_forms', 'list_transfer_accounts'):
+                    with self.subTest(tool=name):
+                        self.assertTrue(catalog[name].annotations.readOnlyHint)
+                        self.assertTrue(catalog[name].annotations.openWorldHint)
+                self.assertIsNone(catalog['apply_live_graphql_mutation'].annotations)
+                self.assertIsNone(catalog['submit_cash_transfer'].annotations)
                 self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer',
                                  'inspect_saved_transaction_snapshot', 'prepare_saved_profit_loss',
                                  'export_saved_transaction_snapshot_csv', 'prepare_live_transaction_review_status',

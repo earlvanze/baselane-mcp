@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
@@ -48,6 +49,8 @@ from baselane_mcp.rent_review import review_unit_leases as _review_unit_leases
 from baselane_mcp.rent_review import review_payment_dates as _review_payment_dates
 from baselane_mcp.rent_review import review_due_dates as _review_due_dates
 
+LIVE_READ = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+
 mcp = FastMCP('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
 ))
@@ -83,13 +86,13 @@ def verify_connector_authentication() -> dict[str, Any]:
     return _verify_connector()
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def get_live_workspace() -> dict[str, Any]:
     """Read the selected workspace ID and name from the configured live session."""
     return _current_workspace(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def get_live_bank_interest_summary() -> dict[str, Any]:
     """Read Baselane's last-month, accrued, and lifetime bank interest summary."""
     return _bank_interest(Connector.from_environment()._request)
@@ -209,13 +212,13 @@ def build_transactions_query(page: int, page_size: int = 500) -> dict[str, Any]:
     return _query(page, page_size)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def get_live_cash_flow_report(filters: dict[str, Any]) -> dict[str, Any]:
     """Get Baselane's native cash-flow report for the supplied Baselane filters."""
     return _cash_flow(Connector.from_environment()._request, filters)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_tax_forms() -> dict[str, Any]:
     """List available tax form metadata; this does not download the documents."""
     return _tax_forms(Connector.from_environment()._request)
@@ -233,19 +236,19 @@ def save_live_tax_form_pdf(form_id: str, output_path: str) -> dict[str, Any]:
     return _save_tax_form_pdf(Connector.from_environment()._request, form_id, output_path)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_tax_entities() -> dict[str, Any]:
     """List tax entities available in Baselane."""
     return _tax_entities(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_entities() -> dict[str, Any]:
     """List banking entities and their associated accounts and properties."""
     return _entities(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_unmapped_tax_accounts() -> dict[str, Any]:
     """List external accounts Baselane identifies as needing tax-entity mapping."""
     return _unmapped_tax_accounts(Connector.from_environment()._request)
@@ -291,32 +294,32 @@ def prepare_saved_tax_receipts_package(name: str, start_date: str, end_date: str
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_active_tenants() -> dict[str, Any]:
     """List Baselane's active tenant profiles, including private contact details."""
     return _active_tenants(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_tenant_screenings() -> dict[str, Any]:
     """List screening links, property details, and application status counts."""
     return _tenant_screenings(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_lease_agreements() -> dict[str, Any]:
     """List lease agreement records and signing-related status from Baselane."""
     return _lease_agreements(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_leases(states: list[str], page: int = 1, page_size: int = 10,
                      tenant_profile_id: str | None = None) -> dict[str, Any]:
     """List a page of leases by state, optionally restricted to one tenant profile."""
     return _leases(Connector.from_environment()._request, states, page, page_size, tenant_profile_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_all_live_leases(states: list[str], page_size: int = 100,
                          tenant_profile_id: str | None = None) -> dict[str, Any]:
     """Read all lease pages by state and optional tenant, checking counts and IDs."""
@@ -361,7 +364,7 @@ def review_live_lease_expirations(states: list[str], start_date: str, end_date: 
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def get_live_rent_invoice_summary() -> dict[str, Any]:
     """Get Baselane's rent invoice status totals."""
     return _invoice_summary(Connector.from_environment()._request)
@@ -421,7 +424,7 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str, limit: int = 100
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_rent_invoices(lease_id: str | None = None, invoice_id: str | None = None,
                             state: str | None = None, start_date: str | None = None,
                             end_date: str | None = None, date_type: str = 'DUE_DATE') -> dict[str, Any]:
@@ -430,14 +433,14 @@ def list_live_rent_invoices(lease_id: str | None = None, invoice_id: str | None 
                      start_date, end_date, date_type)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_rent_invoices_by_due_date(start_date: str, end_date: str,
                                         lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
     """Read an inclusive due-date range, splitting oversized responses into smaller windows."""
     return _invoices_by_due_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_rent_invoices_by_payment_date(start_date: str, end_date: str,
                                             lease_id: str | None = None, state: str | None = None) -> dict[str, Any]:
     """Read an inclusive payment-date range, splitting oversized responses into smaller windows."""
@@ -494,37 +497,37 @@ def review_live_rent_due_dates(start_date: str, end_date: str, lease_id: str | N
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_properties() -> dict[str, Any]:
     """List live property IDs, names and addresses for transaction categorization."""
     return _list_properties(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_cards(page: int = 1, page_size: int = 9, include_hidden: bool = False) -> dict[str, Any]:
     """List a page of masked cards, statuses, limits, and spending summaries."""
     return _card_summary(Connector.from_environment()._request, page, page_size, include_hidden)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_all_live_cards(page_size: int = 9, include_hidden: bool = False) -> dict[str, Any]:
     """Collect masked cards across pages, checking totals, page metadata, and IDs."""
     return _all_cards(Connector.from_environment()._request, page_size, include_hidden)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_bank_balances() -> dict[str, Any]:
     """List current balances and parent accounts with masked numbers; balances may overlap."""
     return _list_bank_balances(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_categories() -> dict[str, Any]:
     """List live transaction category IDs and their hierarchy, up to three levels."""
     return _list_categories(Connector.from_environment()._request)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_live_transactions(start_date: str | None = None, end_date: str | None = None, account_id: str | None = None, property_id: str | None = None, category_id: str | None = None, pending: bool | None = None, limit: int = 100, offset: int = 0, missing_property: bool = False, missing_category: bool = False, merchant: str | None = None, min_amount: str | None = None, max_amount: str | None = None, reviewed: bool | None = None, document_uploaded: bool | None = None, text: str | None = None) -> dict[str, Any]:
     """Filter visible transactions; text matches merchant, description, name or note. Pagination is not a point-in-time snapshot."""
     return search_transactions(Connector.from_environment()._request, start_date, end_date, account_id, property_id, category_id, pending, limit, offset, missing_property, missing_category, merchant, min_amount, max_amount, reviewed, document_uploaded, text)
@@ -748,7 +751,7 @@ def compare_transaction_snapshots(before: list[dict[str, Any]], after: list[dict
     return compare_snapshots(before, after, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def run_live_graphql_query(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
     """Execute one read-only GraphQL query against the configured Baselane connector."""
     return _run_graphql_query(Connector.from_environment()._request, query, variables)
@@ -785,7 +788,7 @@ def resolve_graphql_mutation_receipt(sha256: str, outcome: str, evidence: str, c
     return _resolve_graphql_mutation_receipt(_local_state(), sha256, outcome, evidence, confirm)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def get_live_transactions(transaction_ids: list[str]) -> dict[str, Any]:
     """Read transaction details by ID for review, including IDs outside the visible snapshot."""
     return {'results': Connector.from_environment().read_transactions_by_id(transaction_ids),
@@ -962,7 +965,7 @@ def list_transaction_mutation_resolutions(limit: int = 50, offset: int = 0) -> d
     return _offline_connector().list_transaction_resolutions(limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def get_live_transaction_split(transaction_id: str) -> dict[str, Any]:
     """Read a transaction and its current split children from Baselane."""
     if not isinstance(transaction_id, str) or not transaction_id.strip():
@@ -984,7 +987,7 @@ def apply_live_transaction_split(proposal: dict[str, Any], sha256: str, confirm:
     return Connector.from_environment().apply_split(proposal, sha256)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LIVE_READ)
 def list_transfer_accounts() -> dict[str, Any]:
     """List eligible internal accounts, with account numbers masked."""
     connector = Connector.from_environment()
