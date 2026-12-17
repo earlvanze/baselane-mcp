@@ -25,22 +25,53 @@ const nodes = [element('BUTTON', '', 'Edit invoice'), element('INPUT', 'text', '
 global.document = {querySelectorAll:() => nodes};
 process.stdout.write(JSON.stringify(eval(script)));
 '''
-        result = subprocess.run(['node', '-e', harness], input=_SCRIPT, text=True, capture_output=True,
+        result = subprocess.run(['node', '-e', harness], input=_SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '200'), text=True, capture_output=True,
                                 check=True, timeout=10)
         self.assertNotIn('PRIVATE_VALUE', result.stdout)
-        self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'controls': [
+        self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 2, 'offset': 0, 'controls': [
             {'kind': 'button', 'label': 'Edit invoice', 'disabled': False},
             {'kind': 'input:text', 'label': '', 'disabled': False}]})
 
     def test_browser_target_and_result_validation(self):
         target = {'type': 'page', 'url': 'https://app.baselane.com/rent', 'id': 'tab1'}
-        value = {'status': 'ok', 'controls': [{'kind': 'button', 'label': 'Edit', 'disabled': False}]}
+        value = {'status': 'ok', 'total': 1, 'offset': 0, 'controls': [{'kind': 'button', 'label': 'Edit', 'disabled': False}]}
         with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target])), \
              patch('baselane_mcp.browser_controls.connect', return_value=socket(value)):
             self.assertEqual(inspect_browser_controls()['controls'], value['controls'])
         with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target, target])):
             self.assertEqual(inspect_browser_controls()['error'], 'multiple_baselane_tabs')
         value['controls'][0]['value'] = 'secret'
+        with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target])), \
+             patch('baselane_mcp.browser_controls.connect', return_value=socket(value)):
+            self.assertEqual(inspect_browser_controls()['error'], 'browser_request_failed')
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_large_page_can_be_paged_without_exposing_values(self):
+        harness = r"""
+const fs = require('fs');
+global.location = {origin:'https://app.baselane.com', pathname:'/rent'};
+global.getComputedStyle = () => ({visibility:'visible', display:'block'});
+global.document = {querySelectorAll:() => Array.from({length: 450}, (_, i) => ({
+ tagName:'BUTTON', innerText:'Control ' + i, value:'PRIVATE_VALUE', disabled:false,
+ getClientRects:() => [1], closest:() => null, getAttribute:() => null}))};
+process.stdout.write(JSON.stringify(eval(fs.readFileSync(0, 'utf8'))));
+"""
+        expression = _SCRIPT.replace('PAGE_OFFSET', '200').replace('PAGE_LIMIT', '200')
+        result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
+        self.assertNotIn('PRIVATE_VALUE', result.stdout)
+        page = json.loads(result.stdout)
+        self.assertEqual((page['total'], page['offset'], len(page['controls'])), (450, 200, 200))
+        self.assertEqual(page['controls'][0]['label'], 'Control 200')
+        self.assertEqual(page['controls'][-1]['label'], 'Control 399')
+
+    def test_invalid_page_arguments_fail_before_browser_access(self):
+        for offset, limit in [(-1, 1), (True, 1), (0, 0), (0, 201), (0, True)]:
+            with self.subTest(offset=offset, limit=limit), self.assertRaises(ValueError):
+                inspect_browser_controls(offset=offset, limit=limit)
+
+    def test_rejects_inconsistent_page_response(self):
+        target = {'type': 'page', 'url': 'https://app.baselane.com/rent', 'id': 'tab1'}
+        value = {'status': 'ok', 'total': 0, 'offset': 0, 'controls': [{'kind': 'button', 'label': 'Edit', 'disabled': False}]}
         with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target])), \
              patch('baselane_mcp.browser_controls.connect', return_value=socket(value)):
             self.assertEqual(inspect_browser_controls()['error'], 'browser_request_failed')

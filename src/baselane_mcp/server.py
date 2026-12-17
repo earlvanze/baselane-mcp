@@ -71,9 +71,9 @@ def check_browser_session(refresh: bool = False) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_controls() -> dict[str, Any]:
-    """List visible controls in one Baselane browser tab without returning input values."""
-    return _inspect_browser_controls()
+def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any]:
+    """Page through visible controls in one Baselane browser tab without returning input values."""
+    return _inspect_browser_controls(offset, limit)
 
 
 @mcp.tool()

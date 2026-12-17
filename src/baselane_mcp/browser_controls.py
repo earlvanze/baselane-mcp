@@ -11,6 +11,7 @@ from websockets.sync.client import connect
 from baselane_mcp.connector import _NoRedirect
 
 _SCRIPT = r'''(() => {
+ const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
  const valid = () => location.origin === 'https://app.baselane.com' &&
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
@@ -21,8 +22,7 @@ _SCRIPT = r'''(() => {
  const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
- if (nodes.length > 200) return {error:'too_many_controls'};
- const controls = nodes.map(el => {
+ const controls = nodes.slice(offset, offset + limit).map(el => {
    const tag = el.tagName.toLowerCase();
    const kind = tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : tag;
    const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
@@ -31,12 +31,16 @@ _SCRIPT = r'''(() => {
    return {kind, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'};
  });
  if (!valid()) return {error:'wrong_page'};
- return {status:'ok', controls};
+ return {status:'ok', total:nodes.length, offset, controls};
 })()'''
 
 
-def inspect_browser_controls():
-    """List visible controls; labels may contain private account information."""
+def inspect_browser_controls(offset=0, limit=200):
+    """List one page of visible controls; labels may contain private information."""
+    if type(offset) is not int or not 0 <= offset <= 1_000_000_000:
+        raise ValueError('offset must be an integer nonnegative and at most one billion')
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('limit must be an integer between 1 and 200')
     try:
         port = int(os.environ.get('BASELANE_CDP_PORT', '9222'))
         if not 1 <= port <= 65535:
@@ -76,7 +80,7 @@ def inspect_browser_controls():
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
                      close_timeout=1, max_size=1000000, proxy=None) as ws:
             ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {
-                'expression': _SCRIPT, 'returnByValue': True, 'timeout': 8000}}))
+                'expression': _SCRIPT.replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit)), 'returnByValue': True, 'timeout': 8000}}))
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 message = json.loads(ws.recv(timeout=max(0.01, deadline - time.monotonic())))
@@ -86,16 +90,18 @@ def inspect_browser_controls():
                 value = (result.get('result') or {}).get('value')
                 if result.get('exceptionDetails') or not isinstance(value, dict):
                     break
-                if value.get('error') in ('wrong_page', 'too_many_controls'):
+                if value.get('error') in ('wrong_page',):
                     return {'error': value['error']}
                 rows = value.get('controls')
-                if (value.get('status') == 'ok' and isinstance(rows, list) and len(rows) <= 200
+                if (value.get('status') == 'ok' and type(value.get('total')) is int and value['total'] >= 0
+                        and type(value.get('offset')) is int and value['offset'] == offset
+                        and isinstance(rows, list) and len(rows) == min(limit, max(0, value['total'] - offset))
                         and all(isinstance(row, dict) and set(row) == {'kind', 'label', 'disabled'}
                                 and isinstance(row['kind'], str) and len(row['kind']) <= 80
                                 and isinstance(row['label'], str) and len(row['label']) <= 300
                                 and type(row['disabled']) is bool for row in rows)):
-                    return {'status': 'ok', 'controls': rows,
-                            'note': 'Visible controls only; labels may contain private data. Input values and URLs are excluded.'}
+                    return {'status': 'ok', 'total': value['total'], 'offset': offset, 'controls': rows,
+                            'note': 'Visible controls only; labels may contain private data. Input values and URLs are excluded. Pages are fresh reads and may change between calls.'}
                 break
     except Exception:
         pass
