@@ -51,3 +51,12 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
                 validation.inspect(*args)
         with patch.object(server,'_inspect_browser_frame_validation',side_effect=lambda *a:_configured_target_id()):
             self.assertEqual(server.inspect_browser_frame_validation(0,target_id='tab-2'),'tab-2')
+
+
+class FrameValidationMCPTests(unittest.IsolatedAsyncioTestCase):
+    async def test_mcp_registration_and_target_selection(self):
+        with patch.object(server,'_inspect_browser_frame_validation',
+                          side_effect=lambda frame,offset,limit: {'frame':frame,'offset':offset,'limit':limit,'target':_configured_target_id()}):
+            _, result = await server.mcp.call_tool('inspect_browser_frame_validation',
+                                                   {'frame_index':2,'offset':3,'limit':4,'target_id':'tab-2'})
+        self.assertEqual(result,{'frame':2,'offset':3,'limit':4,'target':'tab-2'})
