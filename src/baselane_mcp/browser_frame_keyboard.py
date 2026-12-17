@@ -110,7 +110,7 @@ def _dispatch(port, proposal):
                 if not isinstance(object_id, str):
                     return False
                 focused = _call(top, 7, 'Runtime.callFunctionOn', {'objectId':object_id,
-                    'functionDeclaration':'function(){return document.activeElement === this}', 'returnByValue':True})
+                    'functionDeclaration':'function(){return this.getRootNode().activeElement === this}', 'returnByValue':True})
                 if focused.get('exceptionDetails') or (focused.get('result') or {}).get('value') is not True:
                     return False
                 key = proposal['key']
