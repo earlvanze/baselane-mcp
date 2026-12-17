@@ -79,7 +79,7 @@ def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any
 
 @mcp.tool()
 def navigate_browser_section(section: str, confirm: bool = False) -> dict[str, Any]:
-    """Navigate the browser to rent or statements; unsaved work may be lost."""
+    """Navigate to rent, statements, transactions, reports, or tax_center; unsaved work may be lost."""
     return _navigate_browser_section(section, confirm)
 
 

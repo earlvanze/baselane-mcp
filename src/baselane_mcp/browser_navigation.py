@@ -9,13 +9,16 @@ from baselane_mcp.browser_controls import _browser_target
 _DESTINATIONS = {
     'rent': 'https://app.baselane.com/leases',
     'statements': 'https://app.baselane.com/banking/statements',
+    'transactions': 'https://app.baselane.com/transactions',
+    'reports': 'https://app.baselane.com/cashflow',
+    'tax_center': 'https://app.baselane.com/tax-center',
 }
 
 
 def navigate_browser_section(section, confirm=False):
     """Request a fixed navigation; it can discard unsaved browser work."""
     if not isinstance(section, str) or section not in _DESTINATIONS:
-        raise ValueError('section must be rent or statements')
+        raise ValueError('section must be one of: ' + ', '.join(_DESTINATIONS))
     if confirm is not True:
         raise ValueError('explicit confirmation is required to navigate the browser tab')
     target = _browser_target()
