@@ -65,6 +65,20 @@ class PrivacyScanTests(unittest.TestCase):
             self.assertIn('<redacted path>:0: [email]', output.getvalue())
             self.assertNotIn(value, output.getvalue())
 
+    def test_lockfile_contents_are_screened_and_redacted(self):
+        value = 'private' + 'identifier'
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as private:
+            subprocess.run(['git', 'init', '-q', root], check=True)
+            (Path(root) / 'dependencies.lock').write_text('registry = "' + value + '"\n', encoding='utf-8')
+            denylist = Path(private) / 'denylist'
+            denylist.write_text(value, encoding='utf-8')
+            output = io.StringIO()
+            with redirect_stdout(output):
+                result = scrub_gate.main(['--root', root, '--denylist', str(denylist)])
+            self.assertEqual(result, 1)
+            self.assertIn('dependencies.lock:1: [denylist]', output.getvalue())
+            self.assertNotIn(value, output.getvalue())
+
     def test_filename_allow_marker_does_not_hide_denylist_matches(self):
         # Use a mocked Git path because ':' is not a legal Windows filename.
         with tempfile.TemporaryDirectory() as root:
