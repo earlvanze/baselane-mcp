@@ -140,7 +140,8 @@ def _tables(db):
 def _check_repeat(db, proposal):
     for prior_json, status, resolution in db.execute('SELECT r.proposal, r.status, s.outcome FROM browser_upload_receipts r LEFT JOIN browser_upload_resolutions s ON r.digest = s.digest'):
         prior = json.loads(prior_json)
-        if all(prior.get(key) == proposal[key] for key in ('target_id','index','snapshot')):
+        if (all(prior.get(key) == proposal[key] for key in ('target_id','index','snapshot'))
+                and prior.get('frame_id') == proposal.get('frame_id')):
             if status not in ('applying', 'requested') or (status == 'applying' and resolution not in ('verified_applied', 'verified_not_applied', 'verified_partially_applied')):
                 raise ValueError('an earlier file selection outcome is uncertain; investigate and resolve it before another action')
             if not proposal.get('intent_id') or prior.get('intent_id') == proposal['intent_id']:
@@ -255,7 +256,7 @@ def resolve_receipt(state_dir, sha256, outcome, evidence, confirm=False):
         row = db.execute('SELECT status, proposal FROM browser_upload_receipts WHERE digest = ?', (sha256,)).fetchone()
         if row is None or row[0] != 'applying':
             raise ValueError('resolution requires an uncertain applying receipt')
-        if outcome == 'verified_partially_applied' and 'files' not in json.loads(row[1]):
+        if outcome == 'verified_partially_applied' and len(json.loads(row[1]).get('files', [])) < 2:
             raise ValueError('a partial outcome requires a multiple-file selection')
         if db.execute('SELECT 1 FROM browser_upload_resolutions WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('receipt already has a resolution')

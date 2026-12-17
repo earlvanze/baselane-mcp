@@ -23,6 +23,7 @@ from baselane_mcp.browser_frame_field import inspect as _inspect_browser_frame_f
 from baselane_mcp.browser_frame_options import inspect as _inspect_browser_frame_options
 from baselane_mcp.browser_frame_state import inspect as _inspect_browser_frame_state
 from baselane_mcp.browser_frame_click import prepare as _prepare_frame_click, apply as _apply_frame_click
+from baselane_mcp.browser_frame_upload import inspect as _inspect_frame_uploads, prepare as _prepare_frame_upload, apply as _apply_frame_upload
 from baselane_mcp.browser_frame_entry import prepare as _prepare_frame_field, apply as _apply_frame_field
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
@@ -378,6 +379,27 @@ def apply_browser_multi_upload(proposal: dict[str, Any], sha256: str, confirm: b
     """Select exactly the approved files; selecting them can immediately upload them."""
     with _browser_target_context(target_id):
         return _apply_browser_multi_upload(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_frame_uploads(frame_index: int, offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """List file inputs, including hidden inputs, in an out-of-process frame."""
+    with _browser_target_context(target_id):
+        return _inspect_frame_uploads(frame_index, offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_frame_upload(frame_index: int, index: int, paths: list[str], intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview selection of one or more local files in an embedded frame."""
+    with _browser_target_context(target_id):
+        return _prepare_frame_upload(frame_index, index, paths, intent, intent_id)
+
+
+@mcp.tool()
+def apply_browser_frame_upload(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Select exactly approved files in the frame; selection can immediately upload them."""
+    with _browser_target_context(target_id):
+        return _apply_frame_upload(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool()
