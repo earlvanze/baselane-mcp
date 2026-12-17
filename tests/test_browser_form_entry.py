@@ -20,7 +20,7 @@ global.getComputedStyle = () => ({visibility:'visible',display:'block'});
 global.Event = class { constructor(type) { this.type = type; } };
 class Field { constructor() {this.tagName='INPUT';this.type='text';this._value='old';this.isConnected=true;this.disabled=false;this.readOnly=false;this.autocomplete='';this.events=[];}
  get value() {return this._value;} set value(v) {this._value=v;}
- getAttribute(k) {return k === 'aria-label' ? 'Memo' : null;}
+ getAttribute(k) {return k === 'placeholder' ? 'Memo' : null;}
  getClientRects() {return [1];} closest() {return null;} cloneNode() {return new Field();}
  dispatchEvent(event) {this.events.push(event.type);} }
 global.HTMLInputElement = Field; global.HTMLTextAreaElement = class {};
@@ -37,6 +37,7 @@ global.document = {documentElement:{outerHTML:input.changed ? '<html>changed</ht
         preview = execute({'mode':'preview', 'index':0, 'value':'new'})
         self.assertEqual(preview['value'], 'old')
         self.assertEqual(preview['result']['control']['kind'], 'input:text')
+        self.assertEqual(preview['result']['control']['label'], 'Memo')
         args = {'mode':'apply', 'index':0, 'value':'new', 'control':preview['result']['control'], 'snapshot':preview['result']['snapshot']}
         applied = execute(args)
         self.assertEqual((applied['value'], applied['events'], applied['result']['status']), ('new', ['input','change'], 'requested'))

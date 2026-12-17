@@ -26,14 +26,15 @@ _SCRIPT = r'''(() => {
    const type = (el.type || '').toLowerCase();
    const sensitive = /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(
-       [el.name, el.id, el.getAttribute('aria-label'), ...(el.labels || [])].map(x => typeof x === 'string' ? x : (x?.innerText || '')).join(' '));
+       [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), ...(el.labels || [])].map(x => typeof x === 'string' ? x : (x?.innerText || '')).join(' '));
    return !sensitive && (el.tagName === 'SELECT' || allowed.has(type)) &&
      el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' &&
      !el.closest('[hidden], [inert], [aria-hidden="true"]');
  });
  const rows = nodes.slice(offset, offset + limit).map(el => {
    const type = el.tagName === 'SELECT' ? 'select' : (el.type || '').toLowerCase();
-   const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) || '')
+   const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+     (el.tagName === 'INPUT' ? el.getAttribute('placeholder') : '') || '')
      .replace(/\s+/g, ' ').trim().slice(0, 300);
    let state;
    if (type === 'select') state = [...el.selectedOptions].map(x => (x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300)).slice(0, 20);

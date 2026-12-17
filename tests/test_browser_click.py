@@ -28,14 +28,16 @@ global.getComputedStyle = () => ({visibility:'visible',display:'block'});
 let clicked = false;
 const button = {tagName:'BUTTON', innerText:'Edit', isConnected:true, disabled:false,
  getAttribute:() => null, getClientRects:() => [1], closest:() => null, click:() => {clicked = true;}};
+if (input.readOnly) {button.tagName='INPUT'; button.type='text'; button.readOnly=true; button.matches=() => false;
+ button.getAttribute = key => key === 'placeholder' ? 'Search' : null;}
 global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</html>' : '<html>original</html>'},
  querySelectorAll:s => s.startsWith('button,') ? [button] : []};
 (async () => { const crypto = globalThis.crypto;
  process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})); })();
 '''
-        def execute(args, changed=False, during_digest=False):
+        def execute(args, changed=False, during_digest=False, read_only=False):
             expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
-            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression, 'changed':changed, 'duringDigest':during_digest}),
+            result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression, 'changed':changed, 'duringDigest':during_digest, 'readOnly':read_only}),
                                     text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
             return json.loads(result.stdout)
         preview = execute({'mode':'preview','index':0})
@@ -45,6 +47,10 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
         self.assertEqual(execute(args), {'result':{'status':'requested'}, 'clicked':True})
         self.assertEqual(execute(args, changed=True), {'result':{'error':'page_changed'}, 'clicked':False})
         self.assertEqual(execute(args, during_digest=True), {'result':{'error':'page_changed'}, 'clicked':False})
+        search = execute({'mode':'preview','index':0}, read_only=True)['result']
+        self.assertEqual(search['control']['label'], 'Search')
+        args = {'mode':'apply','index':0,'control':search['control'], 'snapshot':search['snapshot']}
+        self.assertEqual(execute(args, read_only=True)['result'], {'status':'requested'})
 
     def test_receipt_prevents_duplicate_and_ambiguous_retry(self):
         value = {'status':'ok','control':{'kind':'button','label':'Edit','disabled':False}, 'snapshot':'a'*64}
