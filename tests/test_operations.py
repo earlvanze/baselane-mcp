@@ -69,6 +69,20 @@ class OperationTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 transfer_candidates(rows, **kwargs)
 
+    def test_transfer_matching_pages_dense_repeated_amounts(self):
+        rows = ([{'id': f'debit-{i}', 'account': 'a', 'date': '2026-01-01', 'amount': '-10'}
+                 for i in range(2000)] +
+                [{'id': f'credit-{i}', 'account': 'b', 'date': '2026-01-01', 'amount': '10'}
+                 for i in range(2000)])
+        result = transfer_candidates(rows, limit=1, offset=3_999_999)
+        self.assertEqual(result['matched'], 4_000_000)
+        self.assertEqual(result['candidates'], [{'row_id': 'debit-1999',
+                                                  'counterpart_id': 'credit-1999', 'lag_days': 0}])
+        self.assertFalse(result['truncated'])
+        for row in rows:
+            row['account'] = 'a'
+        self.assertEqual(transfer_candidates(rows, limit=1)['matched'], 0)
+
     def test_retag_digest_binds_identity_and_evidence(self):
         row = {'id': 'a', 'date': '2026-02-01', 'account_id': 'one', 'amount': '-10.00', 'property_id': ''}
         first = preview_retag(row, 'property-a', 'verified evidence')
