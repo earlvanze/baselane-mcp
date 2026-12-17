@@ -64,8 +64,8 @@ _ERRORS = {'wrong_page', 'control_not_found', 'not_clickable', 'control_unavaila
            'snapshot_unavailable', 'page_changed'}
 
 
-def _run(port, target_id, args):
-    expression = _SCRIPT.replace('ARGS', json.dumps(args, ensure_ascii=True), 1)
+def _run(port, target_id, args, script=None, errors=None):
+    expression = (script or _SCRIPT).replace('ARGS', json.dumps(args, ensure_ascii=True), 1)
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
                      close_timeout=1, max_size=1000000, proxy=None) as ws:
@@ -80,7 +80,7 @@ def _run(port, target_id, args):
                 value = (result.get('result') or {}).get('value')
                 if result.get('exceptionDetails') or not isinstance(value, dict):
                     break
-                if set(value) == {'error'} and value['error'] in _ERRORS:
+                if set(value) == {'error'} and value['error'] in (errors or _ERRORS):
                     return value
                 if args['mode'] == 'apply' and value == {'status': 'requested'}:
                     return value
