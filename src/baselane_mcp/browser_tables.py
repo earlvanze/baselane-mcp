@@ -24,13 +24,13 @@ _SCRIPT = r'''(() => {
  if (index >= tables.length) return {error:'table_not_found', total_tables:tables.length};
  const table = tables[index];
  const rows = [...table.querySelectorAll(rowSelector)].filter(row => visible(row) && row.closest(tableSelector) === table);
- const content = el => {
+ const content = (el, row) => {
    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
    let node, text = '', scanned = 0, cut = false;
    while ((node = walker.nextNode())) {
      if (++scanned > 1000) { cut = true; break; }
      const parent = node.parentElement;
-     if (!parent || parent.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i])') || !visible(parent)) continue;
+     if (!parent || parent.closest(rowSelector) !== row || parent.closest(tableSelector) !== table || parent.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i])') || !visible(parent)) continue;
      const part = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
      if (!part) continue;
      text += (text ? ' ' : '') + part;
@@ -41,7 +41,7 @@ _SCRIPT = r'''(() => {
  const result = rows.slice(offset, offset + limit).map((row, i) => {
    const cells = [...row.querySelectorAll('th, td, [role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]')]
      .filter(cell => visible(cell) && cell.closest(rowSelector) === row);
-   return {index:offset+i, cells:cells.slice(0, 50).map(content), cells_truncated:cells.length > 50};
+   return {index:offset+i, cells:cells.slice(0, 50).map(cell => content(cell, row)), cells_truncated:cells.length > 50};
  });
  if (!valid()) return {error:'wrong_page'};
  return {status:'ok', total_tables:tables.length, table_index:index, total_rows:rows.length, offset, rows:result};
