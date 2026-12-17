@@ -2,7 +2,9 @@ import json
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -75,3 +77,30 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
     def test_modified_proposal_rejected_without_browser_access(self):
         with self.assertRaises(ValueError):
             apply(Path('/unused'), {'intent':'changed'}, 'a'*64, confirm=True)
+
+    def test_concurrent_descriptions_cannot_click_same_snapshot_twice(self):
+        value = {'status':'ok', 'control':{'kind':'button', 'label':'Submit', 'disabled':False}, 'snapshot':'a'*64}
+        entered = threading.Event()
+        release = threading.Event()
+        def click(*args):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError('test did not release click')
+            return {'status':'requested'}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private', return_value=True), \
+             patch('baselane_mcp.browser_click._browser_target', return_value=(9222, 'tab')), \
+             patch('baselane_mcp.browser_click._run', return_value=value):
+            first = prepare(0, 'Submit the form')
+            second = prepare(0, 'Send the form')
+            with patch('baselane_mcp.browser_click._run', side_effect=click) as run, ThreadPoolExecutor(max_workers=2) as pool:
+                a = pool.submit(apply, Path(directory), first['proposal'], first['sha256'], True)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    b = pool.submit(apply, Path(directory), second['proposal'], second['sha256'], True)
+                finally:
+                    release.set()
+                self.assertEqual(a.result(timeout=10)['status'], 'requested')
+                with self.assertRaisesRegex(ValueError, 'already have a receipt'):
+                    b.result(timeout=10)
+                self.assertEqual(run.call_count, 1)
