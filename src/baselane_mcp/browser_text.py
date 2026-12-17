@@ -8,10 +8,15 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
- const opaque = el => {
-   // Native checkboxes and radios may intentionally use a transparent input with a visible label.
-   let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
-   for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+ const allowed = el => {
+   // closest() does not cross a shadow boundary; check every host as well.
+   for (let node = el; node; node = node.getRootNode()?.host || null) {
+     if (node.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i]), [hidden], [inert], [aria-hidden="true"]')) return false;
+     for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+       if (ancestor.tagName === 'SLOT' && ancestor.assignedNodes().length) return false;
+       if (getComputedStyle(ancestor).opacity === '0') return false;
+     }
+   }
    return true;
  };
 
@@ -20,14 +25,24 @@ _SCRIPT = r'''(() => {
  if (!valid()) return {error:'wrong_page'};
  const root = document.body;
  if (!root) return {error:'page_unavailable'};
- const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+ const walkers = [document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)];
  let node, scanned = 0, text = '', truncated = false;
- while ((node = walker.nextNode())) {
+ while (walkers.length) {
+   node = walkers[walkers.length - 1].nextNode();
+   if (!node) { walkers.pop(); continue; }
    if (++scanned > 20000) { truncated = true; break; }
-   const parent = node.parentElement;
-   if (!parent || parent.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false"]), [hidden], [inert], [aria-hidden="true"]')) continue;
+   if (node.nodeType === 1) {
+     if (node.shadowRoot && allowed(node))
+       walkers.push(document.createTreeWalker(node.shadowRoot, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT));
+     continue;
+   }
+   // Direct shadow-root text has no parentElement. Unassigned light-DOM text
+   // under a shadow host is not rendered, even though its host has a box.
+   const parent = node.parentElement || node.parentNode?.host;
+   if (parent?.shadowRoot && node.parentNode === parent && !node.assignedSlot) continue;
+   if (!parent || !allowed(parent)) continue;
    const style = getComputedStyle(parent);
-   if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none' || !opaque(parent)) continue;
+   if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none') continue;
    const part = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
    if (!part) continue;
    const addition = (text ? ' ' : '') + part;

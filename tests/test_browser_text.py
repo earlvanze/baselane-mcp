@@ -14,10 +14,10 @@ class BrowserTextTests(unittest.TestCase):
         harness = r'''
 const fs = require('fs');
 global.location = {origin:'https://app.baselane.com', pathname:'/cashflow'};
-global.NodeFilter = {SHOW_TEXT:4};
+global.NodeFilter = {SHOW_ELEMENT:1, SHOW_TEXT:4};
 global.getComputedStyle = p => ({visibility:p.hidden ? 'hidden' : 'visible', display:'block'});
 function node(value, excluded=false, hidden=false) { return {nodeValue:value, parentElement:{hidden,
- closest:() => excluded ? {} : null, getClientRects:() => [1]}}; }
+ getRootNode:()=>({}), closest:() => excluded ? {} : null, getClientRects:() => [1]}}; }
 const nodes = [node(' Rent   received '), node('PRIVATE INPUT', true), node('HIDDEN', false, true), node('😀 $100')];
 global.document = {body:{}, createTreeWalker:() => ({nextNode:() => nodes.shift() || null})};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0, 'utf8'))));
@@ -25,6 +25,33 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0, 'utf8'))));
         expression = _SCRIPT.replace('PAGE_OFFSET', '5').replace('PAGE_LIMIT', '10')
         result = subprocess.run(['node', '-e', harness], input=expression, text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
         self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 20, 'offset': 5, 'text': 'received 😀', 'truncated': False})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_open_shadow_text_and_hidden_hosts(self):
+        harness = r'''
+const fs=require('fs');
+global.location={origin:'https://app.baselane.com',pathname:'/rent'};
+global.NodeFilter={SHOW_ELEMENT:1,SHOW_TEXT:4};
+global.getComputedStyle=el=>({visibility:'visible',display:'block',opacity:el.transparent?'0':'1'});
+const doc={};
+function element(root, opts={}) { return {nodeType:1, parentElement:null, tagName:'DIV',
+ getRootNode:()=>root, closest:()=>opts.excluded?{}:null, getClientRects:()=>[1], ...opts}; }
+function text(value,parent) { return {nodeType:3,nodeValue:value,parentElement:parent}; }
+const body=element(doc), host=element(doc), hiddenHost=element(doc,{excluded:true});
+const shadow={host}, hiddenShadow={host:hiddenHost}; host.shadowRoot=shadow; hiddenHost.shadowRoot=hiddenShadow;
+const inner=element(shadow), nested=element(shadow), nestedShadow={host:nested}; nested.shadowRoot=nestedShadow;
+const nestedInner=element(nestedShadow), hiddenInner=element(hiddenShadow);
+const direct={nodeType:3,nodeValue:'Direct',parentElement:null,parentNode:shadow};
+const undisplayed={nodeType:3,nodeValue:'Unassigned',parentElement:host,parentNode:host,assignedSlot:null};
+const lists=new Map([[body,[text('Outside',body),host,undisplayed,hiddenHost]],
+ [shadow,[direct,text('Shadow',inner),nested]], [nestedShadow,[text('Nested',nestedInner)]],
+ [hiddenShadow,[text('Secret',hiddenInner)]]]);
+global.document={body,createTreeWalker:root=>{let i=0; const nodes=lists.get(root)||[]; return {nextNode:()=>nodes[i++]||null};}};
+process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
+'''
+        expression = _SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100')
+        result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(json.loads(result.stdout)['text'], 'Outside Direct Shadow Nested')
 
     def test_response_validation_and_unicode_pagination(self):
         value = {'status': 'ok', 'total': 2, 'offset': 0, 'text': '😀x', 'truncated': False}
