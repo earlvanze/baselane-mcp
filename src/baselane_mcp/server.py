@@ -15,6 +15,7 @@ from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_b
 from baselane_mcp.browser_field_value import inspect_browser_field_value as _inspect_browser_field_value
 from baselane_mcp.browser_link import inspect_browser_link_path as _inspect_browser_link_path
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
+from baselane_mcp.browser_validation import inspect as _inspect_browser_validation
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
@@ -110,6 +111,13 @@ def inspect_browser_form_state(offset: int = 0, limit: int = 100, target_id: str
     """Read visible selection, numeric and date states with control indexes; results may be private. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
         return _inspect_browser_form_state(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_validation(offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """Inspect visible native and ARIA validation states without submitting the form or returning field values."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_validation(offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
