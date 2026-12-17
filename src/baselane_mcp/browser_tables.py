@@ -7,11 +7,11 @@ from websockets.sync.client import connect
 from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
- const index = TABLE_INDEX, offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const index = TABLE_INDEX, offset = PAGE_OFFSET, limit = PAGE_LIMIT, includeAriaHidden = INCLUDE_ARIA_HIDDEN;
  const valid = () => location.origin === 'https://app.baselane.com' && !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
- const visible = el => {
-   if (!el || el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+ const visible = (el, allowAriaHidden = false) => {
+   if (!el || el.closest(allowAriaHidden ? '[hidden], [inert]' : '[hidden], [inert], [aria-hidden="true"]')) return false;
    for (let n = el; n; n = n.parentElement) {
      const s = getComputedStyle(n);
      if (s.display === 'none' || s.visibility !== 'visible' || s.opacity === '0') return false;
@@ -30,7 +30,7 @@ _SCRIPT = r'''(() => {
    while ((node = walker.nextNode())) {
      if (++scanned > 1000) { cut = true; break; }
      const parent = node.parentElement;
-     if (!parent || parent.closest(rowSelector) !== row || parent.closest(tableSelector) !== table || parent.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i])') || !visible(parent)) continue;
+     if (!parent || parent.closest(rowSelector) !== row || parent.closest(tableSelector) !== table || parent.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i])') || !visible(parent, includeAriaHidden)) continue;
      const part = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
      if (!part) continue;
      text += (text ? ' ' : '') + part;
@@ -48,7 +48,7 @@ _SCRIPT = r'''(() => {
 })()'''
 
 
-def inspect_browser_table(table_index=0, offset=0, limit=20):
+def inspect_browser_table(table_index=0, offset=0, limit=20, include_aria_hidden=False):
     """Return visible text from table cells; input values and hidden content are omitted."""
     if type(table_index) is not int or not 0 <= table_index <= 1000000:
         raise ValueError('table_index must be a nonnegative integer')
@@ -56,11 +56,13 @@ def inspect_browser_table(table_index=0, offset=0, limit=20):
         raise ValueError('offset must be a nonnegative integer')
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError('limit must be between 1 and 20')
+    if type(include_aria_hidden) is not bool:
+        raise ValueError('include_aria_hidden must be a boolean')
     target = _browser_target()
     if isinstance(target, dict):
         return target
     port, target_id = target
-    expression = _SCRIPT.replace('TABLE_INDEX', str(table_index)).replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit))
+    expression = _SCRIPT.replace('TABLE_INDEX', str(table_index)).replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit)).replace('INCLUDE_ARIA_HIDDEN', str(include_aria_hidden).lower())
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
                      close_timeout=1, max_size=8000000, proxy=None) as ws:
