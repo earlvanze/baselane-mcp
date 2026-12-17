@@ -73,7 +73,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
             result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression,'role':role,'disabled':disabled}),
                                     text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
             return json.loads(result.stdout)
-        for role in ('option','menuitem','menuitemcheckbox','menuitemradio','tab'):
+        for role in ('checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'):
             with self.subTest(role=role):
                 preview = execute({'mode':'preview','index':0},role)
                 self.assertEqual(preview['result']['control']['kind'], 'role:' + role)
