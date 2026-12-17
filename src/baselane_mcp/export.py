@@ -103,7 +103,7 @@ def export_transactions(graphql, path: Path, read_parents=None, read_workspace=N
         _private_file(path)
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             fd = -1
-            json.dump(payload, handle, ensure_ascii=True, separators=(',', ':'))
+            json.dump(payload, handle, ensure_ascii=True, separators=(',', ':'), allow_nan=False)
             handle.write('\n')
             handle.flush()
             os.fsync(handle.fileno())
