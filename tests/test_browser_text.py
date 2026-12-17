@@ -1,0 +1,42 @@
+import json
+import shutil
+import subprocess
+import unittest
+from unittest.mock import patch
+
+from baselane_mcp.browser_text import _SCRIPT, inspect_browser_text
+from test_statements import socket
+
+
+class BrowserTextTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_visible_text_excludes_hidden_and_editable_content(self):
+        harness = r'''
+const fs = require('fs');
+global.location = {origin:'https://app.baselane.com', pathname:'/cashflow'};
+global.NodeFilter = {SHOW_TEXT:4};
+global.getComputedStyle = p => ({visibility:p.hidden ? 'hidden' : 'visible', display:'block'});
+function node(value, excluded=false, hidden=false) { return {nodeValue:value, parentElement:{hidden,
+ closest:() => excluded ? {} : null, getClientRects:() => [1]}}; }
+const nodes = [node(' Rent   received '), node('PRIVATE INPUT', true), node('HIDDEN', false, true), node('😀 $100')];
+global.document = {body:{}, createTreeWalker:() => ({nextNode:() => nodes.shift() || null})};
+process.stdout.write(JSON.stringify(eval(fs.readFileSync(0, 'utf8'))));
+'''
+        expression = _SCRIPT.replace('PAGE_OFFSET', '5').replace('PAGE_LIMIT', '10')
+        result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 20, 'offset': 5, 'text': 'received 😀', 'truncated': False})
+
+    def test_response_validation_and_unicode_pagination(self):
+        value = {'status': 'ok', 'total': 2, 'offset': 0, 'text': '😀x', 'truncated': False}
+        with patch('baselane_mcp.browser_text._browser_target', return_value=(9222, 'tab')), \
+             patch('baselane_mcp.browser_text.connect', return_value=socket(value)):
+            self.assertEqual(inspect_browser_text(limit=2)['text'], '😀x')
+        value['text'] = 'x'
+        with patch('baselane_mcp.browser_text._browser_target', return_value=(9222, 'tab')), \
+             patch('baselane_mcp.browser_text.connect', return_value=socket(value)):
+            self.assertEqual(inspect_browser_text(limit=2)['error'], 'browser_request_failed')
+
+    def test_bad_arguments_rejected(self):
+        for offset, limit in [(-1, 1), (True, 1), (0, 0), (0, 10001)]:
+            with self.subTest(offset=offset, limit=limit), self.assertRaises(ValueError):
+                inspect_browser_text(offset, limit)
