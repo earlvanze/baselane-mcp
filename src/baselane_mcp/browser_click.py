@@ -27,6 +27,7 @@ _SCRIPT = r'''(async () => {
  const describe = el => {
    const tag = el.tagName.toLowerCase();
    const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+     (['input', 'textarea'].includes(tag) ? el.getAttribute('placeholder') : '') ||
      (['button', 'a'].includes(tag) || el.getAttribute('role') === 'button' || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);
    return {kind:tag, label, disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true'};
@@ -43,7 +44,7 @@ _SCRIPT = r'''(async () => {
  const nodes = controls(), el = nodes[args.index];
  if (!el) return {error:'control_not_found'};
  const info = describe(el);
- if (!['button','a'].includes(info.kind) && el.getAttribute('role') !== 'button' && !el.matches('[role="dialog"] div[tabindex="-1"]')) return {error:'not_clickable'};
+ if (!['button','a'].includes(info.kind) && el.getAttribute('role') !== 'button' && !el.matches('[role="dialog"] div[tabindex="-1"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};
  if (!info.label || info.disabled) return {error:'control_unavailable'};
  const before = capture();
  if (before === null) return {error:'snapshot_unavailable'};

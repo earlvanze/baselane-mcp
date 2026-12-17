@@ -22,6 +22,7 @@ const button = {tagName:'BUTTON', getClientRects:() => [1], closest:() => null};
 const nodes = [field('number','123.45','Amount'), field('checkbox','','Recurring'),
  field('text','PRIVATE FREE TEXT','Name'), field('password','PRIVATE PASSWORD','Password'),
  field('number','123456','Verification code'), field('number','987654','Bank account number'),
+ field('number','987654','',{getAttribute:k => k === 'placeholder' ? 'Account number' : null}),
  field('number','123456','Code',{autocomplete:'one-time-code'}), field('number','9','Hidden',{hidden:true})];
 global.document = {querySelectorAll:selector => selector === 'input, select' ? nodes : [button, ...nodes]};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));

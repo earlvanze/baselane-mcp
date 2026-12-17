@@ -20,7 +20,9 @@ function element(tag, type, text, visible=true) {
  return {tagName:tag, type, innerText:text, value:'PRIVATE_VALUE', visible, disabled:false,
    labels:[], getClientRects:() => [1], closest:() => null, getAttribute:() => null, matches:() => false};
 }
-const nodes = [element('BUTTON', '', 'Edit invoice'), element('INPUT', 'text', ''),
+const textInput = element('INPUT', 'text', '');
+textInput.getAttribute = key => key === 'placeholder' ? 'Search transactions' : null;
+const nodes = [element('BUTTON', '', 'Edit invoice'), textInput,
  element('INPUT', 'password', ''), element('INPUT', 'file', ''), element('BUTTON', '', 'Hidden', false)];
 global.document = {querySelectorAll:() => nodes};
 process.stdout.write(JSON.stringify(eval(script)));
@@ -30,7 +32,7 @@ process.stdout.write(JSON.stringify(eval(script)));
         self.assertNotIn('PRIVATE_VALUE', result.stdout)
         self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 2, 'offset': 0, 'controls': [
             {'kind': 'button', 'label': 'Edit invoice', 'disabled': False},
-            {'kind': 'input:text', 'label': '', 'disabled': False}]})
+            {'kind': 'input:text', 'label': 'Search transactions', 'disabled': False}]})
 
     def test_browser_target_and_result_validation(self):
         target = {'type': 'page', 'url': 'https://app.baselane.com/rent', 'id': 'tab1'}

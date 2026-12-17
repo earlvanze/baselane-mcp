@@ -26,6 +26,7 @@ _SCRIPT = r'''(() => {
    const tag = el.tagName.toLowerCase();
    const kind = tag === 'input' ? 'input:' + (el.type || 'text').toLowerCase() : tag;
    const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+     (['input', 'textarea'].includes(tag) ? el.getAttribute('placeholder') : '') ||
      (['button', 'a'].includes(tag) || el.getAttribute('role') === 'button' || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);
    return {kind, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'};
