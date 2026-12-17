@@ -34,6 +34,7 @@ from baselane_mcp.browser_frame_scroll import scroll as _scroll_browser_frame
 from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts, resolve_receipt as _resolve_browser_key_receipt
 from baselane_mcp.browser_frame_keyboard import prepare as _prepare_frame_key, apply as _apply_frame_key
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
+from baselane_mcp.browser_history import inspect_history as _inspect_browser_history, navigate_history as _navigate_browser_history
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts, resolve_receipt as _resolve_browser_click_receipt
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts, resolve_receipt as _resolve_browser_field_receipt
@@ -449,6 +450,20 @@ def list_browser_upload_receipts(limit: int = 50, offset: int = 0) -> dict[str, 
 def resolve_browser_upload_receipt(sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
     """Record an independently investigated file selection; this assertion does not verify its effect."""
     return _resolve_browser_upload_receipt(_local_state(), sha256, outcome, evidence, confirm)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_history(target_id: str | None = None) -> dict[str, Any]:
+    """Inspect adjacent Baselane history paths and approval digests, omitting query and fragment contents."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_history()
+
+
+@mcp.tool()
+def navigate_browser_history(direction: str, sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Request back or forward navigation to an inspected history entry; unsaved work may be lost."""
+    with _browser_target_context(target_id):
+        return _navigate_browser_history(direction, sha256, confirm)
 
 
 @mcp.tool()
