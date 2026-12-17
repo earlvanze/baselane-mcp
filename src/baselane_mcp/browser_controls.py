@@ -1,5 +1,7 @@
 """Inventory visible controls in an existing local Baselane browser tab."""
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 import re
 import time
@@ -96,9 +98,26 @@ def list_browser_tabs():
     return {'tabs': tabs}
 
 
+_TARGET_OVERRIDE = ContextVar('baselane_browser_target', default=None)
+
+
+@contextmanager
+def browser_target(target_id):
+    """Use a per-call browser target without changing other concurrent calls."""
+    if target_id is not None and (not isinstance(target_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', target_id)):
+        raise ValueError('invalid_cdp_target_id')
+    token = _TARGET_OVERRIDE.set(target_id)
+    try:
+        yield
+    finally:
+        _TARGET_OVERRIDE.reset(token)
+
+
 def _configured_target_id():
     """Return the configured browser target or reject malformed selections."""
-    selected = os.environ.get('BASELANE_CDP_TARGET_ID')
+    selected = _TARGET_OVERRIDE.get()
+    if selected is None:
+        selected = os.environ.get('BASELANE_CDP_TARGET_ID')
     if selected is not None and not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', selected):
         raise ValueError('invalid_cdp_target_id')
     return selected
