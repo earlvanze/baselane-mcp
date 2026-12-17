@@ -14,13 +14,14 @@ from websockets.sync.client import connect
 
 from baselane_mcp.browser_click import _SCRIPT as _CLICK_SCRIPT, _ERRORS, _proposal_digest, _run, _intent_id
 from baselane_mcp.browser_controls import _browser_target
+from baselane_mcp.browser_shadow import _HELPERS
 from baselane_mcp.graphql_mutation import _database, _json
 
 # File inputs are frequently hidden behind a visible upload button. Their indices
 # are deliberately separate from the visible-control inventory.
 _START = _CLICK_SCRIPT.index(' const controls = () =>')
 _END = _CLICK_SCRIPT.index(' const capture = () =>', _START)
-_UPLOAD_CONTROLS = r''' const controls = () => [...document.querySelectorAll('input[type="file"]')];
+_UPLOAD_CONTROLS = r''' const controls = () => shadowQuery('input[type="file"]');
  const describe = el => {
    const label = (referencedLabel(el) || el.getAttribute('aria-label') ||
      (el.labels && [...el.labels].map(x => x.innerText || x.textContent || '').join(' ')) ||
@@ -43,8 +44,8 @@ _SCRIPT = _SCRIPT.replace(' el.click();', r''' const data = atob(args.content);
 _INVENTORY = r'''(() => {
  if (location.origin !== 'https://app.baselane.com' || /^\/(login|signin)(\/|$)/i.test(location.pathname)) return {error:'wrong_page'};
  const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
-   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
- const nodes = [...document.querySelectorAll('input[type="file"]')];
+   .map(id => (el.getRootNode?.()?.getElementById?.(id) || document.getElementById?.(id))?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
+ const nodes = shadowQuery('input[type="file"]');
  const rows = nodes.slice(OFFSET, OFFSET + LIMIT).map(el => {
    const style = getComputedStyle(el);
    const label = (referencedLabel(el) || el.getAttribute('aria-label') ||
@@ -52,10 +53,11 @@ _INVENTORY = r'''(() => {
      el.getAttribute('name') || el.id || 'Unlabeled file input').replace(/\s+/g, ' ').trim().slice(0, 300);
    return {label, disabled:!!el.disabled || el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true',
      multiple:!!el.multiple, accept:(el.getAttribute('accept') || '').slice(0, 500),
-     visible:!!el.getClientRects().length && style.visibility === 'visible' && style.display !== 'none'};
+     visible:!!el.getClientRects().length && style.visibility === 'visible' && style.display !== 'none' && !hiddenInTree(el)};
  });
  return {status:'ok', total:nodes.length, offset:OFFSET, inputs:rows};
 })()'''
+_INVENTORY = _INVENTORY.replace('(() => {', '(() => {' + _HELPERS, 1)
 
 
 def inspect(offset=0, limit=100):
