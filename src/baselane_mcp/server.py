@@ -879,22 +879,22 @@ def list_live_rent_invoices_by_payment_date(start_date: str, end_date: str,
 @mcp.tool()
 def review_rent_payment_dates(invoices: list[dict[str, Any]], start_date: str, end_date: str,
                               limit: int = 100, offset: int = 0, property_id: str | None = None,
-                              include_amounts: bool = False) -> dict[str, Any]:
+                              include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
     """Summarize supplied invoices by recorded payment date, month, and property."""
-    return _review_payment_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts)
+    return _review_payment_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
 
 
 @mcp.tool()
 def review_live_rent_payment_dates(start_date: str, end_date: str, lease_id: str | None = None,
                                    state: str | None = None, limit: int = 100, offset: int = 0,
-                                   property_id: str | None = None, include_amounts: bool = False) -> dict[str, Any]:
+                                   property_id: str | None = None, include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
     """Summarize live invoices by payment date; amounts are not cash received."""
-    _review_payment_dates([], start_date, end_date, limit, offset, property_id, include_amounts)
+    _review_payment_dates([], start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
     for label, value in (('lease_id', lease_id), ('state', state)):
         if value is not None and (not isinstance(value, str) or not value.strip()):
             raise ValueError(f'{label} must be a nonempty string')
     source = _invoices_by_payment_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
-    result = _review_payment_dates(source['invoices'], start_date, end_date, limit, offset, property_id, include_amounts)
+    result = _review_payment_dates(source['invoices'], start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
     result.update({'lease_id': lease_id, 'baselane_filter_state': state, 'baselane_count': source['count'],
                    'windows_read': source['windows_read']})
     result['note'] += ' ' + source['note']
@@ -904,22 +904,22 @@ def review_live_rent_payment_dates(start_date: str, end_date: str, lease_id: str
 @mcp.tool()
 def review_rent_due_dates(invoices: list[dict[str, Any]], start_date: str, end_date: str,
                           limit: int = 100, offset: int = 0, property_id: str | None = None,
-                          include_amounts: bool = False) -> dict[str, Any]:
+                          include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
     """Summarize supplied current invoices by due date, month, and property."""
-    return _review_due_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts)
+    return _review_due_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
 
 
 @mcp.tool()
 def review_live_rent_due_dates(start_date: str, end_date: str, lease_id: str | None = None,
                                state: str | None = None, limit: int = 100, offset: int = 0,
-                               property_id: str | None = None, include_amounts: bool = False) -> dict[str, Any]:
+                               property_id: str | None = None, include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
     """Summarize live invoices by due date; amounts are not balances or expected receipts."""
-    _review_due_dates([], start_date, end_date, limit, offset, property_id, include_amounts)
+    _review_due_dates([], start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
     for label, value in (('lease_id', lease_id), ('state', state)):
         if value is not None and (not isinstance(value, str) or not value.strip()):
             raise ValueError(f'{label} must be a nonempty string')
     source = _invoices_by_due_date(Connector.from_environment()._request, start_date, end_date, lease_id, state)
-    result = _review_due_dates(source['invoices'], start_date, end_date, limit, offset, property_id, include_amounts)
+    result = _review_due_dates(source['invoices'], start_date, end_date, limit, offset, property_id, include_amounts, unit_id)
     result.update({'lease_id': lease_id, 'baselane_filter_state': state, 'baselane_count': source['count'],
                    'windows_read': source['windows_read']})
     result['note'] += ' ' + source['note']
@@ -1003,10 +1003,11 @@ def save_live_rent_invoice_snapshot(name: str, date_type: str, start_date: str, 
 
 @mcp.tool()
 def review_saved_rent_invoice_snapshot(name: str, limit: int = 100, offset: int = 0,
-                                       property_id: str | None = None, include_amounts: bool = False) -> dict[str, Any]:
+                                       property_id: str | None = None, include_amounts: bool = False,
+                                       unit_id: str | None = None) -> dict[str, Any]:
     """Review a named invoice capture offline with stable pages."""
     from baselane_mcp.saved_rent import review
-    return review(_local_state(), name, limit, offset, property_id, include_amounts)
+    return review(_local_state(), name, limit, offset, property_id, include_amounts, unit_id)
 
 
 @mcp.tool()
