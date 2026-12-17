@@ -388,6 +388,12 @@ def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | N
     result = _read(request, 'InvoiceList', INVOICE_LIST, {'input': filters}, 'invoiceList', dict)
     if not isinstance(result.get('invoices'), list) or type(result.get('count')) is not int:
         raise RetagError('invoice response is incomplete')
+    for row in result['invoices']:
+        for field, requested in (('id', invoice_id), ('leaseId', lease_id)):
+            if requested is not None and (not isinstance(row, dict)
+                    or type(row.get(field)) not in (str, int) or str(row[field]) != requested):
+                label = 'invoice' if field == 'id' else 'lease'
+                raise RetagError(f'invoice response contains a record outside the requested {label}')
     return {'invoices': result['invoices'], 'count': result['count'], 'amount': result.get('amount')}
 
 

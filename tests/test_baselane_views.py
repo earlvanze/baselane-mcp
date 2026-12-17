@@ -252,6 +252,19 @@ class BaselaneViewsTests(unittest.TestCase):
         with self.assertRaises(RetagError):
             invoices(lambda _: {'data': {'invoiceList': {'invoices': []}}})
 
+    def test_invoice_lookup_rejects_mismatched_requested_ids(self):
+        def response(row):
+            return lambda _: {'data': {'invoiceList': {'invoices': [row], 'count': 1}}}
+        good = {'id': 'invoice-1', 'leaseId': 'lease-1'}
+        self.assertEqual(invoices(response(good), invoice_id='invoice-1', lease_id='lease-1')['count'], 1)
+        for row, filters in (({'id': 'other'}, {'invoice_id': 'invoice-1'}),
+                             ({'id': None}, {'invoice_id': 'invoice-1'}),
+                             ({'leaseId': 'other'}, {'lease_id': 'lease-1'}),
+                             ({'leaseId': None}, {'lease_id': 'lease-1'}),
+                             (None, {'invoice_id': 'invoice-1'})):
+            with self.subTest(row=row, filters=filters), self.assertRaises(RetagError):
+                invoices(response(row), **filters)
+
     def test_invoice_date_windows_split_oversized_reads(self):
         calls = []
         def request(payload):
