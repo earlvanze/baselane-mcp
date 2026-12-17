@@ -1,5 +1,6 @@
 import json
 import io
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -295,6 +296,8 @@ class LiveReadTests(unittest.TestCase):
             path = Path(root) / 'state.json'
             content = json.dumps({'transfers': {plan['confirmation_token']: {'status':'submitted','plan':plan}}})
             path.write_text(content)
+            if os.name != 'nt':
+                path.chmod(0o600)
             result = reconcile_transfer(run, path, plan['confirmation_token'])
             self.assertEqual(result['status'], 'review_required')
             self.assertEqual([r['id'] for r in result['source_candidates']], ['a'])
@@ -317,6 +320,8 @@ class LiveReadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'state.json'
             path.write_text(json.dumps({'transfers': {plan['confirmation_token']: {'status': 'submitted', 'plan': plan}}}))
+            if os.name != 'nt':
+                path.chmod(0o600)
             result = reconcile_transfer(run, path, plan['confirmation_token'])
             self.assertEqual(result['rows_without_account'], 1)
             self.assertEqual(result['snapshot_total'], 2)

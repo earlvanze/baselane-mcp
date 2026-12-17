@@ -1,11 +1,19 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, get_transfer_state, record_transfer_reconciliation, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge
+from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, get_transfer_state, record_transfer_reconciliation, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge, _write_state
+
+
+def write_private(path, value):
+    path.write_text(json.dumps(value))
+    if os.name != 'nt':
+        path.chmod(0o600)
 
 
 def plan():
@@ -20,6 +28,55 @@ def accounts():
 
 
 class TransferTests(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'POSIX permissions and symbolic links')
+    def test_insecure_receipt_and_symlink_block_submission_before_network(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            p = plan()
+            for kind in ('public', 'symlink', 'dangling'):
+                with self.subTest(kind=kind):
+                    path.unlink(missing_ok=True)
+                    if kind == 'public':
+                        write_private(path, {'transfers': {}})
+                        path.chmod(0o644)
+                    else:
+                        target = Path(root) / 'target'
+                        if kind == 'symlink':
+                            write_private(target, {'transfers': {}})
+                        else:
+                            target.unlink(missing_ok=True)
+                        path.symlink_to(target)
+                    calls = []
+                    with self.assertRaises((OSError, RuntimeError)):
+                        execute_transfer(plan=p, confirmation_token=p['confirmation_token'],
+                                         graphql_runner=calls.append, state_path=path)
+                    self.assertEqual(calls, [])
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX permissions')
+    def test_insecure_lock_blocks_submission_before_network(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            lock = Path(root) / 'state.json.lock'
+            lock.touch(mode=0o600)
+            lock.chmod(0o644)
+            p, calls = plan(), []
+            with self.assertRaises(RuntimeError):
+                execute_transfer(plan=p, confirmation_token=p['confirmation_token'],
+                                 graphql_runner=calls.append, state_path=path)
+            self.assertEqual(calls, [])
+            self.assertFalse(path.exists())
+
+    def test_failed_receipt_write_removes_temporary_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            write_private(path, {'transfers': {}})
+            before = path.read_bytes()
+            with patch('baselane_mcp.transfers.os.replace', side_effect=OSError('failure')):
+                with self.assertRaises(OSError):
+                    _write_state(path, {'transfers': {'example': {}}})
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(Path(root).iterdir()), [path])
+
     def test_otp_challenge_is_visible_but_blocks_retry(self):
         with tempfile.TemporaryDirectory() as root:
             p = plan(); calls = []; path = Path(root) / 'state.json'
@@ -48,7 +105,7 @@ class TransferTests(unittest.TestCase):
             payload = {'transfers': {
                 'BASELANE-TRANSFER-b': {'status': 'submitting', 'plan': {'amount': '10.00'}},
                 'BASELANE-TRANSFER-a': {'status': 'submitted', 'receipt': {'transfer_id': 'example'}}}}
-            path.write_text(json.dumps(payload))
+            write_private(path, payload)
             before = path.read_bytes()
             first = list_transfer_states(state_path=path, limit=1)
             second = list_transfer_states(state_path=path, limit=1, offset=1)
@@ -96,7 +153,7 @@ class TransferTests(unittest.TestCase):
             self.assertTrue(missing['cash_movement_may_require_reconciliation'])
             self.assertFalse(missing['retry_safe'])
             self.assertIn('does not establish', missing['note'])
-            path.write_text(json.dumps({'transfers': {token: {'status': 'unexpected'}}}))
+            write_private(path, {'transfers': {token: {'status': 'unexpected'}}})
             unknown = get_transfer_state(confirmation_token=token, state_path=path)
             self.assertTrue(unknown['cash_movement_may_require_reconciliation'])
             self.assertFalse(unknown['retry_safe'])
@@ -107,7 +164,7 @@ class TransferTests(unittest.TestCase):
     def test_unrecognized_receipt_state_blocks_submission(self):
         with tempfile.TemporaryDirectory() as root:
             p = plan(); path = Path(root) / 'state.json'; calls = []
-            path.write_text(json.dumps({'transfers': {p['confirmation_token']: {'status': 'unexpected'}}}))
+            write_private(path, {'transfers': {p['confirmation_token']: {'status': 'unexpected'}}})
             with self.assertRaises(TransferStateError):
                 execute_transfer(plan=p, confirmation_token=p['confirmation_token'], graphql_runner=calls.append, state_path=path)
             self.assertEqual(calls, [])
@@ -121,7 +178,7 @@ class TransferTests(unittest.TestCase):
                      {'status': 'verification_failed', 'plan': dict(original, amount='11.00')}):
             with self.subTest(item=item), tempfile.TemporaryDirectory() as root:
                 path = Path(root) / 'state.json'
-                path.write_text(json.dumps({'version': 1, 'transfers': {original['confirmation_token']: item}}))
+                write_private(path, {'version': 1, 'transfers': {original['confirmation_token']: item}})
                 before = path.read_bytes()
                 calls = []
                 with self.assertRaises(TransferStateError):
