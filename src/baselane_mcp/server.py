@@ -29,6 +29,7 @@ from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
 from baselane_mcp.browser_scroll import scroll as _scroll_browser_viewport
+from baselane_mcp.browser_frame_scroll import scroll as _scroll_browser_frame
 from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts, resolve_receipt as _resolve_browser_key_receipt
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts, resolve_receipt as _resolve_browser_click_receipt
@@ -199,6 +200,13 @@ def capture_browser_viewport(target_id: str | None = None) -> Image:
     """Capture the visible Baselane tab as a PNG. It can contain private information, including content in frames."""
     with _browser_target_context(target_id):
         return Image(data=_capture_browser_viewport(), format='png')
+
+
+@mcp.tool()
+def scroll_browser_frame(frame_index: int, dx: int = 0, dy: int = 0, x: float | None = None, y: float | None = None, target_id: str | None = None) -> dict[str, Any]:
+    """Scroll a selected embedded frame or the panel under frame-relative fractions x and y."""
+    with _browser_target_context(target_id):
+        return _scroll_browser_frame(frame_index, dx, dy, x, y)
 
 
 @mcp.tool()
