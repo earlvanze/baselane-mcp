@@ -13,6 +13,7 @@ from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, 
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
 from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls
 from baselane_mcp.browser_field_value import inspect_browser_field_value as _inspect_browser_field_value
+from baselane_mcp.browser_link import inspect_browser_link_path as _inspect_browser_link_path
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
@@ -81,6 +82,12 @@ def check_browser_session(refresh: bool = False) -> dict[str, Any]:
 def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any]:
     """Page through visible controls in one Baselane browser tab without returning input values."""
     return _inspect_browser_controls(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_link_path(index: int) -> dict[str, Any]:
+    """Read a visible same-origin link path; results may be private and untrusted."""
+    return _inspect_browser_link_path(index)
 
 
 @mcp.tool(annotations=LIVE_READ)
