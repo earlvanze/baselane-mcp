@@ -11,6 +11,15 @@ _SCRIPT = r'''(() => {
  const valid = () => location.origin === 'https://app.baselane.com' &&
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
+ // Match inspect_browser_controls so a state can be associated with an action.
+ const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]
+   .filter(el => {
+     const style = getComputedStyle(el);
+     return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' &&
+       !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+       !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase()));
+   });
+ const controlIndexes = new Map(controls.map((el, index) => [el, index]));
  const allowed = new Set(['number', 'date', 'month', 'week', 'time', 'datetime-local', 'checkbox', 'radio']);
  const nodes = [...document.querySelectorAll('input, select')].filter(el => {
    const style = getComputedStyle(el);
@@ -30,7 +39,7 @@ _SCRIPT = r'''(() => {
    if (type === 'select') state = [...el.selectedOptions].map(x => (x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300)).slice(0, 20);
    else if (type === 'checkbox' || type === 'radio') state = !!el.checked;
    else state = (el.value || '').slice(0, 100);
-   return {type, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', state};
+   return {control_index: controlIndexes.get(el), type, label, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', state};
  });
  if (!valid()) return {error:'wrong_page'};
  return {status:'ok', total:nodes.length, offset, fields:rows};
@@ -66,7 +75,9 @@ def inspect_browser_form_state(offset=0, limit=100):
                     return {'error': 'wrong_page'}
                 rows = value.get('fields')
                 def valid_row(row):
-                    if not isinstance(row, dict) or set(row) != {'type', 'label', 'disabled', 'state'}:
+                    if not isinstance(row, dict) or set(row) != {'control_index', 'type', 'label', 'disabled', 'state'}:
+                        return False
+                    if type(row['control_index']) is not int or row['control_index'] < 0:
                         return False
                     kind, state = row['type'], row['state']
                     if not isinstance(row['label'], str) or len(row['label']) > 300 or type(row['disabled']) is not bool:

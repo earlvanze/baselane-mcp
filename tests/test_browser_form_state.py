@@ -18,21 +18,22 @@ global.getComputedStyle = x => ({visibility: x.hidden ? 'hidden' : 'visible', di
 function field(type, value, label, extra={}) {return {tagName:'INPUT', type, value, name:'', id:'',
  autocomplete:'', checked:true, labels:[{innerText:label}], disabled:false,
  getAttribute:() => null, getClientRects:() => [1], closest:() => null, ...extra};}
+const button = {tagName:'BUTTON', getClientRects:() => [1], closest:() => null};
 const nodes = [field('number','123.45','Amount'), field('checkbox','','Recurring'),
  field('text','PRIVATE FREE TEXT','Name'), field('password','PRIVATE PASSWORD','Password'),
  field('number','123456','Verification code'), field('number','987654','Bank account number'),
  field('number','123456','Code',{autocomplete:'one-time-code'}), field('number','9','Hidden',{hidden:true})];
-global.document = {querySelectorAll:() => nodes};
+global.document = {querySelectorAll:selector => selector === 'input, select' ? nodes : [button, ...nodes]};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
 '''
         expression = _SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100')
         result = subprocess.run(['node', '-e', harness], input=expression, text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
         self.assertEqual(json.loads(result.stdout), {'status':'ok','total':2,'offset':0,'fields':[
-            {'type':'number','label':'Amount','disabled':False,'state':'123.45'},
-            {'type':'checkbox','label':'Recurring','disabled':False,'state':True}]})
+            {'control_index':1,'type':'number','label':'Amount','disabled':False,'state':'123.45'},
+            {'control_index':2,'type':'checkbox','label':'Recurring','disabled':False,'state':True}]})
 
     def test_response_validation_and_input_limits(self):
-        value = {'status':'ok','total':1,'offset':0,'fields':[{'type':'radio','label':'Choice','disabled':False,'state':True}]}
+        value = {'status':'ok','total':1,'offset':0,'fields':[{'control_index':3,'type':'radio','label':'Choice','disabled':False,'state':True}]}
         with patch('baselane_mcp.browser_form_state._browser_target', return_value=(9222, 'tab')), \
              patch('baselane_mcp.browser_form_state.connect', return_value=socket(value)):
             self.assertEqual(inspect_browser_form_state()['fields'], value['fields'])
