@@ -37,6 +37,7 @@ from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare
 from baselane_mcp.baselane_views import active_tenants as _active_tenants
 from baselane_mcp.baselane_views import tenant_screenings as _tenant_screenings
 from baselane_mcp.baselane_views import card_summary as _card_summary
+from baselane_mcp.baselane_views import all_cards as _all_cards
 from baselane_mcp.baselane_views import lease_agreements as _lease_agreements
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
@@ -489,6 +490,12 @@ def list_live_properties() -> dict[str, Any]:
 def list_live_cards(page: int = 1, page_size: int = 9, include_hidden: bool = False) -> dict[str, Any]:
     """List a page of masked cards, statuses, limits, and spending summaries."""
     return _card_summary(Connector.from_environment()._request, page, page_size, include_hidden)
+
+
+@mcp.tool()
+def list_all_live_cards(page_size: int = 9, include_hidden: bool = False) -> dict[str, Any]:
+    """Collect masked cards across pages, checking totals, page metadata, and IDs."""
+    return _all_cards(Connector.from_environment()._request, page_size, include_hidden)
 
 
 @mcp.tool()
