@@ -14,7 +14,7 @@ class FrameStateTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_range_and_color_states(self):
         harness = r'''
-const data=JSON.parse(require('fs').readFileSync(0,'utf8'));global.location={origin:'https://vendor.example'};
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 const el={tagName:'INPUT',type:data.type,value:data.value,name:'',id:'',labels:[],disabled:false,parentElement:null,
  getAttribute:k=>k==='aria-label'?'Setting':null,closest:()=>null,
@@ -35,7 +35,7 @@ global.document={querySelectorAll:()=>[el],getElementById:()=>null};process.stdo
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_accessible_option_menu_and_combobox_states(self):
         harness = r'''
-const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));global.location={origin:'https://vendor.example'};
+const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 const el={tagName:'DIV',type:'',name:'',id:'',labels:[],disabled:false,parentElement:null,
  getAttribute:k=>k==='role'?data.role:k==='aria-label'?'Choice':k===data.attr?data.value:null,closest:()=>null,
@@ -61,7 +61,7 @@ process.stdout.write(JSON.stringify(eval(data.script)));
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_checkbox_state_and_sensitive_filter(self):
         harness = r'''
-const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));global.location={origin:'https://vendor.example'};
+const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 const el={tagName:'INPUT',type:'checkbox',name:data.name,id:'',checked:true,labels:[],disabled:false,parentElement:null,
  getAttribute:k=>k==='aria-label'?'Choice':null,closest:()=>null,

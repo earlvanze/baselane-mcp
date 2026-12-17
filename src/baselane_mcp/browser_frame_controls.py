@@ -52,7 +52,7 @@ _CONTROLS = _CONTROLS.replace("document.getElementById(id)?.textContent", "(el.g
 _CONTROLS = _CONTROLS.replace("if (el.closest('[hidden], [inert], [aria-hidden=\"true\"]')) return false;", "if (hiddenInTree(el)) return false;")
 _CONTROLS = _CONTROLS.replace('n=n.parentElement)', 'n=n.assignedSlot || n.parentElement || n.getRootNode?.()?.host || null)')
 _CONTROLS = _CONTROLS.replace("document.querySelectorAll('button,a[href],", "shadowQuery('button,a[href],")
-_ORIGIN = "location.origin"
+_ORIGIN = "self.origin"
 
 
 def _call(ws, message_id, method, params):
@@ -97,7 +97,7 @@ def inspect(index, offset=0, limit=100):
                      close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, index, 1)
             with frame_connection(top, connect, port, frame_id, max_size=1000000) as frame:
-                expression = _CONTROLS.replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit))
+                expression = _CONTROLS.replace('location.origin', _ORIGIN).replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit))
                 result = _call(frame, 1, 'Runtime.evaluate', {'expression': expression, 'returnByValue': True, 'timeout': 8000})
                 value = (result.get('result') or {}).get('value')
                 if result.get('exceptionDetails') or not isinstance(value, dict):

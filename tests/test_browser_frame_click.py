@@ -19,7 +19,7 @@ class FrameClickTests(unittest.TestCase):
         harness = r'''
 const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.self={origin:data.securityOrigin};global.location={origin:data.urlOrigin,href:'about:srcdoc'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 let clicked=false;
 const el={tagName:'DIV',innerText:'Choice',isConnected:true,disabled:false,parentElement:null,
@@ -29,8 +29,8 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},
  querySelectorAll:s=>s.includes('[role="'+data.role+'"]')?[el]:[]};
 (async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),clicked})))();
 '''
-        def execute(role, args):
-            data={'role':role,'script':_CLICK.replace('ARGS',json.dumps(args),1)}
+        def execute(role, args, security_origin='https://vendor.example'):
+            data={'role':role,'securityOrigin':security_origin,'urlOrigin':'null','script':_CLICK.replace('ARGS',json.dumps(args),1)}
             return json.loads(subprocess.run(['node','-e',harness],input=json.dumps(data),text=True,
                                              capture_output=True,check=True,timeout=10).stdout)
         for role in ('option','menuitemcheckbox','menuitemradio','combobox'):
@@ -40,6 +40,8 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},
                 self.assertFalse(preview['clicked'])
                 args={'mode':'apply','index':0,'control':preview['result']['control'],'snapshot':preview['result']['snapshot']}
                 self.assertEqual(execute(role,args),{'result':{'status':'requested'},'clicked':True})
+        self.assertEqual(execute('option', {'mode':'preview','index':0}, 'null'),
+                         {'result':{'error':'wrong_page'},'clicked':False})
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_identical_controls_reordered_during_hash_are_rejected(self):
@@ -51,7 +53,7 @@ Object.defineProperty(global,'crypto',{value:{subtle:{digest:async (...args)=>{
  const result=await subtle.digest(...args); if(input.reorder) reordered=true; return result;
 }}}});
 const crypto=global.crypto;
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
 global.innerWidth=500;global.innerHeight=400;
 global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 function button(){return {tagName:'BUTTON',innerText:'Continue',isConnected:true,disabled:false,parentElement:null,
@@ -79,7 +81,7 @@ global.document={documentElement:{outerHTML:'<html>unchanged</html>'},
         harness = r'''
 const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:input.parent?'https://app.baselane.com':'https://vendor.example',pathname:'/form',href:input.parent?'https://app.baselane.com/form':'https://vendor.example/form'};
+global.self={get origin(){return global.location.origin}};global.location={origin:input.parent?'https://app.baselane.com':'https://vendor.example',pathname:'/form',href:input.parent?'https://app.baselane.com/form':'https://vendor.example/form'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 const button={tagName:'BUTTON',innerText:'Continue',isConnected:true,disabled:false,parentElement:null,getAttribute:()=>null,closest:()=>null,matches:()=>false,
  getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40})};
@@ -100,7 +102,7 @@ global.document={documentElement:{outerHTML:'<html>unchanged</html>'},querySelec
         harness = r'''
 const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/doc'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/doc'};
 global.innerWidth=500;global.innerHeight=400;
 global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 let clicked=false;
@@ -128,7 +130,7 @@ global.document={documentElement:{outerHTML:input.changed?'<html>changed</html>'
         harness = r'''
 const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/doc'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/doc'};
 global.innerWidth=500;global.innerHeight=400;
 global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 let clicked=false;

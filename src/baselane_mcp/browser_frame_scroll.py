@@ -13,6 +13,7 @@ from baselane_mcp.browser_scroll import _SCRIPT, _validate
 # may be hosted by a third-party provider. Reject opaque origins.
 _FRAME_SCRIPT = _SCRIPT.replace(" if (location.origin !== 'https://app.baselane.com' || /^\\/(login|signin)(\\/|$)/i.test(location.pathname))\n   return {error:'wrong_page'};", " if (!/^https?:\\/\\//.test(location.origin)) return {error:'wrong_page'};")
 _FRAME_SCRIPT = "(() => { const result = " + _FRAME_SCRIPT + "; return {...result, origin:location.origin}; })()"
+_FRAME_SCRIPT = _FRAME_SCRIPT.replace('location.origin', 'self.origin')
 
 
 def scroll(frame_index, dx=0, dy=0, x=None, y=None):
@@ -38,7 +39,7 @@ def scroll(frame_index, dx=0, dy=0, x=None, y=None):
                 origin = value.get('origin')
                 if not isinstance(origin, str) or not re.fullmatch(r'https?://[^/\s]{1,253}', origin):
                     raise ValueError('unsupported frame origin')
-                after = _call(frame, 2, 'Runtime.evaluate', {'expression':'location.origin', 'returnByValue':True, 'timeout':8000})
+                after = _call(frame, 2, 'Runtime.evaluate', {'expression':'self.origin', 'returnByValue':True, 'timeout':8000})
                 if after.get('exceptionDetails') or (after.get('result') or {}).get('value') != origin:
                     raise ValueError('frame navigated')
             if _frame_identity(top, frame_index, 3) != (frame_id, backend_id):

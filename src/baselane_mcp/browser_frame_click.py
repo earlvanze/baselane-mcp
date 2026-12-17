@@ -52,6 +52,7 @@ _CLICK = _CLICK[:_CLICK.index(' return {origin:location.origin')] + r'''
 })()'''
 _CLICK = _CLICK.replace("[...document.querySelectorAll('input,textarea,select')]", "shadowQuery('input,textarea,select')")
 _CLICK = _CLICK.replace('document.documentElement.outerHTML,', 'document.documentElement.outerHTML,shadowRoots().slice(1).map(root=>root.innerHTML),')
+_CLICK = _CLICK.replace('location.origin', 'self.origin')
 _ERRORS = {'control_not_found','not_clickable','control_unavailable','wrong_page','snapshot_unavailable','page_changed'}
 
 

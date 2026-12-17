@@ -13,7 +13,7 @@ class FrameValidationTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_inventory_indexes_and_validation_without_values(self):
         harness = r'''
-const fs=require('fs');global.location={origin:'https://vendor.example'};
+const fs=require('fs');global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 function item(tag, attrs, validity) {return {tagName:tag,type:'text',required:!!attrs.required,validity,willValidate:!!validity,
  value:'PRIVATE VALUE',disabled:false,labels:[{innerText:attrs.label}],parentElement:null,

@@ -24,6 +24,7 @@ _FIELD = _FIELD[:_FIELD.index(' return {origin:location.origin')] + r'''
  return {origin:location.origin,status:'ok',index:CONTROL_INDEX,type,label:control.label,value:value.slice(0,10000),
    truncated:value.length>10000,disabled:control.disabled,read_only:!!el.readOnly || el.getAttribute('aria-readonly')==='true'};
 })()'''
+_FIELD = _FIELD.replace('location.origin', 'self.origin')
 
 
 def inspect(frame_index, index):
@@ -46,7 +47,7 @@ def inspect(frame_index, index):
                 origin = value.get('origin')
                 if not isinstance(origin, str) or not re.fullmatch(r'https?://[^/\s]{1,253}', origin):
                     raise ValueError('unsupported frame origin')
-                after = _call(frame, 2, 'Runtime.evaluate', {'expression': 'location.origin', 'returnByValue': True, 'timeout': 8000})
+                after = _call(frame, 2, 'Runtime.evaluate', {'expression': 'self.origin', 'returnByValue': True, 'timeout': 8000})
                 if after.get('exceptionDetails') or (after.get('result') or {}).get('value') != origin:
                     raise ValueError('frame navigated')
             if _frame_identity(top, frame_index, 3) != (frame_id, backend_id):

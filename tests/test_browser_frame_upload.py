@@ -19,7 +19,7 @@ class FrameUploadTests(unittest.TestCase):
         harness = r'''
 const fs=require('fs'); const d=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
 let events=[]; let el={tagName:'INPUT',type:'file',multiple:d.multiple,disabled:false,isConnected:true,
  getAttribute:k=>k==='aria-label'?'Upload':null,matches:()=>false,dispatchEvent:e=>events.push(e.type)};
 global.document={documentElement:{outerHTML:d.changed?'<html>changed</html>':'<html>same</html>'},querySelectorAll:()=>[el]};

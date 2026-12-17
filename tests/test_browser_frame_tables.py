@@ -15,7 +15,7 @@ class FrameTableTests(unittest.TestCase):
     def test_embedded_origin_and_missing_table(self):
         expression = (_FRAME_SCRIPT.replace('TABLE_INDEX', '0').replace('PAGE_OFFSET', '0')
                       .replace('PAGE_LIMIT', '20').replace('INCLUDE_ARIA_HIDDEN', 'false'))
-        harness = "global.location={origin:'https://vendor.example',pathname:'/document'}; global.document={querySelectorAll:()=>[]}; process.stdout.write(JSON.stringify(eval(require('fs').readFileSync(0,'utf8'))));"
+        harness = "global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',pathname:'/document'}; global.document={querySelectorAll:()=>[]}; process.stdout.write(JSON.stringify(eval(require('fs').readFileSync(0,'utf8'))));"
         result = subprocess.run(['node', '-e', harness], input=expression, text=True, capture_output=True, check=True, timeout=10)
         self.assertEqual(json.loads(result.stdout), {'origin': 'https://vendor.example', 'error': 'table_not_found', 'total_tables': 0})
 

@@ -12,7 +12,7 @@ class FrameShadowTests(unittest.TestCase):
         harness = r'''
 const fs=require('fs');const scripts=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};global.innerWidth=500;global.innerHeight=500;
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};global.innerWidth=500;global.innerHeight=500;
 global.getComputedStyle=x=>({visibility:'visible',display:'block',opacity:x.opacity||'1'});
 global.Event=class {constructor(type,opts){this.type=type;Object.assign(this,opts)}};
 class Input {constructor(){this.tagName='INPUT';this.type='text';this._value='before';this.labels=[];this.isConnected=true;this.disabled=false;this.name='';this.id='';this.autocomplete=''}

@@ -25,6 +25,7 @@ _SCRIPT = _CONTROLS[:_CONTROLS.index(' const controls=nodes.slice')] + r'''
  });
  return {origin:location.origin,status:'ok',total:indexed.length,offset,fields};
 })()'''
+_SCRIPT = _SCRIPT.replace('location.origin', 'self.origin')
 
 
 def inspect(frame_index, offset=0, limit=100):
@@ -49,7 +50,7 @@ def inspect(frame_index, offset=0, limit=100):
                 origin = value.get('origin')
                 if not isinstance(origin, str) or not re.fullmatch(r'https?://[^/\s]{1,253}', origin):
                     raise ValueError('unsupported origin')
-                after = _call(frame, 2, 'Runtime.evaluate', {'expression':'location.origin','returnByValue':True,'timeout':8000})
+                after = _call(frame, 2, 'Runtime.evaluate', {'expression':'self.origin','returnByValue':True,'timeout':8000})
                 if after.get('exceptionDetails') or (after.get('result') or {}).get('value') != origin:
                     raise ValueError('frame navigated')
             if _frame_identity(top, frame_index, 3) != (frame_id, backend_id):

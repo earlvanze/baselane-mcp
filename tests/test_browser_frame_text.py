@@ -14,7 +14,7 @@ class FrameTextTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_text_pagination_excludes_editable_content(self):
         harness = r'''
-const fs=require('fs');global.location={origin:'https://vendor.example',pathname:'/document'};
+const fs=require('fs');global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',pathname:'/document'};
 global.NodeFilter={SHOW_ELEMENT:1,SHOW_TEXT:4};global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
 function node(value, excluded=false){return {nodeValue:value,parentElement:{getRootNode:()=>({}),closest:()=>excluded?{}:null,getClientRects:()=>[1]}}}
 const nodes=[node('Lease viewer'),node('PRIVATE INPUT',true),node('😀 ready')];
