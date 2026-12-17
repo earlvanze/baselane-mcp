@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements
+from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements, lease_agreement_detail
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.baselane_views import bank_interest
@@ -87,6 +87,26 @@ class BaselaneViewsTests(unittest.TestCase):
         for value in (None, {}, [None]):
             with self.subTest(value=value), self.assertRaises(RetagError):
                 lease_agreements(lambda _: {'data': {'leaseAgreements': value}})
+
+    def test_lease_agreement_detail_validates_identity_and_omits_service_token(self):
+        calls = []
+        row = {'id': '123', 'state': 'SIGNED', 'isSigned': True, 'manuallyUploaded': False,
+               'isMigrated': None, 'documentName': 'lease.pdf', 'serviceToken': 'private'}
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'leaseAgreement': row}}
+        result = lease_agreement_detail(request, '123')['lease_agreement']
+        self.assertEqual(result['isSigned'], True)
+        self.assertNotIn('serviceToken', result)
+        self.assertNotIn('serviceToken', calls[0]['query'])
+        self.assertEqual(calls[0]['variables'], {'id': '123'})
+        for bad in (None, '', ' 123', True, 'x' * 257):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                lease_agreement_detail(request, bad)
+        for bad_row in ({}, {**row, 'id': 'other'}, {**row, 'isSigned': 'yes'},
+                        {**row, 'documentName': {}}, {k:v for k,v in row.items() if k != 'isMigrated'}):
+            with self.subTest(bad_row=bad_row), self.assertRaises(RetagError):
+                lease_agreement_detail(lambda _: {'data': {'leaseAgreement': bad_row}}, '123')
 
     def test_card_summary_forwards_paging_and_fails_closed(self):
         calls = []
