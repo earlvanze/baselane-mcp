@@ -10,7 +10,7 @@ _SCRIPT = r'''(() => {
  const args = ARGS;
  if (location.origin !== 'https://app.baselane.com' || /^\/(login|signin)(\/|$)/i.test(location.pathname)) return {error:'wrong_page'};
  const visible = el => {const style = getComputedStyle(el); return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none';};
- const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')]
+ const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
  const el = nodes[args.index];

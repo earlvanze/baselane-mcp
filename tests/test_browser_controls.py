@@ -18,7 +18,7 @@ global.location = {origin:'https://app.baselane.com', pathname:'/rent'};
 global.getComputedStyle = x => ({visibility: x.visible ? 'visible' : 'hidden', display:'block'});
 function element(tag, type, text, visible=true) {
  return {tagName:tag, type, innerText:text, value:'PRIVATE_VALUE', visible, disabled:false,
-   labels:[], getClientRects:() => [1], closest:() => null, getAttribute:() => null};
+   labels:[], getClientRects:() => [1], closest:() => null, getAttribute:() => null, matches:() => false};
 }
 const nodes = [element('BUTTON', '', 'Edit invoice'), element('INPUT', 'text', ''),
  element('INPUT', 'password', ''), element('INPUT', 'file', ''), element('BUTTON', '', 'Hidden', false)];

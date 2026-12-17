@@ -102,7 +102,7 @@ def inspect_browser_text(offset: int = 0, limit: int = 5000) -> dict[str, Any]:
 
 @mcp.tool(annotations=LIVE_READ)
 def prepare_browser_click(index: int, intent: str) -> dict[str, Any]:
-    """Preview a visible button or link by inspect_browser_controls index; review the page and effect."""
+    """Preview a visible button, link or dialog option by control index; review the page and effect."""
     return _prepare_browser_click(index, intent)
 
 

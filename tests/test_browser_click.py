@@ -104,3 +104,27 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
                 with self.assertRaisesRegex(ValueError, 'already have a receipt'):
                     b.result(timeout=10)
                 self.assertEqual(run.call_count, 1)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_dialog_option_is_previewed_and_clicked(self):
+        harness = r'''
+const fs=require('fs'); const input=JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://app.baselane.com',pathname:'/cashflow',href:'https://app.baselane.com/cashflow'};
+global.getComputedStyle=()=>({visibility:'visible',display:'block'});
+let clicked=false;
+const el={tagName:'DIV',innerText:'Last 7 days',isConnected:true,disabled:false,
+ getAttribute:()=>null,getClientRects:()=>[1],closest:()=>null,matches:()=>true,click:()=>{clicked=true;}};
+global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})))();
+'''
+        def execute(args):
+            expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression}),
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        preview = execute({'mode':'preview','index':0})
+        self.assertEqual(preview['result']['control']['label'], 'Last 7 days')
+        self.assertFalse(preview['clicked'])
+        args = {'mode':'apply','index':0,'control':preview['result']['control'], 'snapshot':preview['result']['snapshot']}
+        self.assertEqual(execute(args), {'result':{'status':'requested'}, 'clicked':True})
