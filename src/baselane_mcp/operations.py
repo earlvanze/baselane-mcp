@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import heapq
-import itertools
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import json
@@ -76,6 +75,34 @@ def balance_rollforward(snapshot_date: str, snapshot_balance: str, cutoff: str,
             'basis': 'end-of-day snapshot; supplied posted movements; completeness asserted by caller'}
 
 
+def _other_account_indices(all_rows: list[int], same_account: list[int], start: int):
+    """Yield indices at or after start, skipping runs belonging to one account."""
+    pos = bisect_left(all_rows, start)
+    if not same_account:
+        for index in range(pos, len(all_rows)):
+            yield all_rows[index]
+        return
+    while pos < len(all_rows):
+        excluded = bisect_left(same_account, all_rows[pos])
+        if excluded == len(same_account) or same_account[excluded] != all_rows[pos]:
+            yield all_rows[pos]
+            pos += 1
+            continue
+        # A prefix contains only excluded rows iff both lists contain the same
+        # number of elements in that interval. Find the first other account.
+        if len(all_rows) - pos == len(same_account) - excluded:
+            return
+        lo, hi = pos + 1, len(all_rows) - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            excluded_through = bisect_right(same_account, all_rows[mid]) - excluded
+            if excluded_through < mid - pos + 1:
+                hi = mid
+            else:
+                lo = mid + 1
+        pos = lo
+
+
 def transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5,
                         limit: int | None = None, offset: int = 0) -> dict[str, Any]:
     """List possible transfer counterparts; equal amounts do not prove a transfer."""
@@ -134,15 +161,13 @@ def transfer_candidates(rows: list[dict[str, Any]], max_lag_days: int = 5,
                     hi = mid
                 else:
                     lo = mid + 1
-            streams = [itertools.islice(all_rows, bisect_left(all_rows, lo), None)
-                       for all_rows, _ in lists]
+            streams = [_other_account_indices(all_rows, same_account, lo)
+                       for all_rows, same_account in lists]
             indices = heapq.merge(*streams)
         else:
             indices = ()
         for index in indices:
-            other_id, other_account, other_day, _ = normalized[index]
-            if account == other_account:
-                continue
+            other_id, _, other_day, _ = normalized[index]
             candidates.append({'row_id': ident, 'counterpart_id': other_id,
                                'lag_days': abs((day - other_day).days)})
             if limit is not None and len(candidates) == limit:
