@@ -30,7 +30,7 @@ _SCRIPT = r'''(async () => {
    return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el);
  };
  // Matches inspect_browser_controls, including non-clickable controls in the index.
- const controls = () => [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="dialog"] div[tabindex="-1"]')]
+ const controls = () => [...document.querySelectorAll('button, a[href], input, select, textarea, tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
  const describe = el => {
@@ -38,9 +38,9 @@ _SCRIPT = r'''(async () => {
    const role = el.getAttribute('role');
    const label = (referencedLabel(el) || el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
      (['input', 'textarea'].includes(tag) ? el.getAttribute('placeholder') : '') ||
-     (['button', 'a'].includes(tag) || ['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
+     (['button', 'a', 'tr'].includes(tag) || ['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','row'].includes(role) || el.matches('[role="dialog"] div[tabindex="-1"]') ? el.innerText : '') || '')
        .replace(/\s+/g, ' ').trim().slice(0, 300);
-   return {kind:['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'].includes(role) && !['button','a'].includes(tag) ? 'role:' + role : tag, label, disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true'};
+   return {kind:['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','row'].includes(role) && !['button','a'].includes(tag) ? 'role:' + role : tag, label, disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true'};
  };
  const capture = () => {
    if (!document.documentElement) return null;
@@ -54,7 +54,7 @@ _SCRIPT = r'''(async () => {
  const nodes = controls(), el = nodes[args.index];
  if (!el) return {error:'control_not_found'};
  const info = describe(el);
- if (!['button','a'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'].includes(el.getAttribute('role')) && !el.matches('[role="dialog"] div[tabindex="-1"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};
+ if (!['button','a','tr'].includes(info.kind) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','row'].includes(el.getAttribute('role')) && !el.matches('[role="dialog"] div[tabindex="-1"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};
  if (!info.label || info.disabled) return {error:'control_unavailable'};
  const before = capture();
  if (before === null) return {error:'snapshot_unavailable'};

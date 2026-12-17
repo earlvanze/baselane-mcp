@@ -81,7 +81,7 @@ def check_browser_session(refresh: bool = False) -> dict[str, Any]:
 
 @mcp.tool(annotations=LIVE_READ)
 def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any]:
-    """Page through visible controls in one Baselane browser tab without returning input values."""
+    """Page through visible controls and table rows in one Baselane tab without returning input values."""
     return _inspect_browser_controls(offset, limit)
 
 
@@ -117,7 +117,7 @@ def inspect_browser_text(offset: int = 0, limit: int = 5000) -> dict[str, Any]:
 
 @mcp.tool(annotations=LIVE_READ)
 def prepare_browser_click(index: int, intent: str) -> dict[str, Any]:
-    """Preview a visible button, link or dialog option by control index; review the page and effect."""
+    """Preview a visible button, link, table row or dialog option by control index; review the page and effect."""
     return _prepare_browser_click(index, intent)
 
 
