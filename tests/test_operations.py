@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.operations import balance_rollforward, transfer_candidates, preview_retag, transactions_query
+from baselane_mcp.operations import (_other_account_indices, balance_rollforward,
+                                    transfer_candidates, preview_retag, transactions_query)
 
 
 class OperationTests(unittest.TestCase):
@@ -82,6 +83,21 @@ class OperationTests(unittest.TestCase):
         for row in rows:
             row['account'] = 'a'
         self.assertEqual(transfer_candidates(rows, limit=1)['matched'], 0)
+
+    def test_account_filter_skips_long_runs_without_scanning_them(self):
+        class CountedList(list):
+            reads = 0
+
+            def __getitem__(self, index):
+                self.reads += 1
+                return super().__getitem__(index)
+
+        all_rows = CountedList(range(100_000))
+        same = list(range(99_999))
+        self.assertEqual(list(_other_account_indices(all_rows, same, 20_000)), [99_999])
+        self.assertLess(all_rows.reads, 100)
+        self.assertEqual(list(_other_account_indices(list(range(10)), [1, 2, 4, 8], 2)),
+                         [3, 5, 6, 7, 9])
 
     def test_retag_digest_binds_identity_and_evidence(self):
         row = {'id': 'a', 'date': '2026-02-01', 'account_id': 'one', 'amount': '-10.00', 'property_id': ''}
