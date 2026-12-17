@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements, lease_agreement_detail
+from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements, lease_agreement_detail, lease_agreement_documents
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.baselane_views import bank_interest
@@ -87,6 +87,27 @@ class BaselaneViewsTests(unittest.TestCase):
         for value in (None, {}, [None]):
             with self.subTest(value=value), self.assertRaises(RetagError):
                 lease_agreements(lambda _: {'data': {'leaseAgreements': value}})
+
+    def test_lease_document_inventory_checks_entity_and_omits_metadata(self):
+        row = {'id': 'doc1', 'documentEntityId': '123', 'documentEntityType': 'LEASE',
+               'name': 'lease.pdf', 'fileExtension': 'pdf', 'size': 100, 'isUploaded': True,
+               'isDeleted': False, 'createdAt': None, 'updatedAt': None, 'metadata': {'token': 'private'}}
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'fetchDocuments': [row]}}
+        result = lease_agreement_documents(request, '123')['documents']
+        self.assertEqual(result[0]['id'], 'doc1')
+        self.assertNotIn('metadata', result[0])
+        self.assertEqual(calls[0]['variables'], {'entityId': '123'})
+        for bad in (None, '', ' 123', True, 'x' * 257):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                lease_agreement_documents(request, bad)
+        for data in (None, {}, [None], [{**row, 'documentEntityId': 'other'}],
+                     [{k:v for k,v in row.items() if k != 'name'}],
+                     [{**row, 'name': {'token': 'private'}}]):
+            with self.subTest(data=data), self.assertRaises(RetagError):
+                lease_agreement_documents(lambda _: {'data': {'fetchDocuments': data}}, '123')
 
     def test_lease_agreement_detail_validates_identity_and_omits_service_token(self):
         calls = []
