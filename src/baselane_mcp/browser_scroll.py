@@ -6,6 +6,7 @@ import time
 from websockets.sync.client import connect
 
 from baselane_mcp.browser_controls import _browser_target
+from baselane_mcp.browser_shadow import _HELPERS
 
 _SCRIPT = r'''(() => {
  const args = ARGS;
@@ -16,10 +17,16 @@ _SCRIPT = r'''(() => {
    const x = Math.floor(args.x * innerWidth), y = Math.floor(args.y * innerHeight);
    if (!innerWidth || !innerHeight || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)
      return {error:'point_unavailable'};
-   const hit = document.elementFromPoint(x, y);
-   if (!hit || hit.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]') || hit.getRootNode() !== document)
+   let hit = document.elementFromPoint(x, y);
+   while (hit?.shadowRoot) {
+     const inner = hit.shadowRoot.elementFromPoint(x, y);
+     if (!inner || inner === hit) break;
+     hit = inner;
+   }
+   if (!hit || hit.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]') || hiddenInTree(hit))
      return {error:'point_unavailable'};
-   for (let el=hit; el && el !== document.documentElement && el !== document.scrollingElement; el=el.parentElement) {
+   for (let el=hit; el && el !== document.documentElement && el !== document.scrollingElement;
+        el=el.assignedSlot || el.parentElement || el.getRootNode?.()?.host || null) {
      const style=getComputedStyle(el);
      if (style.display === 'none' || style.visibility !== 'visible') return {error:'point_unavailable'};
      const vertical=args.dy !== 0 && /^(auto|scroll|overlay)$/.test(style.overflowY) && el.scrollHeight > el.clientHeight;
@@ -32,6 +39,7 @@ _SCRIPT = r'''(() => {
  else window.scrollBy({left:args.dx,top:args.dy,behavior:'instant'});
  return {status:'requested', target:node ? 'panel' : 'viewport'};
 })()'''
+_SCRIPT = _SCRIPT.replace('(() => {', '(() => {' + _HELPERS, 1)
 
 
 def _validate(dx, dy, x, y):
