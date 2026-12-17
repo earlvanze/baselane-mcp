@@ -54,6 +54,43 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
         args = {'mode':'apply','index':0,'control':search['control'], 'snapshot':search['snapshot']}
         self.assertEqual(execute(args, read_only=True)['result'], {'status':'requested'})
 
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_accessible_option_preview_and_click(self):
+        harness = r'''
+const fs=require('fs'); const input=JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://app.baselane.com',pathname:'/rent',href:'https://app.baselane.com/rent'};
+global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
+let clicked=false;
+const el={tagName:'DIV',innerText:'Choice',isConnected:true,disabled:false,
+ getAttribute:k=>k==='role'?input.role:k==='aria-disabled'&&input.disabled?'true':null,
+ getClientRects:()=>[1],closest:()=>null,matches:()=>false,click:()=>{clicked=true;}};
+global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})))();
+'''
+        def execute(args, role, disabled=False):
+            expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression,'role':role,'disabled':disabled}),
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        for role in ('option','menuitem','menuitemcheckbox','menuitemradio','tab'):
+            with self.subTest(role=role):
+                preview = execute({'mode':'preview','index':0},role)
+                self.assertEqual(preview['result']['control']['kind'], 'role:' + role)
+                self.assertEqual(preview['result']['control']['label'], 'Choice')
+                args = {'mode':'apply','index':0,'control':preview['result']['control'],'snapshot':preview['result']['snapshot']}
+                self.assertTrue(execute(args,role)['clicked'])
+                self.assertEqual(execute(args,role,True)['result'], {'error':'control_unavailable'})
+        self.assertEqual(execute({'mode':'preview','index':0},'note')['result'], {'error':'not_clickable'})
+
+    def test_browser_control_selectors_stay_in_sync(self):
+        import re
+        from baselane_mcp import browser_controls, browser_field_value, browser_form_state, browser_options
+        scripts = [_SCRIPT, browser_controls._SCRIPT, browser_field_value._SCRIPT, browser_form_state._SCRIPT, browser_options._SCRIPT]
+        selectors = [re.search(r"querySelectorAll\('(button,.*?)'\)", script).group(1) for script in scripts]
+        self.assertEqual(len(set(selectors)), 1)
+        self.assertIn('[role="option"]', selectors[0])
+
     def test_receipt_prevents_duplicate_and_ambiguous_retry(self):
         value = {'status':'ok','control':{'kind':'button','label':'Edit','disabled':False}, 'snapshot':'a'*64}
         with tempfile.TemporaryDirectory() as directory, \
