@@ -7,7 +7,13 @@ from websockets.sync.client import connect
 from baselane_mcp.browser_controls import _browser_target
 
 _DESTINATIONS = {
+    'dashboard': 'https://app.baselane.com/dashboard',
+    'cards': 'https://app.baselane.com/banking/cards',
     'rent': 'https://app.baselane.com/leases',
+    'payments': 'https://app.baselane.com/leases',
+    'lease_agreements': 'https://app.baselane.com/lease_agreement',
+    'tenants': 'https://app.baselane.com/tenants',
+    'loans': 'https://app.baselane.com/loans',
     'statements': 'https://app.baselane.com/banking/statements',
     'transactions': 'https://app.baselane.com/transactions',
     'reports': 'https://app.baselane.com/cashflow',

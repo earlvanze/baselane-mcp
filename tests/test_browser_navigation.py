@@ -74,7 +74,10 @@ process.stdout.write(JSON.stringify({result:eval(input.expression), destination}
             self.assertEqual(value['result'], {'status': 'requested'} if expected else {'error': 'wrong_page'})
 
     def test_available_sections_have_fixed_destinations(self):
-        expected = {'transactions': '/transactions', 'reports': '/cashflow', 'tax_center': '/tax-center'}
+        expected = {'dashboard': '/dashboard', 'cards': '/banking/cards', 'rent': '/leases',
+                    'payments': '/leases', 'lease_agreements': '/lease_agreement',
+                    'tenants': '/tenants', 'loans': '/loans', 'statements': '/banking/statements',
+                    'transactions': '/transactions', 'reports': '/cashflow', 'tax_center': '/tax-center'}
         target = {'type': 'page', 'url': 'https://app.baselane.com/leases', 'id': 'tab1'}
         for section, path in expected.items():
             with self.subTest(section=section):

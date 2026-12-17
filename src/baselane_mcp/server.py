@@ -468,7 +468,7 @@ def navigate_browser_history(direction: str, sha256: str, confirm: bool = False,
 
 @mcp.tool()
 def navigate_browser_section(section: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
-    """Navigate to rent, statements, transactions, reports, or tax_center; unsaved work may be lost. Optional target_id selects a listed browser tab for this call."""
+    """Navigate to dashboard, cards, rent, payments, lease_agreements, tenants, loans, statements, transactions, reports, or tax_center; unsaved work may be lost. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
         return _navigate_browser_section(section, confirm)
 
