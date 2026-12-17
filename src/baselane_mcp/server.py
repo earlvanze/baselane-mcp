@@ -1097,10 +1097,10 @@ def review_saved_rent_invoice_aging(name: str, as_of_date: str, states: list[str
 
 @mcp.tool()
 def compare_saved_rent_invoice_snapshots(before_name: str, after_name: str, limit: int = 100,
-                                         offset: int = 0) -> dict[str, Any]:
-    """Compare two local invoice captures with identical filters, without a live request."""
+                                         offset: int = 0, allow_unverified_workspace: bool = False) -> dict[str, Any]:
+    """Compare captures with matching workspace and filters; older captures require explicit opt-in."""
     from baselane_mcp.saved_rent import compare
-    return compare(_local_state(), before_name, after_name, limit, offset)
+    return compare(_local_state(), before_name, after_name, limit, offset, allow_unverified_workspace)
 
 
 @mcp.tool()

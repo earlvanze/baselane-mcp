@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import json
 import os
-from baselane_mcp.baselane_views import invoices_by_due_date, invoices_by_payment_date
+from baselane_mcp.baselane_views import current_workspace, invoices_by_due_date, invoices_by_payment_date
 from baselane_mcp.connector import _private_file, _state_directory
 from baselane_mcp.operations import _date
 from baselane_mcp.rent_review import review_due_dates, review_payment_dates, review_invoice_aging
@@ -36,12 +36,15 @@ def save(state, name, request, date_type, start_date, end_date, lease_id=None, s
             raise FileExistsError('invoice snapshot already exists')
         started = datetime.now(timezone.utc).isoformat()
         collector = invoices_by_due_date if date_type == 'DUE_DATE' else invoices_by_payment_date
+        workspace_id = str(current_workspace(request)['workspace']['id'])
         source = collector(request, start_date, end_date, lease_id, state_filter)
+        if str(current_workspace(request)['workspace']['id']) != workspace_id:
+            raise ValueError('workspace changed during invoice capture')
         # Check the data again before creating a durable file.
         reviewer(source['invoices'], start_date, end_date)
         if source['count'] != len(source['invoices']):
             raise ValueError('invoice count does not match returned records')
-        capture = {'version': 1, 'date_type': date_type, 'start_date': start_date, 'end_date': end_date,
+        capture = {'version': 2, 'workspace_id': workspace_id, 'date_type': date_type, 'start_date': start_date, 'end_date': end_date,
                    'lease_id': lease_id, 'state_filter': state_filter, 'windows_read': source['windows_read'],
                    'capture_started_at': started, 'capture_finished_at': datetime.now(timezone.utc).isoformat(),
                    'invoices': source['invoices']}
@@ -72,7 +75,9 @@ def _read_capture(directory, name):
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
     with os.fdopen(fd, encoding='utf-8') as handle:
         capture = json.load(handle)
-    if not isinstance(capture, dict) or capture.get('version') != 1:
+    if (not isinstance(capture, dict) or capture.get('version') not in (1, 2)
+            or (capture.get('version') == 2 and (not isinstance(capture.get('workspace_id'), str)
+                                                  or not capture['workspace_id'].strip()))):
         raise ValueError('invalid saved invoice snapshot')
     return capture
 
@@ -83,7 +88,9 @@ def _load(state, name):
         return _read_capture(directory, name)
 
 
-def compare(state, before_name, after_name, limit=100, offset=0):
+def compare(state, before_name, after_name, limit=100, offset=0, allow_unverified_workspace=False):
+    if type(allow_unverified_workspace) is not bool:
+        raise ValueError('allow_unverified_workspace must be a boolean')
     compare_snapshots([], [], limit, offset)
     before_name, after_name = _name(before_name), _name(after_name)
     with _snapshots(_rent_state(state)) as directory:
@@ -92,6 +99,11 @@ def compare(state, before_name, after_name, limit=100, offset=0):
     scope_keys = ('date_type', 'start_date', 'end_date', 'lease_id', 'state_filter')
     if any(key not in before or key not in after or before[key] != after[key] for key in scope_keys):
         raise ValueError('invoice snapshot scopes must match')
+    verified = before.get('version') == 2 and after.get('version') == 2
+    if verified and before['workspace_id'] != after['workspace_id']:
+        raise ValueError('invoice snapshots belong to different workspaces')
+    if not verified and not allow_unverified_workspace:
+        raise ValueError('workspace identity is unavailable for an older invoice snapshot; pass allow_unverified_workspace=True only after checking its origin')
     for capture in (before, after):
         _reviewer(capture['date_type'])(capture.get('invoices'), capture['start_date'], capture['end_date'])
     result = compare_snapshots(before['invoices'], after['invoices'], limit, offset)
@@ -100,6 +112,7 @@ def compare(state, before_name, after_name, limit=100, offset=0):
             change['invoice'] = change.pop('transaction')
     result.update({'before_name': before_name, 'after_name': after_name,
                    'scope': {key: before[key] for key in scope_keys},
+                   'workspace_verified': verified,
                    'before_capture_finished_at': before.get('capture_finished_at'),
                    'after_capture_finished_at': after.get('capture_finished_at'),
                    'note': 'Captures may be incomplete or stale and can change during collection. '

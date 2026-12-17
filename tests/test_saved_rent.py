@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import tempfile
 import unittest
@@ -9,6 +10,11 @@ from baselane_mcp import saved_rent, server
 
 
 class SavedRentTests(unittest.TestCase):
+    def setUp(self):
+        mock = patch('baselane_mcp.saved_rent.current_workspace', return_value={'workspace': {'id': 'one'}})
+        mock.start()
+        self.addCleanup(mock.stop)
+
     def test_export_all_invoices_privately_offline_without_overwrite(self):
         rows = [{'id': str(i), 'dueDate': '2026-01-01', 'amount': '1.20',
                  'name': '=unsafe', 'propertyUnit': {'propertyId': 7, 'propertyName': '=unsafe'},
@@ -65,6 +71,7 @@ class SavedRentTests(unittest.TestCase):
             with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
                     patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
                 first = server.compare_saved_rent_invoice_snapshots('before', 'after', limit=1)
+                self.assertTrue(first['workspace_verified'])
                 rest = server.compare_saved_rent_invoice_snapshots('before', 'after', limit=2, offset=1)
                 self.assertEqual(first['counts'], {'added': 1, 'removed': 1, 'changed': 1})
                 self.assertTrue(first['truncated'])
@@ -77,6 +84,32 @@ class SavedRentTests(unittest.TestCase):
                     server.compare_saved_rent_invoice_snapshots('before', 'other')
                 with self.assertRaises(ValueError):
                     server.compare_saved_rent_invoice_snapshots('before', 'after', limit=0)
+
+    def test_compare_workspace_and_legacy_captures(self):
+        source = {'invoices': [], 'count': 0, 'windows_read': 1}
+        workspace = lambda value: {'workspace': {'id': value}}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            with patch('baselane_mcp.saved_rent.invoices_by_due_date', return_value=source), \
+                    patch('baselane_mcp.saved_rent.current_workspace', side_effect=[workspace('one'), workspace('two')]):
+                with self.assertRaisesRegex(ValueError, 'changed during'):
+                    saved_rent.save(state, 'changed', object(), 'DUE_DATE', '2026-01-01', '2026-01-31')
+            self.assertEqual(saved_rent.list_saved(state)['total'], 0)
+            with patch('baselane_mcp.saved_rent.invoices_by_due_date', return_value=source), \
+                    patch('baselane_mcp.saved_rent.current_workspace', side_effect=[workspace('one'), workspace('one'), workspace('two'), workspace('two')]):
+                for name in ('one', 'two'):
+                    saved_rent.save(state, name, object(), 'DUE_DATE', '2026-01-01', '2026-01-31')
+            with self.assertRaisesRegex(ValueError, 'different workspaces'):
+                saved_rent.compare(state, 'one', 'two', allow_unverified_workspace=True)
+            path = state / 'rent-invoices' / 'snapshots' / 'one.json'
+            capture = json.loads(path.read_text())
+            capture['version'] = 1
+            del capture['workspace_id']
+            path.write_text(json.dumps(capture))
+            self.assertEqual(saved_rent.inspect(state, 'one')['invoice_count'], 0)
+            with self.assertRaisesRegex(ValueError, 'older invoice snapshot'):
+                saved_rent.compare(state, 'one', 'two')
+            self.assertFalse(saved_rent.compare(state, 'one', 'two', allow_unverified_workspace=True)['workspace_verified'])
 
     def test_saved_aging_uses_selected_states_and_stable_pages_offline(self):
         rows = [
