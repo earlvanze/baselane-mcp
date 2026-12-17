@@ -115,11 +115,32 @@ def _proposal_digest(proposal):
     return hashlib.sha256(_json(proposal).encode('utf-8')).hexdigest()
 
 
-def prepare(index, intent):
+def _intent_id(value):
+    if value is not None and (not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value)):
+        raise ValueError('intent_id must contain 1 to 128 letters, digits, underscores or hyphens')
+
+
+def _tables(db):
+    db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+    db.execute('CREATE TABLE IF NOT EXISTS browser_click_resolutions (digest TEXT PRIMARY KEY, outcome TEXT NOT NULL, evidence TEXT NOT NULL, recorded_at TEXT NOT NULL)')
+
+
+def _check_repeat(db, proposal, matches):
+    for prior_json, status, resolution in db.execute('SELECT r.proposal, r.status, s.outcome FROM browser_click_receipts r LEFT JOIN browser_click_resolutions s ON r.digest = s.digest'):
+        prior = json.loads(prior_json)
+        if matches(prior):
+            if status not in ('applying', 'requested') or (status == 'applying' and resolution not in ('verified_applied', 'verified_not_applied')):
+                raise ValueError('an earlier click outcome is uncertain; investigate and resolve it before another action')
+            if not proposal.get('intent_id') or prior.get('intent_id') == proposal['intent_id']:
+                raise ValueError('a separate click action requires a distinct intent_id and approval')
+
+
+def prepare(index, intent, intent_id=None):
     if type(index) is not int or not 0 <= index <= 1_000_000_000:
         raise ValueError('index must be a nonnegative control index')
     if not isinstance(intent, str) or not intent.strip() or len(intent) > 2000:
         raise ValueError('intent must describe the action in 1 to 2000 characters')
+    _intent_id(intent_id)
     target = _browser_target()
     if isinstance(target, dict):
         return target
@@ -129,6 +150,8 @@ def prepare(index, intent):
         return result
     proposal = {'index':index, 'intent':intent.strip(), 'target_id':target_id,
                 'control':result['control'], 'snapshot':result['snapshot']}
+    if intent_id is not None:
+        proposal['intent_id'] = intent_id
     return {'proposal':proposal, 'sha256':_proposal_digest(proposal),
             'note':'Review the actual page and intended effect. The snapshot does not cover iframe, shadow DOM, application memory or server state.'}
 
@@ -136,7 +159,7 @@ def prepare(index, intent):
 def apply(state_dir, proposal, sha256, confirm=False):
     if confirm is not True:
         raise ValueError('explicit approval of this exact click is required')
-    if (not isinstance(proposal, dict) or set(proposal) != {'index','intent','target_id','control','snapshot'}
+    if (not isinstance(proposal, dict) or set(proposal) not in ({'index','intent','target_id','control','snapshot'}, {'index','intent','target_id','control','snapshot','intent_id'})
             or type(proposal['index']) is not int or not 0 <= proposal['index'] <= 1_000_000_000
             or not isinstance(proposal['intent'], str) or not proposal['intent'].strip() or len(proposal['intent']) > 2000
             or not isinstance(proposal['target_id'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', proposal['target_id'])
@@ -148,6 +171,9 @@ def apply(state_dir, proposal, sha256, confirm=False):
             or not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(_proposal_digest(proposal), sha256)):
         raise ValueError('invalid click proposal or digest')
+    _intent_id(proposal.get('intent_id'))
+    if 'intent_id' in proposal and proposal['intent_id'] is None:
+        raise ValueError('invalid click intent_id')
     target = _browser_target()
     if isinstance(target, dict):
         return target
@@ -155,13 +181,10 @@ def apply(state_dir, proposal, sha256, confirm=False):
     if target_id != proposal['target_id']:
         return {'error':'browser_target_changed'}
     with _database(state_dir) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        _tables(db)
         if db.execute('SELECT 1 FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone():
             raise ValueError('a receipt already exists for this click; investigate before retrying')
-        for (prior_json,) in db.execute('SELECT proposal FROM browser_click_receipts'):
-            prior = json.loads(prior_json)
-            if all(prior.get(key) == proposal[key] for key in ('target_id', 'index', 'snapshot')):
-                raise ValueError('this control and page snapshot already have a receipt; investigate before retrying')
+        _check_repeat(db, proposal, lambda prior: all(prior.get(key) == proposal[key] for key in ('target_id', 'index', 'snapshot')))
         db.execute('INSERT INTO browser_click_receipts VALUES (?, ?, ?)', (sha256, _json(proposal), 'applying'))
         db.commit()
         result = _run(port, target_id, {'mode':'apply', 'index':proposal['index'],
@@ -181,9 +204,13 @@ def receipt(state_dir, sha256):
     if not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256):
         raise ValueError('sha256 must be a lowercase SHA-256 digest')
     with _database(state_dir) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        _tables(db)
         row = db.execute('SELECT proposal, status FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone()
-    return {'sha256':sha256, 'receipt':None if row is None else {'proposal':json.loads(row[0]), 'status':row[1]}}
+        resolution = db.execute('SELECT outcome, evidence, recorded_at FROM browser_click_resolutions WHERE digest = ?', (sha256,)).fetchone()
+    item = None if row is None else {'proposal':json.loads(row[0]), 'status':row[1]}
+    if item is not None and resolution:
+        item['resolution'] = dict(zip(('outcome', 'evidence', 'recorded_at'), resolution))
+    return {'sha256':sha256, 'receipt':item}
 
 
 def receipts(state_dir, limit=50, offset=0):
@@ -191,10 +218,37 @@ def receipts(state_dir, limit=50, offset=0):
     if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
         raise ValueError('limit must be 1 to 100 and offset must be nonnegative')
     with _database(state_dir) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        _tables(db)
         total = db.execute('SELECT count(*) FROM browser_click_receipts').fetchone()[0]
-        rows = db.execute('SELECT digest, proposal, status FROM browser_click_receipts '
-                          'ORDER BY rowid DESC LIMIT ? OFFSET ?', (limit, offset)).fetchall()
-    return {'receipts':[{'sha256':digest, 'proposal':json.loads(proposal), 'status':status}
-                        for digest, proposal, status in rows],
+        rows = db.execute('SELECT r.digest, r.proposal, r.status, s.outcome, s.evidence, s.recorded_at FROM browser_click_receipts r LEFT JOIN browser_click_resolutions s ON r.digest = s.digest ORDER BY r.rowid DESC LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+    items = []
+    for digest, proposal, status, outcome, evidence, recorded_at in rows:
+        item = {'sha256':digest, 'proposal':json.loads(proposal), 'status':status}
+        if outcome is not None:
+            item['resolution'] = {'outcome':outcome, 'evidence':evidence, 'recorded_at':recorded_at}
+        items.append(item)
+    return {'receipts':items,
             'total':total, 'offset':offset, 'truncated':offset + limit < total}
+
+
+def resolve_receipt(state_dir, sha256, outcome, evidence, confirm=False):
+    if confirm is not True:
+        raise ValueError('explicit confirmation of this resolution is required')
+    if not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256):
+        raise ValueError('sha256 must be a lowercase SHA-256 digest')
+    if outcome not in ('verified_applied', 'verified_not_applied'):
+        raise ValueError('outcome must be verified_applied or verified_not_applied')
+    if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 4000:
+        raise ValueError('evidence must be a nonempty string of at most 4000 characters')
+    with _database(state_dir) as db:
+        _tables(db)
+        row = db.execute('SELECT status FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone()
+        if row is None or row[0] != 'applying':
+            raise ValueError('resolution requires an uncertain applying receipt')
+        if db.execute('SELECT 1 FROM browser_click_resolutions WHERE digest = ?', (sha256,)).fetchone():
+            raise ValueError('receipt already has a resolution')
+        db.execute("INSERT INTO browser_click_resolutions VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))", (sha256, outcome, evidence.strip()))
+        db.commit()
+    result = receipt(state_dir, sha256)
+    result['note'] = 'Resolution is a user assertion, not independent verification. A separate action requires a new preview and intent.'
+    return result

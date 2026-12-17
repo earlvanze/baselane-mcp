@@ -21,7 +21,7 @@ from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser
 from baselane_mcp.browser_scroll import scroll as _scroll_browser_viewport
 from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply as _apply_browser_key, receipt as _browser_key_receipt, receipts as _browser_key_receipts, resolve_receipt as _resolve_browser_key_receipt
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
-from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
+from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts, resolve_receipt as _resolve_browser_click_receipt
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
 from baselane_mcp.browser_upload import inspect as _inspect_browser_uploads, prepare as _prepare_browser_upload, apply as _apply_browser_upload, receipt as _browser_upload_receipt, receipts as _browser_upload_receipts
@@ -179,10 +179,10 @@ def resolve_browser_key_receipt(sha256: str, outcome: str, evidence: str, confir
 
 
 @mcp.tool(annotations=LIVE_READ)
-def prepare_browser_point_click(x: float, y: float, intent: str, target_id: str | None = None) -> dict[str, Any]:
+def prepare_browser_point_click(x: float, y: float, intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
     """Preview a click at fractions of the viewport width and height; review the screenshot and effect."""
     with _browser_target_context(target_id):
-        return _prepare_browser_point(x, y, intent)
+        return _prepare_browser_point(x, y, intent, intent_id)
 
 
 @mcp.tool()
@@ -193,10 +193,10 @@ def apply_browser_point_click(proposal: dict[str, Any], sha256: str, confirm: bo
 
 
 @mcp.tool(annotations=LIVE_READ)
-def prepare_browser_click(index: int, intent: str, target_id: str | None = None) -> dict[str, Any]:
+def prepare_browser_click(index: int, intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
     """Preview a visible button, link, table row or dialog option by control index; review the page and effect. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
-        return _prepare_browser_click(index, intent)
+        return _prepare_browser_click(index, intent, intent_id)
 
 
 @mcp.tool()
@@ -216,6 +216,12 @@ def get_browser_click_receipt(sha256: str) -> dict[str, Any]:
 def list_browser_click_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List private browser click receipts, including uncertain attempts."""
     return _browser_click_receipts(_local_state(), limit, offset)
+
+
+@mcp.tool()
+def resolve_browser_click_receipt(sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an independently investigated uncertain click; this assertion does not verify its effect."""
+    return _resolve_browser_click_receipt(_local_state(), sha256, outcome, evidence, confirm)
 
 
 @mcp.tool()
