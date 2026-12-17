@@ -38,8 +38,8 @@ _SCRIPT = _SCRIPT.replace(' el.click();', r''' const data = atob(args.content);
  const transfer = new DataTransfer();
  transfer.items.add(new File([uploadBytes], args.filename, {type:args.mime_type}));
  el.files = transfer.files;
- el.dispatchEvent(new Event('input', {bubbles:true}));
- el.dispatchEvent(new Event('change', {bubbles:true}));''')
+ el.dispatchEvent(new Event('input', {bubbles:true,composed:true}));
+ el.dispatchEvent(new Event('change', {bubbles:true,composed:true}));''')
 
 _INVENTORY = r'''(() => {
  if (location.origin !== 'https://app.baselane.com' || /^\/(login|signin)(\/|$)/i.test(location.pathname)) return {error:'wrong_page'};

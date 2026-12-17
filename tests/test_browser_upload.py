@@ -19,7 +19,7 @@ const fs=require('fs'); const scripts=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
 global.location={origin:'https://app.baselane.com',pathname:'/transactions',href:'https://app.baselane.com/transactions'};
 global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
-global.Event=class {constructor(type){this.type=type}};
+global.Event=class {constructor(type,options){this.type=type;Object.assign(this,options)}};
 global.File=class {constructor(parts,name){this.name=name}};
 global.DataTransfer=class {constructor(){this.files=[];this.items={add:f=>this.files.push(f)}}};
 const host={parentElement:null,closest:()=>false,getRootNode:()=>document};
@@ -28,7 +28,7 @@ const root={host,innerHTML:'original',getElementById:id=>id==='label'?{textConte
 host.shadowRoot=root;
 const field={tagName:'INPUT',type:'file',isConnected:true,disabled:false,multiple:true,labels:[],files:[],value:'',parentElement:null,
  getRootNode:()=>root,getAttribute:k=>k==='aria-labelledby'?'label':null,matches:()=>false,closest:()=>false,
- getClientRects:()=>[{}],dispatchEvent:()=>{}};
+ getClientRects:()=>[{}],events:[],dispatchEvent(e){this.events.push([e.type,e.bubbles,e.composed])}};
 global.document={documentElement:{outerHTML:'<html></html>'},querySelectorAll:s=>s==='*'?[host]:[],getElementById:()=>null};
 (async()=>{const inventory=eval(scripts.inventory);const top=await eval(scripts.top);const frame=await eval(scripts.frame);
  const applyArgs={mode:'apply',index:0,control:top.control,snapshot:top.snapshot,filename:'fixture.txt',mime_type:'text/plain',content:'YQ=='};
@@ -37,7 +37,7 @@ global.document={documentElement:{outerHTML:'<html></html>'},querySelectorAll:s=
  const frameApplied=await eval(scripts.frameTemplate.replace('ARGS',JSON.stringify(frameArgs)));
  root.innerHTML='changed'; const stale=await eval(scripts.topTemplate.replace('ARGS',JSON.stringify(applyArgs)));
  const frameStale=await eval(scripts.frameTemplate.replace('ARGS',JSON.stringify(frameArgs)));
- process.stdout.write(JSON.stringify({inventory,top,frame,applied,frameApplied,stale,frameStale,files:field.files.map(f=>f.name)}));})();
+ process.stdout.write(JSON.stringify({inventory,top,frame,applied,frameApplied,stale,frameStale,events:field.events,files:field.files.map(f=>f.name)}));})();
 '''
         scripts = {'inventory': _INVENTORY.replace('OFFSET', '0').replace('LIMIT', '100'),
                    'top': _SCRIPT.replace('ARGS', json.dumps({'mode':'preview','index':0}), 1),
@@ -55,6 +55,7 @@ global.document={documentElement:{outerHTML:'<html></html>'},querySelectorAll:s=
         self.assertEqual(value['stale'], {'error':'page_changed'})
         self.assertEqual(value['frameStale'], {'error':'page_changed'})
         self.assertEqual(value['files'], ['frame.txt'])
+        self.assertEqual(value['events'], [['input', True, True], ['change', True, True]] * 2)
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_preview_select_and_changed_page(self):
