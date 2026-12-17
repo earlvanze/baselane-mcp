@@ -18,7 +18,7 @@ if _CLICKABLE not in _CLICK_SCRIPT or ' el.click();' not in _CLICK_SCRIPT:
     raise RuntimeError('browser control script is incompatible with keyboard workflow')
 _SCRIPT = _CLICK_SCRIPT.replace(_CLICKABLE, "if (typeof el.focus !== 'function') return {error:'not_focusable'};")
 _SCRIPT = _SCRIPT.replace(' el.click();', """ el.focus({preventScroll:true});
- if (!valid() || document.activeElement !== el || capture() !== before || !el.isConnected)
+ if (!valid() || (el.getRootNode?.().activeElement || document.activeElement) !== el || capture() !== before || !el.isConnected)
    return {error:'focus_changed_page'};""").replace("return {status:'requested'};", "return {status:'ready'};")
 _SCRIPT_ERRORS = _ERRORS | {'not_focusable', 'focus_changed_page'}
 

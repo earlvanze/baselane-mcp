@@ -11,7 +11,7 @@ class TableRowTests(unittest.TestCase):
     def test_control_indexes_share_the_same_selector(self):
         scripts = (browser_controls._SCRIPT, browser_click._SCRIPT, browser_field_value._SCRIPT,
                    browser_form_state._SCRIPT, browser_options._SCRIPT)
-        selectors = [re.search(r"querySelectorAll\('([^']*button, a\[href\][^']*)'\)", script).group(1) for script in scripts]
+        selectors = [re.search(r"shadowQuery\('([^']*button, a\[href\][^']*)'\)", script).group(1) for script in scripts]
         self.assertEqual(len(set(selectors)), 1)
         self.assertIn('tbody tr', selectors[0])
         self.assertIn('[role="row"]', selectors[0])

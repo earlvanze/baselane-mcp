@@ -4,6 +4,7 @@ import time
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_shadow import extend as _extend_shadow
 from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
@@ -39,6 +40,8 @@ _SCRIPT = r'''(() => {
    disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true', read_only:!!el.readOnly || el.getAttribute('aria-readonly') === 'true'};
 })()'''
 
+
+_SCRIPT = _extend_shadow(_SCRIPT)
 
 def inspect_browser_field_value(index):
     """Read one visible text field; the result may contain private, untrusted data."""

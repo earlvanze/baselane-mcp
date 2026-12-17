@@ -4,6 +4,7 @@ import time
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_shadow import extend as _extend_shadow
 from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
@@ -31,6 +32,8 @@ _SCRIPT = r'''(() => {
  return {status:'ok', label, multiple:!!el.multiple, total:el.options.length, offset:args.offset, options};
 })()'''
 
+
+_SCRIPT = _extend_shadow(_SCRIPT)
 
 def inspect(index, offset=0, limit=100):
     if type(index) is not int or not 0 <= index <= 1_000_000_000 or type(offset) is not int or not 0 <= offset <= 1_000_000_000:

@@ -44,8 +44,8 @@ _SCRIPT = _SCRIPT.replace("el.click();", """if (el.tagName === 'INPUT' && ['chec
    if (el.checked !== (args.value === 'true')) el.click();
  } else if (editable) {
    el.textContent = args.value;
-   el.dispatchEvent(new Event('input', {bubbles:true}));
-   el.dispatchEvent(new Event('change', {bubbles:true}));
+   el.dispatchEvent(new Event('input', {bubbles:true, composed:true}));
+   el.dispatchEvent(new Event('change', {bubbles:true, composed:true}));
  } else {
    if (el.tagName === 'SELECT' && el.multiple) {
      for (const option of el.options) option.selected = args.value.includes(option.value);
@@ -54,8 +54,8 @@ _SCRIPT = _SCRIPT.replace("el.click();", """if (el.tagName === 'INPUT' && ['chec
      el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, args.value);
    }
-   el.dispatchEvent(new Event('input', {bubbles:true}));
-   el.dispatchEvent(new Event('change', {bubbles:true}));
+   el.dispatchEvent(new Event('input', {bubbles:true, composed:true}));
+   el.dispatchEvent(new Event('change', {bubbles:true, composed:true}));
  }""")
 _ERRORS = _ERRORS | {'not_editable', 'invalid_value'}
 

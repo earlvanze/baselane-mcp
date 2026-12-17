@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_shadow import extend as _extend_shadow
 from baselane_mcp.connector import _NoRedirect
 
 _SCRIPT = r'''(() => {
@@ -48,6 +49,8 @@ _SCRIPT = r'''(() => {
  return {status:'ok', total:nodes.length, offset, controls};
 })()'''
 
+
+_SCRIPT = _extend_shadow(_SCRIPT)
 
 def _browser_pages():
     """Read eligible local Baselane page targets without returning query strings."""
