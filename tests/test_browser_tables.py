@@ -19,9 +19,14 @@ global.getComputedStyle = e => ({display:'block', visibility:'visible', opacity:
 function element(opts={}) {return {parentElement:null, getClientRects:()=>[1],
  closest:selector => selector.startsWith('[hidden]') && opts.hidden ? {} :
    selector.startsWith('script') && opts.editable ? {} : null, ...opts};}
-const visible = element(), hidden = element({hidden:true}), input = element({editable:true});
+const ancestor = selector => selector.startsWith('tr,') ? row : selector.startsWith('table,') ? table : null;
+const visible = element({closest: ancestor});
+const hidden = element({closest: selector => selector.startsWith('[hidden]') ? {} : ancestor(selector)});
+const input = element({closest: selector => selector.startsWith('script') ? {} : ancestor(selector)});
+const nested = element({closest: selector => selector.startsWith('tr,') ? {} : null});
 function cell(nodes) {return element({nodes, closest: selector => selector.startsWith('tr,') ? row : null});}
-const cells = [cell([{nodeValue:'Revenue',parentElement:visible},{nodeValue:'secret',parentElement:hidden}]),
+const cells = [cell([{nodeValue:'Revenue',parentElement:visible},{nodeValue:'secret',parentElement:hidden},
+                     {nodeValue:'nested row',parentElement:nested}]),
  cell([{nodeValue:'123',parentElement:visible},{nodeValue:'input secret',parentElement:input}])];
 const table = element({querySelectorAll:()=>[row]});
 const row = element({closest: selector => selector.startsWith('table,') ? table : null, querySelectorAll:()=>cells});
