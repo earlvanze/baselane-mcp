@@ -11,6 +11,39 @@ from baselane_mcp.browser_form_entry import _SCRIPT, apply, prepare, receipt, re
 
 class FormEntryTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_contenteditable_preview_apply_and_protected_children(self):
+        harness = r'''
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://app.baselane.com',pathname:'/rent',href:'https://app.baselane.com/rent'};
+global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
+global.Event=class {constructor(type){this.type=type}};
+const el={tagName:'DIV',isContentEditable:true,isConnected:true,disabled:false,textContent:'old',events:[],
+ getAttribute:k=>k==='aria-label'?'Notes':k==='aria-readonly'&&data.readonly?'true':null,
+ getClientRects:()=>[1],closest:()=>null,matches:()=>false,querySelector:()=>data.protected?{}:null,
+ dispatchEvent(e){this.events.push(e.type)}};
+global.document={documentElement:{outerHTML:data.changed?'<html>changed</html>':'<html>same</html>'},
+ querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),text:el.textContent,events:el.events})))();
+'''
+        def execute(args, **flags):
+            script = _SCRIPT.replace('ARGS', json.dumps(args), 1)
+            output = subprocess.run(['node', '-e', harness], input=json.dumps({'script':script, **flags}),
+                                    text=True, capture_output=True, check=True, timeout=10)
+            return json.loads(output.stdout)
+        preview = execute({'mode':'preview','index':0,'value':'new'})
+        self.assertEqual(preview['text'], 'old')
+        self.assertEqual(preview['result']['control']['label'], 'Notes')
+        args = {'mode':'apply','index':0,'value':'new','control':preview['result']['control'],
+                'snapshot':preview['result']['snapshot']}
+        applied = execute(args)
+        self.assertEqual((applied['text'],applied['events'],applied['result']['status']),
+                         ('new',['input','change'],'requested'))
+        self.assertEqual(execute(args, changed=True)['result'], {'error':'page_changed'})
+        for flag in ('readonly','protected'):
+            self.assertEqual(execute(args, **{flag:True})['result'], {'error':'not_editable'})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_preview_apply_and_stale_page(self):
         harness = r'''
 const fs = require('fs'); const input = JSON.parse(fs.readFileSync(0,'utf8'));

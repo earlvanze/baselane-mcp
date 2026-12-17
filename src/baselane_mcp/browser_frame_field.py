@@ -12,16 +12,16 @@ _FIELD = _CONTROLS.replace('PAGE_OFFSET', 'CONTROL_INDEX').replace('PAGE_LIMIT',
 _FIELD = _FIELD[:_FIELD.index(' return {origin:location.origin')] + r'''
  const el=nodes[CONTROL_INDEX], control=controls[0];
  if (!el || !control) return {error:'control_not_found'};
- const type=el.tagName==='TEXTAREA' ? 'textarea' : (el.type||'').toLowerCase();
- if (!(el.tagName==='TEXTAREA' || (el.tagName==='INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
+ const type=el.isContentEditable ? 'contenteditable' : el.tagName==='TEXTAREA' ? 'textarea' : (el.type||'').toLowerCase();
+ if (!(el.isContentEditable || el.tagName==='TEXTAREA' || (el.tagName==='INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
  const referenced=(el.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent||'').join(' ');
  const markers=[el.name,el.id,el.getAttribute('aria-label'),referenced,el.getAttribute('placeholder'),...(el.labels||[])].join(' ');
  const labelText=[...(el.labels||[])].map(x=>x.innerText||'').join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete||'') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(markers+' '+labelText)) return {error:'sensitive_field'};
- const value=el.value||'';
+ const value=(el.isContentEditable ? el.textContent : el.value)||'';
  return {origin:location.origin,status:'ok',index:CONTROL_INDEX,type,label:control.label,value:value.slice(0,10000),
-   truncated:value.length>10000,disabled:control.disabled,read_only:!!el.readOnly};
+   truncated:value.length>10000,disabled:control.disabled,read_only:!!el.readOnly || el.getAttribute('aria-readonly')==='true'};
 })()'''
 
 
@@ -52,7 +52,7 @@ def inspect(frame_index, index):
                 raise ValueError('frame changed')
         if (set(value) != {'origin','status','index','type','label','value','truncated','disabled','read_only'}
                 or value['status'] != 'ok' or type(value['index']) is not int or value['index'] != index
-                or value['type'] not in ('text','search','email','tel','url','textarea')
+                or value['type'] not in ('text','search','email','tel','url','textarea','contenteditable')
                 or not isinstance(value['label'], str) or len(value['label']) > 300
                 or not isinstance(value['value'], str) or len(value['value']) > 10000
                 or not all(type(value[k]) is bool for k in ('truncated','disabled','read_only'))):

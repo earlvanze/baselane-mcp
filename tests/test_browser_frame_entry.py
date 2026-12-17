@@ -16,6 +16,29 @@ from baselane_mcp.server import prepare_browser_frame_field
 
 
 class FrameEntryTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required')
+    def test_contenteditable_in_frame(self):
+        harness = r'''
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+global.Event=class{constructor(type){this.type=type}};
+const el={tagName:'DIV',isContentEditable:true,isConnected:true,disabled:false,parentElement:null,textContent:'old',innerText:'private old text',events:[],
+ getAttribute:k=>k==='aria-label'?'Notes':k==='role'?'textbox':null,closest:()=>null,matches:()=>false,querySelector:()=>null,
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40}),dispatchEvent(e){this.events.push(e.type)}};
+global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),text:el.textContent,events:el.events})))();
+'''
+        def execute(args):
+            output=subprocess.run(['node','-e',harness],input=json.dumps({'script':_SCRIPT.replace('ARGS',json.dumps(args),1)}),
+                                  text=True,capture_output=True,check=True,timeout=10)
+            return json.loads(output.stdout)
+        preview=execute({'mode':'preview','index':0,'value':'new'})
+        self.assertEqual(preview['result']['control']['label'],'Notes')
+        args={'mode':'apply','index':0,'value':'new','control':preview['result']['control'],'snapshot':preview['result']['snapshot']}
+        self.assertEqual(execute(args),{'result':{'status':'requested'},'text':'new','events':['input','change']})
+
     def test_simultaneous_field_requests_dispatch_once(self):
         preview={'status':'ok','control':{'kind':'input:text','label':'Description','disabled':False},'snapshot':'a'*64}
         entered,release=threading.Event(),threading.Event()

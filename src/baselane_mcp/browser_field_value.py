@@ -16,7 +16,7 @@ _SCRIPT = r'''(() => {
    for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
    return true;
  };
- const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="combobox"], [role="dialog"] div[tabindex="-1"]')]
+ const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, [contenteditable]:not([contenteditable="false"]), tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="combobox"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => {
      const style = getComputedStyle(el);
      return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el) &&
@@ -25,17 +25,17 @@ _SCRIPT = r'''(() => {
    });
  const el = controls[CONTROL_INDEX];
  if (!el) return {error:'control_not_found'};
- const type = el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || '').toLowerCase();
- if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
+ const type = el.isContentEditable ? 'contenteditable' : el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || '').toLowerCase();
+ if (!(el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text','search','email','tel','url'].includes(type)))) return {error:'not_text_field'};
  const labelText = [...(el.labels || [])].map(x => x.innerText || '').join(' ');
  const markers = [el.name, el.id, el.getAttribute('aria-label'), referencedLabel(el), el.getAttribute('placeholder'), labelText].join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete || '') ||
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(markers)) return {error:'sensitive_field'};
  const label = (referencedLabel(el) || el.getAttribute('aria-label') || labelText || el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
- const text = el.value || '';
+ const text = (el.isContentEditable ? el.textContent : el.value) || '';
  if (!valid()) return {error:'wrong_page'};
  return {status:'ok', index:CONTROL_INDEX, type, label, value:text.slice(0,10000), truncated:text.length > 10000,
-   disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true', read_only:!!el.readOnly};
+   disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true', read_only:!!el.readOnly || el.getAttribute('aria-readonly') === 'true'};
 })()'''
 
 
@@ -65,7 +65,7 @@ def inspect_browser_field_value(index):
                     return {'error': value['error']}
                 if (set(value) == {'status', 'index', 'type', 'label', 'value', 'truncated', 'disabled', 'read_only'}
                     and value['status'] == 'ok' and type(value['index']) is int and value['index'] == index
-                    and value['type'] in ('text', 'search', 'email', 'tel', 'url', 'textarea')
+                    and value['type'] in ('text', 'search', 'email', 'tel', 'url', 'textarea', 'contenteditable')
                     and isinstance(value['label'], str) and len(value['label']) <= 300
                     and isinstance(value['value'], str) and len(value['value']) <= 10000
                     and all(type(value[k]) is bool for k in ('truncated', 'disabled', 'read_only'))):
