@@ -8,14 +8,15 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
- const allowed = el => {
-   // closest() does not cross a shadow boundary; check every host as well.
-   for (let node = el; node; node = node.getRootNode()?.host || null) {
+ const allowed = (el, assigned = false) => {
+   // Follow the rendered tree across assigned slots and shadow hosts.
+   for (let node = el; node;) {
      if (node.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i]), [hidden], [inert], [aria-hidden="true"]')) return false;
-     for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
-       if (ancestor.tagName === 'SLOT' && ancestor.assignedNodes().length) return false;
-       if (getComputedStyle(ancestor).opacity === '0') return false;
-     }
+     if (node.tagName === 'SLOT' && !assigned && node.assignedNodes().length) return false;
+     const style = getComputedStyle(node);
+     if (style.opacity === '0' || style.display === 'none' || style.visibility !== 'visible') return false;
+     assigned = !!node.assignedSlot;
+     node = node.assignedSlot || node.parentElement || node.getRootNode()?.host || null;
    }
    return true;
  };
@@ -40,7 +41,7 @@ _SCRIPT = r'''(() => {
    // under a shadow host is not rendered, even though its host has a box.
    const parent = node.parentElement || node.parentNode?.host;
    if (parent?.shadowRoot && node.parentNode === parent && !node.assignedSlot) continue;
-   if (!parent || !allowed(parent)) continue;
+   if (!parent || !allowed(parent) || (node.assignedSlot && !allowed(node.assignedSlot, true))) continue;
    const style = getComputedStyle(parent);
    if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none') continue;
    const part = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
