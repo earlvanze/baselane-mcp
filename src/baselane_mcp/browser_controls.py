@@ -35,12 +35,8 @@ _SCRIPT = r'''(() => {
 })()'''
 
 
-def inspect_browser_controls(offset=0, limit=200):
-    """List one page of visible controls; labels may contain private information."""
-    if type(offset) is not int or not 0 <= offset <= 1_000_000_000:
-        raise ValueError('offset must be an integer nonnegative and at most one billion')
-    if type(limit) is not int or not 1 <= limit <= 200:
-        raise ValueError('limit must be an integer between 1 and 200')
+def _browser_target():
+    """Select exactly one local, signed-in-looking Baselane tab."""
     try:
         port = int(os.environ.get('BASELANE_CDP_PORT', '9222'))
         if not 1 <= port <= 65535:
@@ -76,6 +72,19 @@ def inspect_browser_controls(offset=0, limit=200):
     target_id = pages[0].get('id')
     if not isinstance(target_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', target_id):
         return {'error': 'invalid_browser_target'}
+    return port, target_id
+
+
+def inspect_browser_controls(offset=0, limit=200):
+    """List one page of visible controls; labels may contain private information."""
+    if type(offset) is not int or not 0 <= offset <= 1_000_000_000:
+        raise ValueError('offset must be an integer nonnegative and at most one billion')
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('limit must be an integer between 1 and 200')
+    target = _browser_target()
+    if isinstance(target, dict):
+        return target
+    port, target_id = target
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
                      close_timeout=1, max_size=1000000, proxy=None) as ws:
