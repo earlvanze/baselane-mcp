@@ -60,6 +60,7 @@ from baselane_mcp.baselane_views import card_summary as _card_summary
 from baselane_mcp.baselane_views import all_cards as _all_cards
 from baselane_mcp.baselane_views import lease_agreements as _lease_agreements
 from baselane_mcp.baselane_views import lease_agreement_detail as _lease_agreement_detail
+from baselane_mcp.baselane_views import lease_agreement_documents as _lease_agreement_documents
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
@@ -592,6 +593,12 @@ def list_live_lease_agreements() -> dict[str, Any]:
 def get_live_lease_agreement(agreement_id: str) -> dict[str, Any]:
     """Read an agreement's signing and upload status, excluding service tokens."""
     return _lease_agreement_detail(Connector.from_environment()._request, agreement_id)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def list_live_lease_agreement_documents(agreement_id: str) -> dict[str, Any]:
+    """List private document metadata for a lease agreement; does not download files."""
+    return _lease_agreement_documents(Connector.from_environment()._request, agreement_id)
 
 
 @mcp.tool(annotations=LIVE_READ)

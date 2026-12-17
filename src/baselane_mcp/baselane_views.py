@@ -51,6 +51,11 @@ LEASE_AGREEMENTS = '''query getLeaseAgreements {
 LEASE_AGREEMENT_DETAIL = '''query getLeaseAgreement($id: ID!) {
   leaseAgreement(id: $id) { id state isSigned manuallyUploaded isMigrated documentName }
 }'''
+LEASE_DOCUMENTS = '''query Documents($entityId: String!) {
+  fetchDocuments(entityId: $entityId) {
+    id documentEntityId documentEntityType name fileExtension size isUploaded isDeleted createdAt updatedAt
+  }
+}'''
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
@@ -173,6 +178,26 @@ def lease_agreement_detail(request: Callable, agreement_id: str) -> dict[str, An
                    for field in ('state', 'documentName'))):
         raise RetagError('lease agreement detail response is incomplete')
     return {'lease_agreement': {field: result[field] for field in fields}}
+
+
+def lease_agreement_documents(request: Callable, agreement_id: str) -> dict[str, Any]:
+    if (not isinstance(agreement_id, str) or not agreement_id or len(agreement_id) > 256
+            or agreement_id != agreement_id.strip()):
+        raise ValueError('agreement_id must be a nonempty ID without surrounding whitespace')
+    documents = _read(request, 'Documents', LEASE_DOCUMENTS, {'entityId': agreement_id}, 'fetchDocuments', list)
+    fields = ('id', 'documentEntityId', 'documentEntityType', 'name', 'fileExtension', 'size',
+              'isUploaded', 'isDeleted', 'createdAt', 'updatedAt')
+    result = []
+    for doc in documents:
+        if (not isinstance(doc, dict) or any(field not in doc for field in fields)
+                or type(doc['id']) not in (str, int) or not str(doc['id']).strip()
+                or type(doc['documentEntityId']) not in (str, int)
+                or str(doc['documentEntityId']) != agreement_id
+                or any(type(doc[field]) not in (str, int, float, bool, type(None))
+                       for field in fields)):
+            raise RetagError('lease document response is incomplete or inconsistent')
+        result.append({field: doc[field] for field in fields})
+    return {'documents': result}
 
 
 def card_summary(request: Callable, page: int, page_size: int, include_hidden: bool) -> dict[str, Any]:
