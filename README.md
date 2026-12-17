@@ -95,6 +95,10 @@ Use the full path to the executable from the Python environment where the packag
 
 Restart the client, then call `get_auth_status` to check configuration and `verify_connector_authentication` for a read-only connection check. Offline tools can run without the `env` section. A configured status alone does not establish that the session is valid.
 
+### Limit the exposed tool catalog
+
+The server exposes its full tool catalog by default. To reduce the number of tools presented to a client, set `BASELANE_TOOL_ALLOWLIST` in that MCP server's `env` to comma-separated exact tool names, such as `get_auth_status,verify_connector_authentication,list_live_bank_balances`. Restart the client after changing it. Both discovery and calls are limited to the named tools; empty, duplicate, or unknown names stop startup. Include every tool needed for a workflow, including preview, apply, and receipt tools where applicable. This setting reduces the catalog, but is not an authorization boundary against anyone who can change the server environment or launch their own process.
+
 ## Optional agent skill
 
 The repository's [SKILL.md](SKILL.md) provides workflow guidance for agents that support skills. To install it, create a `baselane-mcp` directory in your agent's skills directory and copy `SKILL.md` into it, following your agent's instructions for the location and any reload required. For example, on a Unix-like system, if your agent uses `~/.agents/skills`:
