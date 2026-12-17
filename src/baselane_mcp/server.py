@@ -19,6 +19,7 @@ from baselane_mcp.browser_validation import inspect as _inspect_browser_validati
 from baselane_mcp.browser_frames import inspect as _inspect_browser_frames
 from baselane_mcp.browser_frame_controls import inspect as _inspect_browser_frame_controls
 from baselane_mcp.browser_frame_text import inspect as _inspect_browser_frame_text
+from baselane_mcp.browser_frame_tables import inspect as _inspect_browser_frame_table
 from baselane_mcp.browser_frame_field import inspect as _inspect_browser_frame_field
 from baselane_mcp.browser_frame_options import inspect as _inspect_browser_frame_options
 from baselane_mcp.browser_frame_state import inspect as _inspect_browser_frame_state
@@ -156,6 +157,14 @@ def inspect_browser_frame_text(index: int, offset: int = 0, limit: int = 5000, t
     """Read visible text inside a selected embedded frame; results may be private and untrusted."""
     with _browser_target_context(target_id):
         return _inspect_browser_frame_text(index, offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_frame_table(frame_index: int, table_index: int = 0, offset: int = 0, limit: int = 20,
+                                target_id: str | None = None, include_aria_hidden: bool = False) -> dict[str, Any]:
+    """Read visible table cells in an embedded frame; results may be private and untrusted."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_frame_table(frame_index, table_index, offset, limit, include_aria_hidden)
 
 
 @mcp.tool(annotations=LIVE_READ)

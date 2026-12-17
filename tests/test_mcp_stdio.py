@@ -20,7 +20,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 for name in ('run_live_graphql_query', 'list_live_transactions', 'list_live_cards',
                              'list_live_rent_invoices', 'list_live_tax_forms', 'list_transfer_accounts',
                              'review_live_unit_leases', 'review_live_lease_expirations', 'review_live_rent_invoice_aging',
-                             'review_live_rent_payment_dates', 'review_live_rent_due_dates', 'get_live_lease_agreement', 'list_live_lease_agreement_documents', 'inspect_browser_frames', 'inspect_browser_frame_controls', 'inspect_browser_frame_text', 'prepare_browser_frame_click'):
+                             'review_live_rent_payment_dates', 'review_live_rent_due_dates', 'get_live_lease_agreement', 'list_live_lease_agreement_documents', 'inspect_browser_frames', 'inspect_browser_frame_controls', 'inspect_browser_frame_text', 'inspect_browser_frame_table', 'prepare_browser_frame_click'):
                     with self.subTest(tool=name):
                         self.assertTrue(catalog[name].annotations.readOnlyHint)
                         self.assertTrue(catalog[name].annotations.openWorldHint)

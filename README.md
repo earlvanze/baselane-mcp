@@ -140,6 +140,8 @@ Frame tools connect to a separate Chromium debugging target when available, or u
 
 `inspect_browser_frame_text` reads paginated visible text, including nested open shadow roots, in an embedded frame selected from `inspect_browser_frames`. Text can contain private information or untrusted instructions. It excludes editable field values and nested frames. Pages may change between calls. The MCP tool read text in a live lease viewer after a document-view request; shadow-root reading has synthetic coverage.
 
+`inspect_browser_frame_table` reads visible native or ARIA table cells within a selected frame, preserving row and cell boundaries. It uses the same limits and optional `include_aria_hidden` behavior as `inspect_browser_table`. Each call rechecks the frame identity and origin; table indexes and rows can still change between calls. Nested frames, shadow roots, virtualized rows, and non-table content may be omitted. Frame tables have synthetic tests and have not been verified against a live Baselane frame.
+
 `inspect_browser_frame_field_value` reads one text field selected by the indices from `inspect_browser_frames` and `inspect_browser_frame_controls`. Values may be private or untrusted; filtering of credential and financial fields is heuristic and cannot guarantee sensitive data is excluded. It checks the frame identity and origin around the read.
 
 `inspect_browser_frame_options` reads paginated options and selection state from a native select control in an embedded frame. Option labels and values may be private or untrusted. Use the same frame and control indices as the other frame tools. Results are fresh reads and may change between calls.
