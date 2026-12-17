@@ -48,6 +48,18 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
         self.assertEqual(execute(args, refuse=True)['result'], {'error':'focus_changed_page'})
         self.assertEqual(execute(args, change=True)['result'], {'error':'focus_changed_page'})
 
+    def test_finds_frame_loader_and_rejects_missing_documents(self):
+        tree = {'frameTree':{'frame':{'id':'top','loaderId':'main'}, 'childFrames':[
+            {'frame':{'id':'frame','loaderId':'frame-document'}}]}}
+        with patch.object(frame_key, '_call', return_value=tree):
+            self.assertEqual(frame_key._frame_loader(object(), 'frame', 1), 'frame-document')
+            with self.assertRaises(ValueError):
+                frame_key._frame_loader(object(), 'missing', 1)
+        tree['frameTree']['childFrames'][0]['frame'].pop('loaderId')
+        with patch.object(frame_key, '_call', return_value=tree):
+            with self.assertRaises(ValueError):
+                frame_key._frame_loader(object(), 'frame', 1)
+
     def test_receipt_blocks_uncertain_repeat_and_records_success(self):
         p = self.proposal
         with tempfile.TemporaryDirectory() as d, patch.object(frame_key, '_browser_target', return_value=(9222,'tab')):
