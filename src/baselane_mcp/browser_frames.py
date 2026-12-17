@@ -6,6 +6,7 @@ import time
 from websockets.sync.client import connect
 
 from baselane_mcp.browser_controls import _browser_target
+from baselane_mcp.browser_shadow import _HELPERS
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
@@ -35,6 +36,11 @@ _SCRIPT = r'''(() => {
  if (!valid()) return {error:'wrong_page'};
  return {status:'ok', total:nodes.length, offset, frames};
 })()'''
+
+_SCRIPT = _SCRIPT.replace('(() => {', '(() => {' + _HELPERS, 1)
+_SCRIPT = _SCRIPT.replace("[...document.querySelectorAll('iframe')]", "shadowQuery('iframe')")
+_SCRIPT = _SCRIPT.replace("el.closest('[hidden], [inert], [aria-hidden=\"true\"]')", 'hiddenInTree(el)')
+_SCRIPT = _SCRIPT.replace('node = node.parentElement)', 'node = node.assignedSlot || node.parentElement || node.getRootNode?.()?.host || null)')
 
 
 def inspect(offset=0, limit=100):

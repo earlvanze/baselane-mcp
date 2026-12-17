@@ -5,12 +5,42 @@ import unittest
 from unittest.mock import patch
 
 from baselane_mcp.browser_frames import _SCRIPT, inspect
+from baselane_mcp.browser_frame_controls import _FRAME
 from baselane_mcp.server import inspect_browser_frames
 from baselane_mcp.browser_controls import _configured_target_id
 from test_statements import socket
 
 
 class FrameTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_open_shadow_frame_inventory_and_selection_share_indices(self):
+        harness = r'''
+const fs=require('fs'); const scripts=JSON.parse(fs.readFileSync(0,'utf8'));
+global.location={origin:'https://app.baselane.com',pathname:'/leases',href:'https://app.baselane.com/leases'};
+global.innerWidth=500; global.innerHeight=400;
+global.getComputedStyle=x=>({display:x.hidden?'none':'block',visibility:'visible',opacity:'1'});
+const rect={left:0,top:0,right:100,bottom:100,width:100,height:100};
+const element=(title,root)=>({tagName:'IFRAME',parentElement:null,closest:()=>false,
+ getRootNode:()=>root,getAttribute:k=>k==='title'?title:null,getBoundingClientRect:()=>rect});
+const host={parentElement:null,closest:()=>false,getRootNode:()=>document};
+const hiddenHost={...host,hidden:true};
+const root={host,querySelectorAll:s=>s==='iframe'?[shadow]:[]};
+const hiddenRoot={host:hiddenHost,querySelectorAll:s=>s==='iframe'?[hidden]:[]};
+host.shadowRoot=root; hiddenHost.shadowRoot=hiddenRoot;
+const documentFrame=element('document',null), shadow=element('shadow',root), hidden=element('hidden',hiddenRoot);
+global.document={querySelectorAll:s=>s==='*'?[host,hiddenHost]:s==='iframe'?[documentFrame]:[]};
+documentFrame.getRootNode=()=>document;
+const inventory=eval(scripts.inventory), selected=eval(scripts.select);
+process.stdout.write(JSON.stringify({inventory, selected:selected===shadow}));
+'''
+        scripts = {'inventory': _SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100'),
+                   'select': _FRAME.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100').replace('FRAME_INDEX', '1')}
+        result = subprocess.run(['node', '-e', harness], input=json.dumps(scripts), text=True,
+                                encoding='utf-8', capture_output=True, check=True, timeout=10)
+        value = json.loads(result.stdout)
+        self.assertEqual([frame['title'] for frame in value['inventory']['frames']], ['document', 'shadow'])
+        self.assertTrue(value['selected'])
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_inventory_omits_urls_and_clips_to_viewport(self):
         harness = r'''
