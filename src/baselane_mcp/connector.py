@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import stat
+import sys
 import urllib.error
 import urllib.request
 import uuid
@@ -96,7 +97,7 @@ def _read_batches(identifiers, request_batch):
 
 
 class Connector:
-    def __init__(self, credential_file: Path | None, state_dir: Path, expected_workspace_id: str | None = None):
+    def __init__(self, credential_file: Path | None, state_dir: Path, expected_workspace_id: str | None = None, max_response_bytes: int = 2_000_000):
         if (credential_file is not None and not credential_file.is_absolute()) or not state_dir.is_absolute():
             raise RetagError('credential file and state directory must be absolute paths')
         self.credential_file = credential_file
@@ -104,6 +105,9 @@ class Connector:
         if expected_workspace_id is not None and (not isinstance(expected_workspace_id, str) or not expected_workspace_id or expected_workspace_id.strip() != expected_workspace_id):
             raise RetagError('BASELANE_EXPECTED_WORKSPACE_ID must be a nonempty workspace ID without surrounding whitespace')
         self.expected_workspace_id = expected_workspace_id
+        if type(max_response_bytes) is not int or not 1 <= max_response_bytes < sys.maxsize:
+            raise RetagError('response byte limit must be a positive integer below the platform maximum')
+        self.max_response_bytes = max_response_bytes
 
     @classmethod
     def from_environment(cls) -> Connector:
@@ -111,7 +115,10 @@ class Connector:
         state = os.environ.get('BASELANE_STATE_DIR')
         if not credentials or not state:
             raise RetagError('set BASELANE_HEADERS_FILE and BASELANE_STATE_DIR to private absolute paths')
-        return cls(Path(credentials), Path(state), os.environ.get('BASELANE_EXPECTED_WORKSPACE_ID'))
+        raw_limit = os.environ.get('BASELANE_MAX_RESPONSE_BYTES', '2000000')
+        if not re.fullmatch(r'[0-9]{1,19}', raw_limit):
+            raise RetagError('BASELANE_MAX_RESPONSE_BYTES must be a positive integer below the platform maximum')
+        return cls(Path(credentials), Path(state), os.environ.get('BASELANE_EXPECTED_WORKSPACE_ID'), int(raw_limit))
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.credential_file is None:
@@ -155,9 +162,9 @@ class Connector:
                 headers['x-idempotency-key'] = request_key
             req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(), headers=headers, method='POST')
             with opener.open(req, timeout=30) as response:
-                raw = response.read(2_000_001)
-            if len(raw) > 2_000_000:
-                raise ResponseTooLarge('Baselane response exceeds the 2 MB connector limit')
+                raw = response.read(self.max_response_bytes + 1)
+            if len(raw) > self.max_response_bytes:
+                raise ResponseTooLarge('Baselane response exceeds the configured connector byte limit')
             result = json.loads(raw)
             if payload.get('operationName') == 'createTransfer' and is_bank_otp_challenge(result):
                 raise BankOtpChallenge()

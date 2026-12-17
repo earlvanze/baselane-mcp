@@ -1,5 +1,6 @@
 import os
 import json
+import io
 import re
 import sqlite3
 import sys
@@ -83,6 +84,34 @@ class ConnectorTests(unittest.TestCase):
                     os.environ['BASELANE_EXPECTED_WORKSPACE_ID'] = invalid
                     with self.assertRaises(RetagError):
                         Connector.from_environment()
+
+    def test_response_limit_configuration(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            env = {'BASELANE_HEADERS_FILE': str(base / 'headers'), 'BASELANE_STATE_DIR': str(base / 'state')}
+            with patch.dict(os.environ, env, clear=True):
+                self.assertEqual(Connector.from_environment().max_response_bytes, 2_000_000)
+                os.environ['BASELANE_MAX_RESPONSE_BYTES'] = '2500000'
+                self.assertEqual(Connector.from_environment().max_response_bytes, 2_500_000)
+                for invalid in ('', '0', '-1', '1.0', ' 10', str(sys.maxsize)):
+                    os.environ['BASELANE_MAX_RESPONSE_BYTES'] = invalid
+                    with self.subTest(value=invalid), self.assertRaises(RetagError):
+                        Connector.from_environment()
+            for invalid in (True, 0, sys.maxsize):
+                with self.subTest(value=invalid), self.assertRaises(RetagError):
+                    Connector(None, base / 'state', max_response_bytes=invalid)
+
+    def test_configured_response_limit_accepts_large_response_and_enforces_boundary(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root); headers = base / 'headers.json'; headers.write_text('{}'); headers.chmod(0o600)
+            body = json.dumps({'data': {'value': 'x' * 2_000_000}}).encode()
+            opener = MagicMock(); opener.open.side_effect = lambda *args, **kwargs: io.BytesIO(body)
+            with patch('baselane_mcp.connector.windows_private', return_value=True), patch('baselane_mcp.connector.urllib.request.build_opener', return_value=opener):
+                with self.assertRaises(ResponseTooLarge):
+                    Connector(headers, base / 'state')._request({'operationName': 'AnyOperation'})
+                self.assertEqual(len(Connector(headers, base / 'state', max_response_bytes=len(body))._request({'operationName': 'AnyOperation'})['data']['value']), 2_000_000)
+                with self.assertRaises(ResponseTooLarge):
+                    Connector(headers, base / 'state', max_response_bytes=len(body) - 1)._request({'operationName': 'AnyOperation'})
 
     def test_oversized_response_has_distinct_error_without_retry(self):
         with tempfile.TemporaryDirectory() as root:
