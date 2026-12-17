@@ -13,7 +13,7 @@ _STATE = _STATE[:_STATE.index(' return {origin:location.origin')] + r'''
  const el=nodes[CONTROL_INDEX], control=controls[0];
  if (!el || !control) return {error:'control_not_found'};
  const role=el.getAttribute('role'), type=(el.type||'').toLowerCase();
- const referenced=(el.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent||'').join(' ');
+ const referenced=referencedLabel(el);
  const markers=[el.name,el.id,el.getAttribute('aria-label'),referenced,el.getAttribute('placeholder'),...[...(el.labels||[])].map(x=>x.innerText||'')].join(' ');
  if (/(?:one-time-code|password|cc-)/i.test(el.autocomplete||'') || /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(markers)) return {error:'sensitive_field'};
  let kind,state;

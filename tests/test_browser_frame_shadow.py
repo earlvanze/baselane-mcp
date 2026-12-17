@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import unittest
 
-from baselane_mcp import browser_frame_click, browser_frame_controls, browser_frame_entry, browser_frame_field
+from baselane_mcp import browser_frame_click, browser_frame_controls, browser_frame_entry, browser_frame_field, browser_frame_state
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute browser scripts')
@@ -32,13 +32,14 @@ global.document={documentElement:{outerHTML:'<html>stable</html>'},querySelector
  field.value='changed';let stale=await eval(scripts.click.replace('ARGS',JSON.stringify({mode:'apply',index:1,control:preview.control,snapshot:preview.snapshot})));
  let edit=await eval(scripts.entry.replace('ARGS',JSON.stringify({mode:'preview',index:0,value:'new'})));
  let applied=await eval(scripts.entry.replace('ARGS',JSON.stringify({mode:'apply',index:0,value:'new',control:edit.control,snapshot:edit.snapshot})));
- label.textContent='Bank account number';let sensitive=eval(scripts.field);
- process.stdout.write(JSON.stringify({inventory,read,stale,applied,sensitive,value:field.value,events:field.events.map(e=>[e.type,e.bubbles,e.composed])}));
+ let edited=field.value;label.textContent='Bank account number';let sensitive=eval(scripts.field);field.type='number';field.value='123456';let sensitiveState=eval(scripts.state);
+ process.stdout.write(JSON.stringify({inventory,read,stale,applied,sensitive,sensitiveState,edited,events:field.events.map(e=>[e.type,e.bubbles,e.composed])}));
 })().catch(e=>{console.error(e);process.exit(1)});
 '''
         scripts = {
             'inventory': browser_frame_controls._CONTROLS.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '100'),
             'field': browser_frame_field._FIELD.replace('CONTROL_INDEX', '0'),
+            'state': browser_frame_state._STATE.replace('CONTROL_INDEX', '0'),
             'click': browser_frame_click._CLICK,
             'entry': browser_frame_entry._SCRIPT,
         }
@@ -48,6 +49,7 @@ global.document={documentElement:{outerHTML:'<html>stable</html>'},querySelector
         self.assertEqual(value['read']['value'], 'before')
         self.assertEqual(value['stale'], {'error': 'page_changed'})
         self.assertEqual(value['applied'], {'status': 'requested'})
-        self.assertEqual(value['value'], 'new')
+        self.assertEqual(value['edited'], 'new')
         self.assertEqual(value['sensitive'], {'error': 'sensitive_field'})
+        self.assertEqual(value['sensitiveState'], {'error': 'sensitive_field'})
         self.assertEqual(value['events'], [['input', True, True], ['change', True, True]])
