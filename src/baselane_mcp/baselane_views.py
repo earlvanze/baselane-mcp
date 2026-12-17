@@ -27,6 +27,15 @@ TENANT_SCREENINGS = '''query GetTenantScreenings($input: TenantScreeningFilter!)
     noOfApplications noOfSubmittedApplications applications { applicationStatus }
   }
 }'''
+CARD_SUMMARY = '''query CardSummary($page: Float, $pageSize: Float, $filter: CardFilter) {
+  cardSummary(input: {page: $page, pageSize: $pageSize, filter: $filter}) {
+    page pageSize total
+    cardFinancials { dailySpent mtdSpent ytdCashBack }
+    data { id externalId bankAccountId accountName isPhysical last4Digits nickname cardStatus
+      propertyId unitId tagId entityId limit { amount frequency }
+      cardFinancials { dailySpent mtdSpent ytdCashBack } }
+  }
+}'''
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
@@ -111,6 +120,21 @@ def tenant_screenings(request: Callable) -> dict[str, Any]:
     if any(not isinstance(item, dict) for item in screenings):
         raise RetagError('tenant screening response is incomplete')
     return {'tenant_screenings': screenings}
+
+
+def card_summary(request: Callable, page: int, page_size: int, include_hidden: bool) -> dict[str, Any]:
+    if type(page) is not int or page < 1 or type(page_size) is not int or not 1 <= page_size <= 100:
+        raise ValueError('page must be positive and page_size must be between 1 and 100')
+    if type(include_hidden) is not bool:
+        raise ValueError('include_hidden must be a boolean')
+    result = _read(request, 'CardSummary', CARD_SUMMARY,
+                   {'page': page, 'pageSize': page_size, 'filter': {'includeHiddenCards': include_hidden}},
+                   'cardSummary', dict)
+    if (not isinstance(result.get('data'), list) or
+            any(not isinstance(item, dict) for item in result['data']) or
+            any(type(result.get(key)) is not int or result[key] < 0 for key in ('page', 'pageSize', 'total'))):
+        raise RetagError('card summary response is incomplete')
+    return {'card_summary': result}
 
 
 def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:

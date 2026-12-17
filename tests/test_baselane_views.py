@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings
+from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.graphql_mutation import prepare
@@ -13,6 +13,20 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_card_summary_forwards_paging_and_fails_closed(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'cardSummary': {'data': [{'last4Digits': '1234'}], 'page': 2, 'pageSize': 9, 'total': 10}}}
+        self.assertEqual(card_summary(request, 2, 9, True)['card_summary']['total'], 10)
+        self.assertEqual(calls[0]['variables'], {'page': 2, 'pageSize': 9, 'filter': {'includeHiddenCards': True}})
+        for page, size, hidden in ((0, 9, False), (1, 0, False), (True, 9, False), (1, 9, 1)):
+            with self.subTest(page=page, size=size, hidden=hidden), self.assertRaises(ValueError):
+                card_summary(request, page, size, hidden)
+        for value in (None, {}, {'data': [None], 'page': 1, 'pageSize': 9, 'total': 1}):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                card_summary(lambda _: {'data': {'cardSummary': value}}, 1, 9, False)
+
     def test_tenant_screening_inventory_and_invalid_response(self):
         calls = []
         def request(payload):
