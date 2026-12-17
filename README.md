@@ -2,6 +2,8 @@
 
 A Model Context Protocol server for Baselane. Review ledgers and balances, search transactions, prepare accounting entries, retag or split transactions, and prepare internal cash transfers. Live changes use explicit preview and confirmation workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
 
+This independent integration is licensed under the [MIT License](LICENSE). The license covers this project's code; it does not license Baselane's proprietary service, software, or trademarks. Baselane's [Terms of Use](https://www.baselane.com/legal/general-agreements/terms-of-use) apply separately and include restrictions on reverse engineering and automated scraping. Review the terms and any permissions applicable to your use.
+
 ## Install and run
 
 Requires Python 3.11 or newer on Windows or a Unix-like system, plus Git. Installation includes the Windows security library when needed. Create a virtual environment and install the server in it:
