@@ -32,7 +32,7 @@ _SCRIPT = r'''(() => {
  const allowed = new Set(['number', 'date', 'month', 'week', 'time', 'datetime-local', 'checkbox', 'radio']);
  const nodes = controls.filter(el => {
    const role = el.getAttribute?.('role');
-   const aria = !['INPUT','SELECT'].includes(el.tagName) && ['option','checkbox','radio','switch','menuitemcheckbox','menuitemradio','tab'].includes(role);
+   const aria = (role === 'combobox' && el.tagName !== 'SELECT') || (!['INPUT','SELECT'].includes(el.tagName) && ['option','checkbox','radio','switch','menuitemcheckbox','menuitemradio','tab'].includes(role));
    if (!(el.tagName === 'INPUT' || el.tagName === 'SELECT' || aria)) return false;
    const style = getComputedStyle(el);
    const type = (el.type || '').toLowerCase();
@@ -45,14 +45,14 @@ _SCRIPT = r'''(() => {
  });
  const rows = nodes.slice(offset, offset + limit).map(el => {
    const role = el.getAttribute('role');
-   const aria = !['INPUT','SELECT'].includes(el.tagName) && ['option','checkbox','radio','switch','menuitemcheckbox','menuitemradio','tab'].includes(role);
+   const aria = (role === 'combobox' && el.tagName !== 'SELECT') || (!['INPUT','SELECT'].includes(el.tagName) && ['option','checkbox','radio','switch','menuitemcheckbox','menuitemradio','tab'].includes(role));
    const type = aria ? 'aria:' + role : el.tagName === 'SELECT' ? 'select' : (el.type || '').toLowerCase();
    const label = (referencedLabel(el) || el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
-     (el.tagName === 'INPUT' ? el.getAttribute('placeholder') : '') || (aria ? el.innerText : '') || '')
+     (el.tagName === 'INPUT' ? el.getAttribute('placeholder') : '') || (aria && role !== 'combobox' ? el.innerText : '') || '')
      .replace(/\s+/g, ' ').trim().slice(0, 300);
    let state;
    if (aria) {
-     const raw = el.getAttribute(role === 'option' || role === 'tab' ? 'aria-selected' : 'aria-checked');
+     const raw = el.getAttribute(role === 'combobox' ? 'aria-expanded' : role === 'option' || role === 'tab' ? 'aria-selected' : 'aria-checked');
      state = raw === 'true' ? true : raw === 'false' ? false : raw === 'mixed' && ['checkbox','menuitemcheckbox'].includes(role) ? 'mixed' : null;
    } else if (type === 'select') state = [...el.selectedOptions].map(x => (x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300)).slice(0, 20);
    else if (type === 'checkbox' || type === 'radio') state = !!el.checked;
@@ -102,7 +102,7 @@ def inspect_browser_form_state(offset=0, limit=100):
                         return False
                     if kind in ('checkbox', 'radio'):
                         return type(state) is bool
-                    if kind in ('aria:option', 'aria:tab', 'aria:checkbox', 'aria:radio', 'aria:switch', 'aria:menuitemcheckbox', 'aria:menuitemradio'):
+                    if kind in ('aria:option', 'aria:tab', 'aria:combobox', 'aria:checkbox', 'aria:radio', 'aria:switch', 'aria:menuitemcheckbox', 'aria:menuitemradio'):
                         return state is None or type(state) is bool or (kind in ('aria:checkbox', 'aria:menuitemcheckbox') and state == 'mixed')
                     if kind == 'select':
                         return isinstance(state, list) and len(state) <= 20 and all(isinstance(s, str) and len(s) <= 300 for s in state)
