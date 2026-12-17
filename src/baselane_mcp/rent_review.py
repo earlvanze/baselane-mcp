@@ -184,7 +184,7 @@ def review_lease_expirations(leases, start_date, end_date, limit=100, offset=0):
                      'Missing end dates are counted separately; verify renewal terms and source completeness.')}
 
 
-def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False):
+def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, property_id=None, include_amounts=False, unit_id=None):
     as_of = _date(as_of_date)
     if not isinstance(invoices, list):
         raise ValueError('invoices must be a list')
@@ -196,6 +196,8 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
         raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
     if property_id is not None and (not isinstance(property_id, str) or not property_id.strip()):
         raise ValueError('property_id must be a nonempty string or null')
+    if unit_id is not None and (not isinstance(unit_id, str) or not unit_id.strip()):
+        raise ValueError('unit_id must be a nonempty string or null')
     if type(include_amounts) is not bool:
         raise ValueError('include_amounts must be a boolean')
 
@@ -217,6 +219,9 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
         if state not in states:
             continue
         unit = invoice.get('propertyUnit')
+        invoice_unit_id = unit.get('unitId') if isinstance(unit, dict) else None
+        if unit_id is not None and (type(invoice_unit_id) not in (str, int) or str(invoice_unit_id) != unit_id):
+            continue
         invoice_property_id = unit.get('propertyId') if isinstance(unit, dict) else None
         if type(invoice_property_id) not in (str, int) or not str(invoice_property_id).strip():
             invoice_property_id = None
@@ -250,7 +255,7 @@ def review_invoice_aging(invoices, as_of_date, states, limit=100, offset=0, prop
         for key, group in properties.items():
             group['gross_invoice_amount'] = _format_cents(sum(property_amounts[key].values()))
             group['gross_amount_by_bucket'] = {bucket: _format_cents(value) for bucket, value in property_amounts[key].items()}
-    result = {'as_of_date': as_of_date, 'states': states, 'property_id': property_id, 'source_rows': len(invoices),
+    result = {'as_of_date': as_of_date, 'states': states, 'property_id': property_id, 'unit_id': unit_id, 'source_rows': len(invoices),
             'matched': len(matches), 'bucket_counts': buckets,
             'property_breakdown': [properties[key] for key in sorted(properties, key=lambda key: (key is None, key or ''))],
             'offset': offset,

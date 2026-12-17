@@ -793,9 +793,9 @@ def get_live_rent_invoice_summary() -> dict[str, Any]:
 @mcp.tool()
 def review_rent_invoice_aging(invoices: list[dict[str, Any]], as_of_date: str, states: list[str],
                               limit: int = 100, offset: int = 0, property_id: str | None = None,
-                              include_amounts: bool = False) -> dict[str, Any]:
+                              include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
     """Review past-due invoices in supplied current records, optionally for one property."""
-    return _review_invoice_aging(invoices, as_of_date, states, limit, offset, property_id, include_amounts)
+    return _review_invoice_aging(invoices, as_of_date, states, limit, offset, property_id, include_amounts, unit_id)
 
 
 @mcp.tool()
@@ -803,7 +803,7 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str | None = None, li
                                    offset: int = 0, due_date_start: str | None = None,
                                    lease_id: str | None = None, property_id: str | None = None,
                                    include_amounts: bool = False,
-                                   invoice_states: list[str] | None = None) -> dict[str, Any]:
+                                   invoice_states: list[str] | None = None, unit_id: str | None = None) -> dict[str, Any]:
     """Review current invoices by Baselane group and/or individual invoice states."""
     # Validate caller arguments before making a live request.
     if state is not None and (not isinstance(state, str) or not state.strip()):
@@ -811,7 +811,7 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str | None = None, li
     if state is None and invoice_states is None:
         raise ValueError('provide a Baselane state filter or individual invoice_states')
     _review_invoice_aging([], as_of_date, invoice_states if invoice_states is not None else [state],
-                          limit, offset, property_id, include_amounts)
+                          limit, offset, property_id, include_amounts, unit_id)
     if due_date_start is not None and _date(due_date_start) > _date(as_of_date):
         raise ValueError('due_date_start must not follow as_of_date')
     if lease_id is not None and (not isinstance(lease_id, str) or not lease_id.strip()):
@@ -835,7 +835,7 @@ def review_live_rent_invoice_aging(as_of_date: str, state: str | None = None, li
             raise ValueError('invoice is outside the requested lease')
         actual_states.add(invoice['state'])
     selected_states = invoice_states if invoice_states is not None else sorted(actual_states) or [state]
-    result = _review_invoice_aging(source['invoices'], as_of_date, selected_states, limit, offset, property_id, include_amounts)
+    result = _review_invoice_aging(source['invoices'], as_of_date, selected_states, limit, offset, property_id, include_amounts, unit_id)
     result['states'] = sorted(actual_states)
     result['baselane_filter_state'] = state
     if invoice_states is not None:
@@ -1026,10 +1026,10 @@ def export_saved_rent_invoice_snapshot_csv(name: str, output_path: str) -> dict[
 @mcp.tool()
 def review_saved_rent_invoice_aging(name: str, as_of_date: str, states: list[str], limit: int = 100,
                                     offset: int = 0, property_id: str | None = None,
-                                    include_amounts: bool = False) -> dict[str, Any]:
+                                    include_amounts: bool = False, unit_id: str | None = None) -> dict[str, Any]:
     """Review current invoice states in a saved due-date capture, without a live request."""
     from baselane_mcp.saved_rent import review_aging
-    return review_aging(_local_state(), name, as_of_date, states, limit, offset, property_id, include_amounts)
+    return review_aging(_local_state(), name, as_of_date, states, limit, offset, property_id, include_amounts, unit_id)
 
 
 @mcp.tool()
