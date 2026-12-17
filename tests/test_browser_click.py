@@ -53,6 +53,7 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
             self.assertEqual(prepared['proposal']['control']['label'], 'Edit')
         proposal, digest = prepared['proposal'], prepared['sha256']
         with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private', return_value=True), \
              patch('baselane_mcp.browser_click._browser_target', return_value=(9222, 'tab')), \
              patch('baselane_mcp.browser_click._run', return_value={'error':'browser_request_failed'}) as run:
             with self.assertRaises(ValueError):
