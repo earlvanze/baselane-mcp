@@ -25,7 +25,7 @@ global.location={origin:'https://vendor.example',href:'https://vendor.example/fo
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 global.Event=class{constructor(type){this.type=type}};
 const el={tagName:'DIV',isContentEditable:true,isConnected:true,disabled:false,parentElement:null,textContent:'old',innerText:'private old text',events:[],
- getAttribute:k=>k==='aria-label'?'Notes':k==='role'?'textbox':null,closest:()=>null,matches:()=>false,querySelector:()=>null,
+ getAttribute:k=>k==='aria-label'?'Notes':k==='role'?'textbox':k==='contenteditable'?'true':null,closest:()=>null,matches:()=>false,querySelector:()=>null,
  getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40}),dispatchEvent(e){this.events.push(e.type)}};
 global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
 (async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),text:el.textContent,events:el.events})))();
