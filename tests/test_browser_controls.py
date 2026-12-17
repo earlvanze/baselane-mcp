@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from baselane_mcp.browser_controls import _SCRIPT, inspect_browser_controls
+from baselane_mcp.browser_controls import _SCRIPT, _browser_target, inspect_browser_controls, list_browser_tabs
 from test_statements import opener, socket
 
 
@@ -50,6 +50,31 @@ process.stdout.write(JSON.stringify(eval(script)));
         with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([target])), \
              patch('baselane_mcp.browser_controls.connect', return_value=socket(value)):
             self.assertEqual(inspect_browser_controls()['error'], 'browser_request_failed')
+
+    def test_explicit_tab_selection_and_privacy(self):
+        pages = [
+            {'type':'page', 'url':'https://app.baselane.com/rent?secret=private#fragment', 'id':'rent-tab'},
+            {'type':'page', 'url':'https://app.baselane.com/transactions', 'id':'transactions-tab'},
+            {'type':'page', 'url':'https://example.com/', 'id':'external'},
+            {'type':'page', 'url':'https://app.baselane.com/login', 'id':'login'},
+        ]
+        with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener(pages)), \
+             patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'rent-tab'}):
+            self.assertEqual(_browser_target(), (9222, 'rent-tab'))
+            self.assertEqual(list_browser_tabs(), {'tabs':[
+                {'target_id':'rent-tab', 'path':'/rent'},
+                {'target_id':'transactions-tab', 'path':'/transactions'}]})
+        with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener(pages)):
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'external'}):
+                self.assertEqual(_browser_target(), {'error':'selected_browser_tab_not_found'})
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'missing'}):
+                self.assertEqual(_browser_target(), {'error':'selected_browser_tab_not_found'})
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'../bad'}):
+                self.assertEqual(_browser_target(), {'error':'invalid_cdp_target_id'})
+            with patch.dict('os.environ', {'BASELANE_CDP_TARGET_ID':'rent-tab'}):
+                with patch('baselane_mcp.browser_controls.urllib.request.build_opener', return_value=opener([pages[0],pages[0]])):
+                    self.assertEqual(_browser_target(), {'error':'multiple_baselane_tabs'})
+                    self.assertEqual(list_browser_tabs(), {'error':'invalid_browser_target'})
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_large_page_can_be_paged_without_exposing_values(self):
