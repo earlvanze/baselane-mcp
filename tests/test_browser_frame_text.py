@@ -15,8 +15,8 @@ class FrameTextTests(unittest.TestCase):
     def test_text_pagination_excludes_editable_content(self):
         harness = r'''
 const fs=require('fs');global.location={origin:'https://vendor.example',pathname:'/document'};
-global.NodeFilter={SHOW_TEXT:4};global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
-function node(value, excluded=false){return {nodeValue:value,parentElement:{closest:()=>excluded?{}:null,getClientRects:()=>[1]}}}
+global.NodeFilter={SHOW_ELEMENT:1,SHOW_TEXT:4};global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
+function node(value, excluded=false){return {nodeValue:value,parentElement:{getRootNode:()=>({}),closest:()=>excluded?{}:null,getClientRects:()=>[1]}}}
 const nodes=[node('Lease viewer'),node('PRIVATE INPUT',true),node('😀 ready')];
 global.document={body:{},createTreeWalker:()=>({nextNode:()=>nodes.shift()||null})};
 process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
