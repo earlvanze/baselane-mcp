@@ -73,7 +73,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
             result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression,'role':role,'disabled':disabled}),
                                     text=True, encoding='utf-8', capture_output=True, check=True, timeout=30)
             return json.loads(result.stdout)
-        for role in ('checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'):
+        for role in ('link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'):
             with self.subTest(role=role):
                 preview = execute({'mode':'preview','index':0},role)
                 self.assertEqual(preview['result']['control']['kind'], 'role:' + role)
@@ -89,6 +89,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
         scripts = [_SCRIPT, browser_controls._SCRIPT, browser_field_value._SCRIPT, browser_form_state._SCRIPT, browser_options._SCRIPT]
         selectors = [re.search(r"shadowQuery\('(button,.*?)'\)", script).group(1) for script in scripts]
         self.assertEqual(len(set(selectors)), 1)
+        self.assertIn('[role="link"]', selectors[0])
         self.assertIn('[role="option"]', selectors[0])
         self.assertIn('[role="combobox"]', selectors[0])
 

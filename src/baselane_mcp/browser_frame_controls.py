@@ -29,7 +29,7 @@ _CONTROLS = r'''(() => {
    const r=el.getBoundingClientRect();
    return r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight;
  };
- const getNodes=()=>[...document.querySelectorAll('button,a[href],input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="checkbox"],[role="radio"],[role="switch"],[role="option"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="tab"],[role="combobox"]')]
+ const getNodes=()=>[...document.querySelectorAll('button,a[href],input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[role="option"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="tab"],[role="combobox"]')]
    .filter(el => visible(el) && !(el.tagName === 'INPUT' && ['hidden','password','file'].includes((el.type||'').toLowerCase())));
  const nodes=getNodes();
  const controls=nodes.slice(offset,offset+limit).map(el => {

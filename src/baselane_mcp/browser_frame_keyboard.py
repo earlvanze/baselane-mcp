@@ -13,7 +13,7 @@ from baselane_mcp.browser_frame_controls import _call, _frame_identity
 from baselane_mcp.browser_keyboard import _arguments, _key_params, _tables
 from baselane_mcp.graphql_mutation import _database, _json
 
-_CHECK = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};"
+_CHECK = "const role=el.getAttribute('role');\n if (!['BUTTON','A'].includes(el.tagName) && !['button','link','checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'].includes(role)) return {error:'not_clickable'};"
 if _CHECK not in _CLICK or "el.click(); return {status:'requested'};" not in _CLICK:
     raise RuntimeError('frame control script is incompatible with keyboard workflow')
 _SCRIPT = _CLICK.replace(_CHECK, "if (typeof el.focus !== 'function') return {error:'not_focusable'};")

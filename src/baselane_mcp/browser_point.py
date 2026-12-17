@@ -35,7 +35,7 @@ _SCRIPT = r'''(async () => {
  };
  if (!hit || ancestors(hit).some(node => node.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]')))
    return {error:'point_unavailable'};
- const target = hit.closest('button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"]') || hit;
+ const target = hit.closest('button, a[href], input, select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"]') || hit;
  if (hit.isContentEditable || target.isContentEditable || target.querySelector('[contenteditable]:not([contenteditable="false" i])') ||
      ancestors(target).some(node => node.closest('[disabled], [aria-disabled="true"]')) || target.matches(':disabled') ||
      (target.tagName === 'INPUT' && !['button','submit','checkbox','radio'].includes((target.type || '').toLowerCase())) ||
