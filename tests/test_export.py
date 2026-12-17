@@ -116,3 +116,13 @@ class ExportTests(unittest.TestCase):
             self.assertFalse(path.exists())
             with self.assertRaises(ValueError):
                 export_transactions(lambda _: self.fail('unexpected request'), Path('relative.json'))
+
+    def test_nonfinite_values_do_not_leave_invalid_json_export(self):
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            for value in (float('nan'), float('inf'), float('-inf')):
+                path = Path(root) / 'ledger.json'
+                rows = [{'id': '1', 'amount': 1}, {'id': '2', 'amount': value}]
+                request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    export_transactions(request, path)
+                self.assertFalse(path.exists())
