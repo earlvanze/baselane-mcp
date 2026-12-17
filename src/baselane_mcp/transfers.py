@@ -386,10 +386,14 @@ def list_active_transfer_accounts(graphql_runner: GraphQLRunner) -> list[dict[st
 
 
 def _load_state(path: Path) -> dict[str, Any]:
-    if not path.exists():
+    from baselane_mcp.connector import _private_file
+    if not os.path.lexists(path):
         return {"version": 1, "transfers": {}}
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        _private_file(path)
+        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        with os.fdopen(fd, encoding='utf-8') as handle:
+            payload = json.load(handle)
     except (OSError, json.JSONDecodeError) as exc:
         raise TransferStateError(f"cannot read transfer state at {path}") from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("transfers"), dict):
@@ -399,19 +403,21 @@ def _load_state(path: Path) -> dict[str, Any]:
 
 def _write_state(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        prefix=path.name + ".",
-        dir=path.parent,
-        delete=False,
-    ) as handle:
-        json.dump(payload, handle, indent=2, sort_keys=True)
-        handle.write("\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-        temporary_path = Path(handle.name)
-    os.replace(temporary_path, path)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", prefix=path.name + ".",
+            dir=path.parent, delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
     if os.name != 'nt':
         dir_fd = os.open(path.parent, os.O_RDONLY)
         try:
@@ -502,11 +508,16 @@ def record_transfer_reconciliation(*, confirmation_token: str, outcome: str, evi
 
 @contextmanager
 def _state_lock(path: Path) -> Iterator[None]:
+    from baselane_mcp.connector import _private_file, _state_directory
     lock_path = path.with_suffix(path.suffix + ".lock")
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path.open("a", encoding="utf-8") as handle:
-        with locked(handle.fileno()):
+    _state_directory(lock_path.parent)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        _private_file(lock_path)
+        with locked(fd):
             yield
+    finally:
+        os.close(fd)
 
 
 def _account_by_transfer_id(
