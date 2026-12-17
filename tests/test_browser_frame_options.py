@@ -11,6 +11,12 @@ from baselane_mcp.server import inspect_browser_frame_options
 
 
 class FrameOptionsTests(unittest.TestCase):
+    def setUp(self):
+        # These tests mock CDP command responses; connection routing has its own tests.
+        isolation = patch('baselane_mcp.browser_frame_connection._isolated_context', side_effect=lambda session, frame_id: session)
+        isolation.start()
+        self.addCleanup(isolation.stop)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_select_pagination_and_disabled_group(self):
         harness = r'''

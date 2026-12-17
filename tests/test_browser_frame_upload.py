@@ -14,6 +14,12 @@ from baselane_mcp.browser_upload import receipt, resolve_receipt
 
 
 class FrameUploadTests(unittest.TestCase):
+    def setUp(self):
+        # These tests mock CDP command responses; connection routing has its own tests.
+        isolation = patch('baselane_mcp.browser_frame_connection._isolated_context', side_effect=lambda session, frame_id: session)
+        isolation.start()
+        self.addCleanup(isolation.stop)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_script_selects_files_and_rejects_stale_or_nonmultiple(self):
         harness = r'''
