@@ -1,5 +1,7 @@
 """Exercise the installed server through the real MCP stdio protocol."""
 import sys
+import os
+import subprocess
 import unittest
 
 from mcp import ClientSession, StdioServerParameters
@@ -39,6 +41,28 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                                                  {'proposal': {}, 'sha256': 'x', 'confirm': False})
                 self.assertTrue(result.isError)
                 self.assertIn('explicit confirmation', result.content[0].text)
+
+    async def test_invalid_allowlist_rejects_startup(self):
+        for value in ('', 'get_auth_status,', 'get_auth_status,get_auth_status', 'unknown_tool'):
+            with self.subTest(value=value):
+                env = dict(os.environ, BASELANE_TOOL_ALLOWLIST=value)
+                process = subprocess.run([sys.executable, '-m', 'baselane_mcp.server'], env=env,
+                                         stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertIn(b'BASELANE_TOOL_ALLOWLIST', process.stderr)
+
+    async def test_allowlist_limits_discovery_and_invocation(self):
+        env = dict(os.environ, BASELANE_TOOL_ALLOWLIST='get_auth_status, review_ledger')
+        params = StdioServerParameters(command=sys.executable, args=['-m', 'baselane_mcp.server'], env=env)
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                self.assertEqual({tool.name for tool in (await session.list_tools()).tools},
+                                 {'get_auth_status', 'review_ledger'})
+                result = await session.call_tool('review_ledger', {'rows': []})
+                self.assertFalse(result.isError)
+                result = await session.call_tool('review_unit_leases', {'leases': [], 'unit_id': 'unit'})
+                self.assertTrue(result.isError)
 
     async def test_transfer_eligibility_through_stdio_with_synthetic_accounts(self):
         # The child server gets a synthetic connector; no session or money is used.

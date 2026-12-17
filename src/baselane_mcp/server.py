@@ -1482,6 +1482,19 @@ def get_cash_transfer_status(confirmation_token: str) -> dict[str, Any]:
 
 
 def main() -> None:
+    # Select tools before starting stdio so discovery and invocation agree.
+    raw_tools = os.environ.get('BASELANE_TOOL_ALLOWLIST')
+    if raw_tools is not None:
+        import asyncio
+        requested = [name.strip() for name in raw_tools.split(',')]
+        if any(not name for name in requested) or len(requested) != len(set(requested)):
+            raise ValueError('BASELANE_TOOL_ALLOWLIST must contain distinct comma-separated tool names')
+        available = {tool.name for tool in asyncio.run(mcp.list_tools())}
+        unknown = set(requested) - available
+        if unknown:
+            raise ValueError('BASELANE_TOOL_ALLOWLIST contains unknown tool names: ' + ', '.join(sorted(unknown)))
+        for name in available - set(requested):
+            mcp.remove_tool(name)
     mcp.run()
 
 
