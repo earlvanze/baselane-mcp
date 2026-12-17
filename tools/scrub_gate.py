@@ -29,7 +29,7 @@ SYNTHETIC = re.compile(r'(?i)\b(example|sample|placeholder|fake|synthetic|demo|d
 ALLOW_MARK = re.compile(r'scrub: allow \(.+\)')
 # Fixtures that must look like identifiers. Exempt from the generic rules only; the operator denylist always applies.
 EXEMPT_PATHS = {'tests/test_scrub_gate.py', 'tests/test_har_scrub.py'}
-SKIP_SUFFIX = {'.lock', '.png', '.jpg', '.jpeg', '.gif', '.pdf', '.ico', '.zip', '.gz'}
+SKIP_SUFFIX = {'.png', '.jpg', '.jpeg', '.gif', '.pdf', '.ico', '.zip', '.gz'}
 # Example labels do not make a credential safe to publish.
 SECRET_RULES = {'jwt', 'bearer', 'cookie_value', 'secret_shape'}
 
