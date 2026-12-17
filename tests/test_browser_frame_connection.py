@@ -1,10 +1,15 @@
 import json
+import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
 from unittest.mock import patch
 
+from baselane_mcp.browser_click import receipt
+from baselane_mcp.browser_frame_click import apply, prepare
 from baselane_mcp.browser_frame_connection import frame_connection
 from baselane_mcp.browser_frame_controls import _call
+from baselane_mcp.browser_frame_controls import inspect
 
 
 class Parent:
@@ -48,3 +53,77 @@ class FrameConnectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'unavailable'):
                 with frame_connection(Parent(),lambda *a,**k: (_ for _ in ()).throw(OSError()),9222,'frame'):
                     pass
+
+    def test_click_fallback_preserves_confirmation_and_uncertain_receipt(self):
+        class ClickParent(Parent):
+            def recv(self, **kwargs):
+                request = self.sent[-1]
+                if request['method'] == 'Page.createIsolatedWorld':
+                    return super().recv(**kwargs)
+                expression = request['params']['expression']
+                self.assert_context(request)
+                if '"mode": "apply"' in expression:
+                    raise TimeoutError('outcome unknown')
+                value = {'status':'ok', 'control':{'kind':'button','label':'Continue','disabled':False},
+                         'snapshot':'a'*64}
+                return json.dumps({'id':request['id'], 'result':{'result':{'value':value}}})
+
+            def assert_context(self, request):
+                if request['params'].get('contextId') != 42:
+                    raise AssertionError('evaluation escaped the frame context')
+
+        parents = []
+        def connect(url, **kwargs):
+            if url.endswith('/frame'):
+                raise OSError('frame has no separate target')
+            parent = ClickParent()
+            parents.append(parent)
+            return nullcontext(parent)
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private', return_value=True), \
+             patch('baselane_mcp.browser_frame_click._browser_target', return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_click.connect', side_effect=connect), \
+             patch('baselane_mcp.browser_frame_click._frame_identity', return_value=('frame',42)), \
+             patch('baselane_mcp.browser_frame_click._parent_snapshot', return_value='b'*64):
+            prepared = prepare(0, 0, 'Continue')
+            proposal, digest = prepared['proposal'], prepared['sha256']
+            with self.assertRaises(ValueError):
+                apply(Path(directory), proposal, digest)
+            self.assertEqual(len(parents), 1)
+            result = apply(Path(directory), proposal, digest, True)
+            self.assertEqual(result['error'], 'click_outcome_uncertain')
+            self.assertEqual(receipt(Path(directory), digest)['receipt']['status'], 'applying')
+            with self.assertRaises(ValueError):
+                apply(Path(directory), proposal, digest, True)
+            self.assertEqual(len(parents), 2)
+            self.assertEqual([p.sent[0]['method'] for p in parents], ['Page.createIsolatedWorld'] * 2)
+
+    def test_control_inspection_uses_context_and_checks_frame_identity(self):
+        class InspectParent(Parent):
+            def recv(self, **kwargs):
+                request = self.sent[-1]
+                if request['method'] == 'Page.createIsolatedWorld':
+                    return super().recv(**kwargs)
+                if request['params'].get('contextId') != 42:
+                    raise AssertionError('evaluation escaped the frame context')
+                expression = request['params']['expression']
+                value = ('https://example.test' if expression == 'location.origin' else
+                         {'origin':'https://example.test', 'status':'ok', 'total':1, 'offset':0,
+                          'controls':[{'kind':'button','label':'Continue','disabled':False,
+                                       'x':0,'y':0,'width':50,'height':20}]})
+                return json.dumps({'id':request['id'], 'result':{'result':{'value':value}}})
+
+        parent = InspectParent()
+        def connect(url, **kwargs):
+            if url.endswith('/frame'):
+                raise OSError('frame has no separate target')
+            return nullcontext(parent)
+        with patch('baselane_mcp.browser_frame_controls._browser_target', return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_controls.connect', side_effect=connect), \
+             patch('baselane_mcp.browser_frame_controls._frame_identity', return_value=('frame',42)) as identity:
+            result = inspect(0)
+        self.assertEqual(result['controls'][0]['label'], 'Continue')
+        self.assertEqual(identity.call_count, 2)
+        self.assertEqual([request['method'] for request in parent.sent],
+                         ['Page.createIsolatedWorld', 'Runtime.evaluate', 'Runtime.evaluate'])

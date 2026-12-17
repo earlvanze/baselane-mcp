@@ -9,8 +9,6 @@ from websockets.sync.client import connect
 
 from baselane_mcp.browser_frame_connection import frame_connection
 
-from baselane_mcp.browser_frame_connection import frame_connection
-
 from baselane_mcp.browser_click import _proposal_digest, _run
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_frame_click import _CLICK, _ERRORS, _args, _parent_snapshot
