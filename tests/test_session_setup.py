@@ -225,6 +225,23 @@ class SessionSetupTests(unittest.TestCase):
         self.assertEqual(result.exception.code, 1)
         self.assertIn('unverified', err.getvalue())
         self.assertNotIn('sensitive-detail', err.getvalue())
+        self.assertFalse((self.directory / 'headers.json').exists())
+        self.assertTrue((self.directory / 'state').is_dir())
+        self.assertNotIn('BASELANE_HEADERS_FILE', out.getvalue())
+        self.assertNotIn('created', out.getvalue())
+
+        # A corrected initial setup can be retried without a refresh or cleanup.
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with patch('sys.argv', ['baselane-session-setup', '--directory', str(self.directory), '--verify']), \
+             patch('sys.stdin.isatty', return_value=True), \
+             patch('baselane_mcp.session_setup.getpass.getpass', side_effect=['corrected', '', '', '']), \
+             patch('baselane_mcp.session_setup.Connector') as connector, \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            connector.return_value._request.return_value = {'data': {'bankAccounts': []}}
+            main()
+        self.assertTrue((self.directory / 'headers.json').exists())
+        self.assertIn('verified', out.getvalue())
 
     def test_insecure_file_is_removed_before_any_secret_is_written(self):
         with patch('baselane_mcp.session_setup._private_file', side_effect=ValueError('bad acl')):

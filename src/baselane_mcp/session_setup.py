@@ -125,7 +125,7 @@ def main() -> None:
                     if value:
                         headers[name] = value
         path, state = write_headers(args.directory, headers, refresh=args.refresh,
-                                    verify_before_replace=args.from_browser or workspace_guard or (args.refresh and args.verify))
+                                    verify_before_replace=args.from_browser or workspace_guard or args.verify)
     except VerificationFailed:
         print('Authentication unverified. Any existing headers and state were retained; check the session and required headers.', file=sys.stderr)
         raise SystemExit(1) from None
@@ -136,12 +136,6 @@ def main() -> None:
     print('Private headers refreshed; existing state retained.' if args.refresh else 'Private headers file and state directory created.')
     print(json.dumps({'BASELANE_HEADERS_FILE': str(path), 'BASELANE_STATE_DIR': str(state)}, indent=2))
     if args.verify or args.from_browser or workspace_guard:
-        if not args.refresh and not args.from_browser and not workspace_guard:
-            try:
-                _verify_headers(path, state)
-            except VerificationFailed:
-                print('Authentication unverified. Check the session and required headers; no account records were displayed.', file=sys.stderr)
-                raise SystemExit(1) from None
         print('Authentication and configured workspace verified with read-only queries.' if workspace_guard
               else 'Authentication verified with a read-only query.')
 
