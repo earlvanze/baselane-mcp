@@ -73,7 +73,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
             result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression,'role':role,'disabled':disabled}),
                                     text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
             return json.loads(result.stdout)
-        for role in ('checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab'):
+        for role in ('checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'):
             with self.subTest(role=role):
                 preview = execute({'mode':'preview','index':0},role)
                 self.assertEqual(preview['result']['control']['kind'], 'role:' + role)
@@ -90,6 +90,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
         selectors = [re.search(r"querySelectorAll\('(button,.*?)'\)", script).group(1) for script in scripts]
         self.assertEqual(len(set(selectors)), 1)
         self.assertIn('[role="option"]', selectors[0])
+        self.assertIn('[role="combobox"]', selectors[0])
 
     def test_receipt_prevents_duplicate_and_ambiguous_retry(self):
         value = {'status':'ok','control':{'kind':'button','label':'Edit','disabled':False}, 'snapshot':'a'*64}

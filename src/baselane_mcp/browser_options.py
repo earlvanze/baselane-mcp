@@ -19,7 +19,7 @@ _SCRIPT = r'''(() => {
 
  if (location.origin !== 'https://app.baselane.com' || /^\/(login|signin)(\/|$)/i.test(location.pathname)) return {error:'wrong_page'};
  const visible = el => {const style = getComputedStyle(el); return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el);};
- const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="dialog"] div[tabindex="-1"]')]
+ const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="combobox"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
  const el = nodes[args.index];

@@ -21,7 +21,7 @@ _SCRIPT = r'''(() => {
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
  // Match inspect_browser_controls so a state can be associated with an action.
- const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="dialog"] div[tabindex="-1"]')]
+ const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, tbody tr, [role="row"], [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="combobox"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => {
      const style = getComputedStyle(el);
      return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el) &&
