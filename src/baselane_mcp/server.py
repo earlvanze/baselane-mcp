@@ -119,7 +119,7 @@ def inspect_browser_form_state(offset: int = 0, limit: int = 100, target_id: str
 @mcp.tool(annotations=LIVE_READ)
 def inspect_browser_frames(offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
     """Locate visible embedded frames without returning frame URLs or contents."""
-    with browser_target(target_id):
+    with _browser_target_context(target_id):
         return _inspect_browser_frames(offset, limit)
 
 
