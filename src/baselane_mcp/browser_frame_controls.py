@@ -16,11 +16,14 @@ _FRAME = _FRAMES_SCRIPT[:_FRAMES_SCRIPT.index(' const frames =')] + r'''
 })()'''
 _CONTROLS = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g,' ').trim();
  const visible = el => {
    if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+   const transparentInput=el.tagName==='INPUT' && ['checkbox','radio'].includes((el.type||'').toLowerCase());
    for (let n=el; n; n=n.parentElement) {
      const s=getComputedStyle(n);
-     if (s.display === 'none' || s.visibility !== 'visible' || Number(s.opacity) === 0) return false;
+     if (s.display === 'none' || s.visibility !== 'visible' || (Number(s.opacity) === 0 && !(n===el && transparentInput))) return false;
    }
    const r=el.getBoundingClientRect();
    return r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight;
@@ -29,7 +32,7 @@ _CONTROLS = r'''(() => {
    .filter(el => visible(el) && !(el.tagName === 'INPUT' && ['hidden','password','file'].includes((el.type||'').toLowerCase())));
  const controls=nodes.slice(offset,offset+limit).map(el => {
    const r=el.getBoundingClientRect(), tag=el.tagName.toLowerCase(), role=el.getAttribute('role');
-   const label=((el.getAttribute('aria-label')||'') || (el.labels && [...el.labels].map(x=>x.innerText||'').join(' ')) ||
+   const label=(referencedLabel(el) || (el.getAttribute('aria-label')||'') || (el.labels && [...el.labels].map(x=>x.innerText||'').join(' ')) ||
      (['input','textarea'].includes(tag) ? el.getAttribute('placeholder') : '') ||
      (['button','a'].includes(tag) || role ? (el.innerText||'') : '') || el.getAttribute('title') || '')
        .replace(/\s+/g,' ').trim().slice(0,300);

@@ -26,6 +26,25 @@ def commands(changed=False, navigated=False, extra=False):
 
 class FrameControlTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_referenced_labels_and_transparent_checkbox(self):
+        harness = r'''
+const fs=require('fs');global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
+global.getComputedStyle=x=>({display:'block',visibility:'visible',opacity:x.opacity||'1'});
+const parent={parentElement:null,opacity:'1'};
+const el={tagName:'INPUT',type:'checkbox',parentElement:parent,opacity:'0',disabled:false,labels:[],
+ getAttribute:k=>k==='aria-labelledby'?'label':null,closest:()=>false,
+ getBoundingClientRect:()=>({left:0,top:0,right:20,bottom:20,width:20,height:20})};
+global.document={querySelectorAll:()=>[el],getElementById:id=>id==='label'?{textContent:'Receive updates'}:null};
+const script=fs.readFileSync(0,'utf8');const visible=eval(script);parent.opacity='0';const hidden=eval(script);
+process.stdout.write(JSON.stringify({visible,hidden}));
+'''
+        script=_CONTROLS.replace('PAGE_OFFSET','0').replace('PAGE_LIMIT','100')
+        run=subprocess.run(['node','-e',harness],input=script,text=True,capture_output=True,check=True,timeout=10)
+        result=json.loads(run.stdout)
+        self.assertEqual(result['visible']['controls'][0]['label'],'Receive updates')
+        self.assertEqual(result['hidden']['total'],0)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_browser_script_excludes_values_and_clips_bounds(self):
         harness = r'''
 const fs=require('fs'); global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
