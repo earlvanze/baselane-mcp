@@ -1,0 +1,188 @@
+"""Preview and request a single browser click with a durable local receipt."""
+import hashlib
+import hmac
+import json
+import re
+import time
+
+from websockets.sync.client import connect
+
+from baselane_mcp.browser_controls import _browser_target
+from baselane_mcp.graphql_mutation import _database, _json
+
+
+_SCRIPT = r'''(async () => {
+ const args = ARGS;
+ const valid = () => location.origin === 'https://app.baselane.com' &&
+   !/^\/(login|signin)(\/|$)/i.test(location.pathname);
+ if (!valid()) return {error:'wrong_page'};
+ const visible = el => {
+   const style = getComputedStyle(el);
+   return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none';
+ };
+ // Matches inspect_browser_controls, including non-clickable controls in the index.
+ const controls = () => [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]')]
+   .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+     !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));
+ const describe = el => {
+   const tag = el.tagName.toLowerCase();
+   const label = (el.getAttribute('aria-label') || (el.labels && [...el.labels].map(x => x.innerText).join(' ')) ||
+     (['button', 'a'].includes(tag) || el.getAttribute('role') === 'button' ? el.innerText : '') || '')
+       .replace(/\s+/g, ' ').trim().slice(0, 300);
+   return {kind:tag, label, disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true'};
+ };
+ const capture = () => {
+   if (!document.documentElement) return null;
+   const fields = [...document.querySelectorAll('input, textarea, select')].map(el => ({
+     value:el.value, checked:!!el.checked, selectedIndex:el.selectedIndex ?? null,
+     selected:el.tagName === 'SELECT' ? [...el.options].map(x => !!x.selected) : null
+   }));
+   const data = JSON.stringify([location.href, document.documentElement.outerHTML, fields]);
+   return data.length <= 4000000 ? data : null;
+ };
+ const nodes = controls(), el = nodes[args.index];
+ if (!el) return {error:'control_not_found'};
+ const info = describe(el);
+ if (!['button','a'].includes(info.kind) && el.getAttribute('role') !== 'button') return {error:'not_clickable'};
+ if (!info.label || info.disabled) return {error:'control_unavailable'};
+ const before = capture();
+ if (before === null) return {error:'snapshot_unavailable'};
+ const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(before));
+ const digest = [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, '0')).join('');
+ const current = controls();
+ if (!valid() || capture() !== before || current.length !== nodes.length ||
+     current.some((node, i) => node !== nodes[i]) || !el.isConnected ||
+     JSON.stringify(describe(el)) !== JSON.stringify(info)) return {error:'page_changed'};
+ if (args.mode === 'preview') return {status:'ok', control:info, snapshot:digest};
+ if (digest !== args.snapshot || info.kind !== args.control.kind || info.label !== args.control.label ||
+     info.disabled !== args.control.disabled) return {error:'page_changed'};
+ el.click();
+ return {status:'requested'};
+})()'''
+
+_ERRORS = {'wrong_page', 'control_not_found', 'not_clickable', 'control_unavailable',
+           'snapshot_unavailable', 'page_changed'}
+
+
+def _run(port, target_id, args):
+    expression = _SCRIPT.replace('ARGS', json.dumps(args, ensure_ascii=True), 1)
+    try:
+        with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
+                     close_timeout=1, max_size=1000000, proxy=None) as ws:
+            ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {
+                'expression': expression, 'awaitPromise': True, 'returnByValue': True, 'timeout': 8000}}))
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                message = json.loads(ws.recv(timeout=max(0.01, deadline - time.monotonic())))
+                if message.get('id') != 1:
+                    continue
+                result = message.get('result') or {}
+                value = (result.get('result') or {}).get('value')
+                if result.get('exceptionDetails') or not isinstance(value, dict):
+                    break
+                if set(value) == {'error'} and value['error'] in _ERRORS:
+                    return value
+                if args['mode'] == 'apply' and value == {'status': 'requested'}:
+                    return value
+                if args['mode'] == 'preview' and set(value) == {'status', 'control', 'snapshot'}:
+                    control = value['control']
+                    if (value['status'] == 'ok' and isinstance(value['snapshot'], str)
+                            and re.fullmatch(r'[0-9a-f]{64}', value['snapshot'])
+                            and isinstance(control, dict) and set(control) == {'kind', 'label', 'disabled'}
+                            and isinstance(control['kind'], str) and len(control['kind']) <= 80
+                            and isinstance(control['label'], str) and 0 < len(control['label']) <= 300
+                            and control['disabled'] is False):
+                        return value
+                break
+    except Exception:
+        pass
+    return {'error':'browser_request_failed'}
+
+
+def _proposal_digest(proposal):
+    return hashlib.sha256(_json(proposal).encode('utf-8')).hexdigest()
+
+
+def prepare(index, intent):
+    if type(index) is not int or not 0 <= index <= 1_000_000_000:
+        raise ValueError('index must be a nonnegative control index')
+    if not isinstance(intent, str) or not intent.strip() or len(intent) > 2000:
+        raise ValueError('intent must describe the action in 1 to 2000 characters')
+    target = _browser_target()
+    if isinstance(target, dict):
+        return target
+    port, target_id = target
+    result = _run(port, target_id, {'mode':'preview', 'index':index})
+    if 'error' in result:
+        return result
+    proposal = {'index':index, 'intent':intent.strip(), 'target_id':target_id,
+                'control':result['control'], 'snapshot':result['snapshot']}
+    return {'proposal':proposal, 'sha256':_proposal_digest(proposal),
+            'note':'Review the actual page and intended effect. The snapshot does not cover iframe, shadow DOM, application memory or server state.'}
+
+
+def apply(state_dir, proposal, sha256, confirm=False):
+    if confirm is not True:
+        raise ValueError('explicit approval of this exact click is required')
+    if (not isinstance(proposal, dict) or set(proposal) != {'index','intent','target_id','control','snapshot'}
+            or type(proposal['index']) is not int or not 0 <= proposal['index'] <= 1_000_000_000
+            or not isinstance(proposal['intent'], str) or not proposal['intent'].strip() or len(proposal['intent']) > 2000
+            or not isinstance(proposal['target_id'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', proposal['target_id'])
+            or not isinstance(proposal['snapshot'], str) or not re.fullmatch(r'[0-9a-f]{64}', proposal['snapshot'])
+            or not isinstance(proposal['control'], dict) or set(proposal['control']) != {'kind','label','disabled'}
+            or not isinstance(proposal['control']['kind'], str) or not 0 < len(proposal['control']['kind']) <= 80
+            or not isinstance(proposal['control']['label'], str) or not 0 < len(proposal['control']['label']) <= 300
+            or proposal['control']['disabled'] is not False
+            or not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256)
+            or not hmac.compare_digest(_proposal_digest(proposal), sha256)):
+        raise ValueError('invalid click proposal or digest')
+    target = _browser_target()
+    if isinstance(target, dict):
+        return target
+    port, target_id = target
+    if target_id != proposal['target_id']:
+        return {'error':'browser_target_changed'}
+    with _database(state_dir) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        if db.execute('SELECT 1 FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone():
+            raise ValueError('a receipt already exists for this click; investigate before retrying')
+        for (prior_json,) in db.execute('SELECT proposal FROM browser_click_receipts'):
+            prior = json.loads(prior_json)
+            if all(prior.get(key) == proposal[key] for key in ('target_id', 'index', 'snapshot')):
+                raise ValueError('this control and page snapshot already have a receipt; investigate before retrying')
+        db.execute('INSERT INTO browser_click_receipts VALUES (?, ?, ?)', (sha256, _json(proposal), 'applying'))
+        db.commit()
+        result = _run(port, target_id, {'mode':'apply', 'index':proposal['index'],
+                                        'control':proposal['control'], 'snapshot':proposal['snapshot']})
+        # Even a failed CDP call may have reached the page. Keep applying until
+        # the operator has investigated; no automatic retry is safe.
+        if result == {'status':'requested'}:
+            db.execute('UPDATE browser_click_receipts SET status = ? WHERE digest = ?', ('requested', sha256))
+            db.commit()
+            return {'status':'requested', 'sha256':sha256,
+                    'note':'The click was requested; inspect the page and live state to determine its effect.'}
+        return {'error':'click_outcome_uncertain', 'sha256':sha256,
+                'note':'Inspect the page and live state before any retry; the receipt remains applying.'}
+
+
+def receipt(state_dir, sha256):
+    if not isinstance(sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256):
+        raise ValueError('sha256 must be a lowercase SHA-256 digest')
+    with _database(state_dir) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        row = db.execute('SELECT proposal, status FROM browser_click_receipts WHERE digest = ?', (sha256,)).fetchone()
+    return {'sha256':sha256, 'receipt':None if row is None else {'proposal':json.loads(row[0]), 'status':row[1]}}
+
+
+def receipts(state_dir, limit=50, offset=0):
+    """List private click receipts so an interrupted caller can find its digest."""
+    if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+        raise ValueError('limit must be 1 to 100 and offset must be nonnegative')
+    with _database(state_dir) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS browser_click_receipts (digest TEXT PRIMARY KEY, proposal TEXT NOT NULL, status TEXT NOT NULL)')
+        total = db.execute('SELECT count(*) FROM browser_click_receipts').fetchone()[0]
+        rows = db.execute('SELECT digest, proposal, status FROM browser_click_receipts '
+                          'ORDER BY rowid DESC LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+    return {'receipts':[{'sha256':digest, 'proposal':json.loads(proposal), 'status':status}
+                        for digest, proposal, status in rows],
+            'total':total, 'offset':offset, 'truncated':offset + limit < total}
