@@ -36,6 +36,15 @@ CARD_SUMMARY = '''query CardSummary($page: Float, $pageSize: Float, $filter: Car
       cardFinancials { dailySpent mtdSpent ytdCashBack } }
   }
 }'''
+LEASE_AGREEMENTS = '''query getLeaseAgreements {
+  leaseAgreements {
+    id propertyUnitId tenantProfileId tenantProfileMetadata userId leaseType startDate endDate
+    rentCollectionStartDate lastEditedAt state completedTags archived amount paymentStatus
+    documentName propertyName propertyUnitName isArchived
+    propertyUnit { id name propertyName description status rentStatus address isMultiUnitProperty }
+    leases { id startDate endDate state }
+  }
+}'''
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
@@ -120,6 +129,13 @@ def tenant_screenings(request: Callable) -> dict[str, Any]:
     if any(not isinstance(item, dict) for item in screenings):
         raise RetagError('tenant screening response is incomplete')
     return {'tenant_screenings': screenings}
+
+
+def lease_agreements(request: Callable) -> dict[str, Any]:
+    agreements = _read(request, 'getLeaseAgreements', LEASE_AGREEMENTS, {}, 'leaseAgreements', list)
+    if any(not isinstance(item, dict) for item in agreements):
+        raise RetagError('lease agreement response is incomplete')
+    return {'lease_agreements': agreements}
 
 
 def card_summary(request: Callable, page: int, page_size: int, include_hidden: bool) -> dict[str, Any]:

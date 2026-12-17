@@ -37,6 +37,7 @@ from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare
 from baselane_mcp.baselane_views import active_tenants as _active_tenants
 from baselane_mcp.baselane_views import tenant_screenings as _tenant_screenings
 from baselane_mcp.baselane_views import card_summary as _card_summary
+from baselane_mcp.baselane_views import lease_agreements as _lease_agreements
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
@@ -285,6 +286,12 @@ def list_live_active_tenants() -> dict[str, Any]:
 def list_live_tenant_screenings() -> dict[str, Any]:
     """List screening links, property details, and application status counts."""
     return _tenant_screenings(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_lease_agreements() -> dict[str, Any]:
+    """List lease agreement records and signing-related status from Baselane."""
+    return _lease_agreements(Connector.from_environment()._request)
 
 
 @mcp.tool()
