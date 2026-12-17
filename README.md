@@ -262,6 +262,8 @@ Pass `property_id` to either aging review to restrict its counts and paginated i
 
 `list_live_active_tenants` returns Baselane's active tenant profiles, including names, contact details, status and whether a payment method is present. The result contains private personal information. Baselane determines which profiles are active; this query does not include archived profiles or independently verify payment readiness. It has no known pagination and is subject to the connector's 2 MB response limit. The underlying application query was exercised against a populated live account.
 
+`list_live_cards` reads a page of card inventory, including masked last four digits, status, spending limits, property associations, and spending summaries. Use the returned total and page size to request further pages; the default excludes hidden cards. Results contain private banking information and may change between requests. The query does not return full card numbers or security codes.
+
 `list_live_tenant_screenings` lists screening links, property and unit names, availability, asking amounts, and application counts and statuses. The result can contain private property information and shareable application links. It follows the rent page's unfiltered screening query; completeness and pagination are not independently established, and the connector's 2 MB response limit applies.
 
 To find a tenant's leases, pass the profile `id` as a string in `tenant_profile_id` to `list_live_leases` or `list_all_live_leases`, along with the desired lease states. Returned rows are checked against the requested tenant ID. The underlying filter was exercised against a populated live account; the MCP wrappers have synthetic coverage.
