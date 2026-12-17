@@ -100,6 +100,18 @@ def review_unit(state, name, unit_id, limit=100, offset=0):
     return _context(review_unit_leases(capture['leases'], unit_id, limit, offset), name, capture)
 
 
+def inspect(state, name):
+    """Describe a named lease capture without returning its records."""
+    capture = _load(state, name)
+    return {'name': name, 'requested_states': capture['states'],
+            'tenant_profile_id': capture['tenant_profile_id'], 'lease_count': len(capture['leases']),
+            'pages_read': capture.get('pages_read'), 'page_size': capture.get('page_size'),
+            'capture_started_at': capture.get('capture_started_at'),
+            'capture_finished_at': capture.get('capture_finished_at'),
+            'workspace_recorded': capture.get('version') == 2,
+            'note': 'Private local capture may be stale or incomplete; collection is not point-in-time.'}
+
+
 def export_csv(state, name, output_path):
     """Export every captured lease to a new private spreadsheet file offline."""
     from pathlib import Path

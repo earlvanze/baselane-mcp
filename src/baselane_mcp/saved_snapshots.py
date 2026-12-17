@@ -65,14 +65,17 @@ def load_snapshot_ledger(state, name):
 def fingerprint_snapshot(state, name, kind, expected_sha256=None):
     """Hash the exact local file under its snapshot lock, without returning its contents."""
     name = _name(name)
-    if kind not in ('transactions', 'rent_invoices'):
-        raise ValueError('kind must be transactions or rent_invoices')
+    if kind not in ('transactions', 'rent_invoices', 'leases'):
+        raise ValueError('kind must be transactions, rent_invoices or leases')
     if expected_sha256 is not None and (not isinstance(expected_sha256, str) or
                                          not re.fullmatch(r'[0-9a-f]{64}', expected_sha256)):
         raise ValueError('expected_sha256 must be a lowercase SHA-256 digest or null')
     if kind == 'rent_invoices':
         from baselane_mcp.saved_rent import _rent_state
         state = _rent_state(state)
+    elif kind == 'leases':
+        from baselane_mcp.saved_leases import _lease_state
+        state = _lease_state(state)
     with _snapshots(state) as directory:
         path = directory / (name + '.json')
         _private_file(path)

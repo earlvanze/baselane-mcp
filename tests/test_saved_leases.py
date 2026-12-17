@@ -1,5 +1,6 @@
 import os
 import csv
+import hashlib
 import json
 import tempfile
 import unittest
@@ -74,6 +75,18 @@ class SavedLeaseTests(unittest.TestCase):
             with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True), \
                     patch.object(server.Connector, 'from_environment', side_effect=AssertionError('unexpected network')):
                 self.assertEqual(server.list_saved_lease_snapshots()['total'], 3)
+                info = server.inspect_saved_lease_snapshot('before')
+                self.assertEqual(info['lease_count'], 2)
+                self.assertEqual(info['requested_states'], ['ACTIVE', 'PENDING'])
+                self.assertTrue(info['workspace_recorded'])
+                self.assertNotIn('leases', info)
+                fingerprint = server.fingerprint_saved_snapshot('before', 'leases')
+                path = state / 'leases' / 'snapshots' / 'before.json'
+                self.assertEqual(fingerprint['sha256'], hashlib.sha256(path.read_bytes()).hexdigest())
+                self.assertTrue(server.fingerprint_saved_snapshot('before', 'leases', fingerprint['sha256'])['matches_expected'])
+                self.assertFalse(server.fingerprint_saved_snapshot('before', 'leases', '0' * 64)['matches_expected'])
+                path.write_bytes(path.read_bytes() + b' ')
+                self.assertFalse(server.fingerprint_saved_snapshot('before', 'leases', fingerprint['sha256'])['matches_expected'])
                 review = server.review_saved_lease_expirations('before', '2027-01-01', '2027-12-31')
                 self.assertEqual((review['matched'], review['without_end_date']), (1, 1))
                 self.assertEqual(server.review_saved_unit_leases('after', '1')['matched'], 2)
@@ -128,6 +141,7 @@ class SavedLeaseTests(unittest.TestCase):
             del capture['workspace_id']
             path.write_text(json.dumps(capture))
             self.assertEqual(saved_leases.review_unit(state, 'one', '1')['matched'], 0)
+            self.assertFalse(saved_leases.inspect(state, 'one')['workspace_recorded'])
             with self.assertRaisesRegex(ValueError, 'older lease snapshot'):
                 saved_leases.compare(state, 'one', 'two')
             self.assertFalse(saved_leases.compare(state, 'one', 'two', allow_unverified_workspace=True)['workspace_verified'])

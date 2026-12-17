@@ -1043,6 +1043,13 @@ def review_saved_unit_leases(name: str, unit_id: str, limit: int = 100, offset: 
 
 
 @mcp.tool()
+def inspect_saved_lease_snapshot(name: str) -> dict[str, Any]:
+    """Describe a saved lease capture without returning lease records, offline."""
+    from baselane_mcp.saved_leases import inspect
+    return inspect(_local_state(), name)
+
+
+@mcp.tool()
 def export_saved_lease_snapshot_csv(name: str, output_path: str) -> dict[str, Any]:
     """Export all leases in a saved capture to a new private spreadsheet CSV, offline."""
     from baselane_mcp.saved_leases import export_csv
@@ -1074,7 +1081,7 @@ def delete_saved_lease_snapshot(name: str, confirm: bool = False) -> dict[str, A
 
 @mcp.tool()
 def fingerprint_saved_snapshot(name: str, kind: str, expected_sha256: str | None = None) -> dict[str, Any]:
-    """Hash a saved transaction or rent invoice snapshot and optionally compare a previously recorded digest."""
+    """Hash a saved transaction, rent invoice or lease snapshot and compare an optional recorded digest."""
     from baselane_mcp.saved_snapshots import fingerprint_snapshot
     return fingerprint_snapshot(_local_state(), name, kind, expected_sha256)
 

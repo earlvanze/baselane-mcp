@@ -28,7 +28,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(catalog['submit_cash_transfer'].annotations)
                 self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer',
                                  'prepare_monthly_accrual_entries',
-                                 'inspect_saved_transaction_snapshot', 'prepare_saved_profit_loss',
+                                 'inspect_saved_transaction_snapshot', 'inspect_saved_lease_snapshot', 'prepare_saved_profit_loss',
                                  'export_saved_transaction_snapshot_csv', 'prepare_live_transaction_review_status',
                                  'apply_live_transaction_review_status', 'review_unit_leases',
                                  'review_live_unit_leases'} <= names)
