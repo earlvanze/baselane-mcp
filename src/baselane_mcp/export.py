@@ -67,7 +67,7 @@ def snapshot_to_csv(rows, path: Path) -> int:
     return len(rows)
 
 
-def export_transactions(graphql, path: Path, read_parents=None) -> int:
+def export_transactions(graphql, path: Path, read_parents=None, read_workspace=None) -> int:
     """Write one pagination-checked snapshot to a new private JSON file."""
     if not isinstance(path, Path) or not path.is_absolute():
         raise ValueError('export path must be absolute')
@@ -75,6 +75,7 @@ def export_transactions(graphql, path: Path, read_parents=None) -> int:
     if os.path.lexists(path):
         raise FileExistsError('export file already exists')
     started_at = datetime.now(timezone.utc).isoformat()
+    workspace_id = str(read_workspace(graphql)['workspace']['id']) if read_workspace else None
     rows = read_transactions(graphql)
     payload = {'source': 'visible non-deleted Baselane transactions', 'snapshot_note': SNAPSHOT_LIMITATION,
                'transactions': rows}
@@ -91,6 +92,10 @@ def export_transactions(graphql, path: Path, read_parents=None) -> int:
                        for ident, parent in zip(missing, parents))):
             raise ValueError('split parent export response is incomplete')
         payload['split_parents'] = parents
+    if read_workspace:
+        if str(read_workspace(graphql)['workspace']['id']) != workspace_id:
+            raise ValueError('workspace changed during transaction capture')
+        payload['workspace_id'] = workspace_id
     payload['capture_started_at'] = started_at
     payload['capture_finished_at'] = datetime.now(timezone.utc).isoformat()
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)

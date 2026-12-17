@@ -1225,14 +1225,10 @@ def find_saved_transfer_candidates(name: str, start_date: str, end_date: str, ma
 
 @mcp.tool()
 def compare_saved_transaction_snapshots(before_name: str, after_name: str, limit: int = 100,
-                                        offset: int = 0) -> dict[str, Any]:
-    """Compare two locally saved snapshots; removal does not prove deletion."""
-    from baselane_mcp.snapshot_diff import compare_snapshots
-    before, after = _load_snapshots(_local_state(), before_name, after_name)
-    result = compare_snapshots(before, after, limit, offset)
-    result.update({'before_name': before_name, 'after_name': after_name,
-                   'source': 'saved local snapshots; freshness and completeness are not independently verified'})
-    return result
+                                        offset: int = 0, allow_unverified_workspace: bool = False) -> dict[str, Any]:
+    """Compare captures with matching workspace; older captures require explicit opt-in."""
+    from baselane_mcp.saved_snapshots import compare_saved
+    return compare_saved(_local_state(), before_name, after_name, limit, offset, allow_unverified_workspace)
 
 
 @mcp.tool()

@@ -16,6 +16,53 @@ from baselane_mcp.retag import RetagError
 
 
 class SavedSnapshotsTests(unittest.TestCase):
+    def setUp(self):
+        mock = patch('baselane_mcp.saved_snapshots.current_workspace', return_value={'workspace': {'id': 'one'}})
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def test_workspace_comparison_and_legacy_snapshots(self):
+        request = lambda _: {'data': {'transactions': {'total': 0, 'data': []}}}
+        workspace = lambda value: {'workspace': {'id': value}}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            state = Path(root) / 'state'
+            with patch('baselane_mcp.saved_snapshots.current_workspace', side_effect=[workspace('one'), workspace('two')]):
+                with self.assertRaisesRegex(ValueError, 'changed during'):
+                    save_snapshot(state, 'changed', request)
+            self.assertEqual(list_snapshots(state)['total'], 0)
+            with patch('baselane_mcp.saved_snapshots.current_workspace', side_effect=[workspace('one'), workspace('one'), workspace('two'), workspace('two')]):
+                save_snapshot(state, 'one', request)
+                save_snapshot(state, 'two', request)
+            with patch.dict(os.environ, {'BASELANE_STATE_DIR': str(state)}, clear=True):
+                self.assertTrue(server.compare_saved_transaction_snapshots('one', 'one')['workspace_verified'])
+                with self.assertRaisesRegex(ValueError, 'different workspaces'):
+                    server.compare_saved_transaction_snapshots('one', 'two', allow_unverified_workspace=True)
+                path = state / 'snapshots' / 'one.json'
+                capture = json.loads(path.read_text())
+                del capture['workspace_id']
+                path.write_text(json.dumps(capture))
+                self.assertEqual(server.search_saved_transaction_snapshot('one')['matched'], 0)
+                with self.assertRaisesRegex(ValueError, 'older transaction snapshot'):
+                    server.compare_saved_transaction_snapshots('one', 'two')
+                self.assertFalse(server.compare_saved_transaction_snapshots('one', 'two', allow_unverified_workspace=True)['workspace_verified'])
+
+    def test_workspace_query_brackets_transaction_collection(self):
+        from baselane_mcp.baselane_views import current_workspace
+        calls = []
+        def request(payload):
+            calls.append(payload['operationName'])
+            if payload['operationName'] == 'currentWorkspace':
+                return {'data': {'currentWorkspace': {'id': 42, 'name': 'Example'}}}
+            return {'data': {'transactions': {'total': 0, 'data': []}}}
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True), \
+                patch('baselane_mcp.saved_snapshots.current_workspace', wraps=current_workspace):
+            state = Path(root) / 'state'
+            save_snapshot(state, 'test', request)
+            self.assertEqual(calls[0], 'currentWorkspace')
+            self.assertEqual(calls[-1], 'currentWorkspace')
+            self.assertGreater(len(calls), 2)
+            self.assertEqual(json.loads((state / 'snapshots' / 'test.json').read_text())['workspace_id'], '42')
+
     def test_snapshot_fingerprint_pins_exact_bytes_for_both_snapshot_types(self):
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             state = Path(root) / 'state'

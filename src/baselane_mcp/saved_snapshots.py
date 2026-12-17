@@ -8,6 +8,7 @@ import os
 import re
 
 from baselane_mcp.connector import _private_file, _state_directory
+from baselane_mcp.baselane_views import current_workspace
 from baselane_mcp.export import export_transactions
 from baselane_mcp.live_reads import search_transaction_snapshot
 from baselane_mcp.platform_support import locked
@@ -38,7 +39,7 @@ def _snapshots(state):
 def save_snapshot(state, name, request, read_parents=None):
     name = _name(name)
     with _snapshots(state) as directory:
-        count = export_transactions(request, directory / (name + '.json'), read_parents)
+        count = export_transactions(request, directory / (name + '.json'), read_parents, current_workspace)
     return {'name': name, 'transactions': count, 'source': 'visible non-deleted Baselane transactions',
             'note': 'The saved snapshot contains private financial data and may become stale.'}
 
@@ -93,6 +94,28 @@ def load_snapshots(state, *names):
     names = [_name(name) for name in names]
     with _snapshots(state) as directory:
         return [_read_ledger(directory, name)['transactions'] for name in names]
+
+
+def compare_saved(state, before_name, after_name, limit=100, offset=0, allow_unverified_workspace=False):
+    """Compare named snapshots under one lock, verifying their recorded workspace when available."""
+    from baselane_mcp.snapshot_diff import compare_snapshots
+    if type(allow_unverified_workspace) is not bool:
+        raise ValueError('allow_unverified_workspace must be a boolean')
+    compare_snapshots([], [], limit, offset)
+    with _snapshots(state) as directory:
+        before, after = _read_ledger(directory, before_name), _read_ledger(directory, after_name)
+    for capture in (before, after):
+        if 'workspace_id' in capture and (not isinstance(capture['workspace_id'], str) or not capture['workspace_id'].strip()):
+            raise ValueError('invalid saved transaction snapshot workspace')
+    verified = 'workspace_id' in before and 'workspace_id' in after
+    if verified and before['workspace_id'] != after['workspace_id']:
+        raise ValueError('transaction snapshots belong to different workspaces')
+    if not verified and not allow_unverified_workspace:
+        raise ValueError('workspace identity is unavailable for an older transaction snapshot; pass allow_unverified_workspace=True only after checking its origin')
+    result = compare_snapshots(before['transactions'], after['transactions'], limit, offset)
+    result.update({'before_name': before_name, 'after_name': after_name, 'workspace_verified': verified,
+                   'source': 'saved local snapshots; freshness and completeness are not independently verified'})
+    return result
 
 
 def inspect_snapshot(state, name):
