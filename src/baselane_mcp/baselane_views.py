@@ -21,6 +21,12 @@ TAX_FORMS = '''query tax { taxForms { id bankId taxYear taxFormType externalForm
 ACTIVE_TENANTS = '''query activeTenantProfiles { landLordTenantSummary { activeTenants {
   id firstName lastName phoneNumber email status hasPaymentMethod
 } } }'''
+TENANT_SCREENINGS = '''query GetTenantScreenings($input: TenantScreeningFilter!) {
+  getTenantScreenings(input: $input) {
+    id applicationLinkTinyUrl applicationLinkActive leaseAvailableDate amount unitName propertyName
+    noOfApplications noOfSubmittedApplications applications { applicationStatus }
+  }
+}'''
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
@@ -97,6 +103,14 @@ def active_tenants(request: Callable) -> dict[str, Any]:
     if not isinstance(tenants, list) or any(not isinstance(tenant, dict) for tenant in tenants):
         raise RetagError('active tenant response is incomplete')
     return {'active_tenants': tenants}
+
+
+def tenant_screenings(request: Callable) -> dict[str, Any]:
+    screenings = _read(request, 'GetTenantScreenings', TENANT_SCREENINGS,
+                       {'input': {'applicationLinkActive': None}}, 'getTenantScreenings', list)
+    if any(not isinstance(item, dict) for item in screenings):
+        raise RetagError('tenant screening response is incomplete')
+    return {'tenant_screenings': screenings}
 
 
 def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:

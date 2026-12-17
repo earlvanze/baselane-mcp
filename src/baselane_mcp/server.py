@@ -35,6 +35,7 @@ from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
 from baselane_mcp.baselane_views import active_tenants as _active_tenants
+from baselane_mcp.baselane_views import tenant_screenings as _tenant_screenings
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
@@ -277,6 +278,12 @@ def prepare_saved_tax_receipts_package(name: str, start_date: str, end_date: str
 def list_live_active_tenants() -> dict[str, Any]:
     """List Baselane's active tenant profiles, including private contact details."""
     return _active_tenants(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_tenant_screenings() -> dict[str, Any]:
+    """List screening links, property details, and application status counts."""
+    return _tenant_screenings(Connector.from_environment()._request)
 
 
 @mcp.tool()
