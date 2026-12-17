@@ -23,7 +23,7 @@ from baselane_mcp.browser_keyboard import prepare as _prepare_browser_key, apply
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts, resolve_receipt as _resolve_browser_click_receipt
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
-from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
+from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts, resolve_receipt as _resolve_browser_field_receipt
 from baselane_mcp.browser_upload import inspect as _inspect_browser_uploads, prepare as _prepare_browser_upload, apply as _apply_browser_upload, receipt as _browser_upload_receipt, receipts as _browser_upload_receipts, resolve_receipt as _resolve_browser_upload_receipt
 from baselane_mcp.browser_multi_upload import prepare as _prepare_browser_multi_upload, apply as _apply_browser_multi_upload
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
@@ -226,10 +226,10 @@ def resolve_browser_click_receipt(sha256: str, outcome: str, evidence: str, conf
 
 
 @mcp.tool()
-def prepare_browser_field(index: int, value: str | list[str], intent: str, target_id: str | None = None) -> dict[str, Any]:
+def prepare_browser_field(index: int, value: str | list[str], intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
     """Preview setting one visible field; use a string list for a multi-select. Events may save immediately. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
-        return _prepare_browser_field(index, value, intent)
+        return _prepare_browser_field(index, value, intent, intent_id)
 
 
 @mcp.tool()
@@ -249,6 +249,12 @@ def get_browser_field_receipt(sha256: str) -> dict[str, Any]:
 def list_browser_field_receipts(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     """List private browser field receipts, including their values."""
     return _browser_field_receipts(_local_state(), limit, offset)
+
+
+@mcp.tool()
+def resolve_browser_field_receipt(sha256: str, outcome: str, evidence: str, confirm: bool = False) -> dict[str, Any]:
+    """Record an independently investigated outcome for an uncertain field change; this is a user assertion."""
+    return _resolve_browser_field_receipt(_local_state(), sha256, outcome, evidence, confirm)
 
 
 @mcp.tool(annotations=LIVE_READ)

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.browser_form_entry import _SCRIPT, apply, prepare, receipt, receipts
+from baselane_mcp.browser_form_entry import _SCRIPT, apply, prepare, receipt, receipts, resolve_receipt
 
 
 class FormEntryTests(unittest.TestCase):
@@ -98,3 +98,34 @@ global.document = {documentElement:{outerHTML:'<html>original</html>'},querySele
                 with self.assertRaises(ValueError):
                     apply(Path(directory), other['proposal'], other['sha256'], True)
                 self.assertEqual(run.call_count, 1)
+
+    def test_uncertain_field_recovery_and_distinct_intent(self):
+        preview = {'status':'ok','control':{'kind':'input:text','label':'Memo','disabled':False}, 'snapshot':'a'*64}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private', return_value=True), \
+             patch('baselane_mcp.browser_form_entry._browser_target', return_value=(9222, 'tab')), \
+             patch('baselane_mcp.browser_form_entry._run', return_value=preview) as run:
+            state = Path(directory)
+            first = prepare(0, 'first', 'First change', 'first')
+            second = prepare(0, 'second', 'Second change', 'second')
+            same_intent = prepare(0, 'other', 'Another change', 'first')
+            run.return_value = {'error':'browser_request_failed'}
+            self.assertEqual(apply(state, first['proposal'], first['sha256'], True)['error'], 'field_change_outcome_uncertain')
+            with self.assertRaises(ValueError):
+                apply(state, second['proposal'], second['sha256'], True)
+            with self.assertRaises(ValueError):
+                resolve_receipt(state, first['sha256'], 'verified_not_applied', 'Checked live state')
+            with self.assertRaises(ValueError):
+                resolve_receipt(state, first['sha256'], 'verified_partially_applied', 'Checked live state', True)
+            resolved = resolve_receipt(state, first['sha256'], 'verified_not_applied', 'Checked live state', True)
+            self.assertEqual(resolved['receipt']['resolution']['outcome'], 'verified_not_applied')
+            self.assertEqual(receipts(state)['receipts'][0]['resolution']['evidence'], 'Checked live state')
+            with self.assertRaises(ValueError):
+                resolve_receipt(state, first['sha256'], 'verified_applied', 'Checked again', True)
+            for item in (first, same_intent):
+                with self.assertRaises(ValueError):
+                    apply(state, item['proposal'], item['sha256'], True)
+            run.return_value = {'status':'requested'}
+            self.assertEqual(apply(state, second['proposal'], second['sha256'], True)['status'], 'requested')
+            with self.assertRaises(ValueError):
+                resolve_receipt(state, second['sha256'], 'verified_applied', 'Checked live state', True)
