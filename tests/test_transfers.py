@@ -28,6 +28,26 @@ def accounts():
 
 
 class TransferTests(unittest.TestCase):
+    def setUp(self):
+        # CI's Windows temporary directory inherits a shared ACL; exercise the
+        # transfer logic independently of that runner-specific ACL.
+        if os.name == 'nt':
+            mock = patch('baselane_mcp.connector.windows_private', return_value=True)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows ACL check')
+    def test_windows_acl_rejection_stops_submission(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'state.json'
+            p, calls = plan(), []
+            with patch('baselane_mcp.connector.windows_private', return_value=False):
+                with self.assertRaises(RuntimeError):
+                    execute_transfer(plan=p, confirmation_token=p['confirmation_token'],
+                                     graphql_runner=calls.append, state_path=path)
+            self.assertEqual(calls, [])
+            self.assertFalse(path.exists())
+
     @unittest.skipIf(os.name == 'nt', 'POSIX permissions and symbolic links')
     def test_insecure_receipt_and_symlink_block_submission_before_network(self):
         with tempfile.TemporaryDirectory() as root:

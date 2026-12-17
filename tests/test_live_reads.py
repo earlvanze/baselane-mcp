@@ -17,6 +17,12 @@ from datetime import date
 
 
 class LiveReadTests(unittest.TestCase):
+    def setUp(self):
+        if os.name == 'nt':
+            mock = patch('baselane_mcp.connector.windows_private', return_value=True)
+            mock.start()
+            self.addCleanup(mock.stop)
+
     def test_review_and_document_filters_across_live_saved_and_cli_search(self):
         rows = [{'id': '1', 'isReviewedByUser': False, 'isDocumentUploaded': False},
                 {'id': '2', 'isReviewedByUser': True, 'isDocumentUploaded': False},
