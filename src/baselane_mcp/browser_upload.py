@@ -96,15 +96,20 @@ def inspect(offset=0, limit=100):
     return {'error':'browser_request_failed'}
 
 
-def _read_file(path):
-    if not isinstance(path, str) or not path or not Path(path).is_absolute() or len(path) > 4096:
-        raise ValueError('file path must be absolute')
+def _upload_limit():
     try:
         limit = int(os.environ.get('BASELANE_MAX_UPLOAD_BYTES', str(20 * 1024 * 1024)))
         if limit < 1:
             raise ValueError()
     except ValueError:
         raise ValueError('BASELANE_MAX_UPLOAD_BYTES must be a positive integer') from None
+    return limit
+
+
+def _read_file(path):
+    if not isinstance(path, str) or not path or not Path(path).is_absolute() or len(path) > 4096:
+        raise ValueError('file path must be absolute')
+    limit = _upload_limit()
     filename = Path(path).name
     if not filename or len(filename) > 255 or any(ord(char) < 32 or ord(char) == 127 for char in filename):
         raise ValueError('invalid filename')
