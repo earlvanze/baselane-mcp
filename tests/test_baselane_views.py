@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, lease_agreements
+from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.graphql_mutation import prepare
@@ -13,6 +13,38 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_all_cards_checks_pages_and_restarts_after_oversized_response(self):
+        calls = []
+        def request(payload):
+            v = payload['variables']
+            calls.append((v['page'], v['pageSize'], v['filter']['includeHiddenCards']))
+            if v['pageSize'] > 2:
+                raise ResponseTooLarge('too large')
+            ids = ['1', '2', '3'][(v['page'] - 1) * 2:v['page'] * 2]
+            return {'data': {'cardSummary': {'data': [{'id': i} for i in ids],
+                     'page': v['page'], 'pageSize': v['pageSize'], 'total': 3}}}
+        result = all_cards(request, 4, True)
+        self.assertEqual([row['id'] for row in result['cards']], ['1', '2', '3'])
+        self.assertEqual(calls, [(1, 4, True), (1, 2, True), (2, 2, True)])
+        self.assertEqual(result['pages_read'], 2)
+
+    def test_all_cards_rejects_inconsistent_pages(self):
+        def run(second):
+            def request(payload):
+                page = payload['variables']['page']
+                data = {'data': [{'id': '1'}], 'page': 1, 'pageSize': 1, 'total': 2} if page == 1 else second
+                return {'data': {'cardSummary': data}}
+            return all_cards(request, 1, False)
+        for value in (
+            {'data': [{'id': '1'}], 'page': 2, 'pageSize': 1, 'total': 2},
+            {'data': [{'id': '2'}], 'page': 1, 'pageSize': 1, 'total': 2},
+            {'data': [], 'page': 2, 'pageSize': 1, 'total': 2},
+            {'data': [{'id': '2'}], 'page': 2, 'pageSize': 1, 'total': 3},
+            {'data': [{'id': None}], 'page': 2, 'pageSize': 1, 'total': 2},
+        ):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                run(value)
+
     def test_lease_agreement_inventory_and_invalid_response(self):
         calls = []
         def request(payload):

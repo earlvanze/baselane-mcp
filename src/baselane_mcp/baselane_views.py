@@ -153,6 +153,50 @@ def card_summary(request: Callable, page: int, page_size: int, include_hidden: b
     return {'card_summary': result}
 
 
+def all_cards(request: Callable, page_size: int = 9, include_hidden: bool = False) -> dict[str, Any]:
+    if type(page_size) is not int or not 1 <= page_size <= 100:
+        raise ValueError('page_size must be between 1 and 100')
+    if type(include_hidden) is not bool:
+        raise ValueError('include_hidden must be a boolean')
+    while True:
+        try:
+            return _collect_cards(request, page_size, include_hidden)
+        except ResponseTooLarge:
+            if page_size == 1:
+                raise
+            page_size = max(1, page_size // 2)
+
+
+def _collect_cards(request: Callable, page_size: int, include_hidden: bool) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    total = None
+    page = 1
+    while True:
+        result = card_summary(request, page, page_size, include_hidden)['card_summary']
+        current_total = result['total']
+        if (result['page'] != page or result['pageSize'] != page_size
+                or (total is not None and current_total != total)):
+            raise RetagError('card pagination metadata changed or does not match the request')
+        total = current_total
+        batch = result['data']
+        if len(batch) != min(page_size, total - len(rows)):
+            raise RetagError('card page is incomplete or exceeds the reported total')
+        for row in batch:
+            ident = row.get('id')
+            if type(ident) not in (str, int) or not str(ident).strip():
+                raise RetagError('card record is missing an ID')
+            ident = str(ident)
+            if ident in seen:
+                raise RetagError('duplicate card ID during pagination')
+            seen.add(ident)
+        rows.extend(batch)
+        if len(rows) == total:
+            return {'cards': rows, 'total_count': total, 'pages_read': page, 'page_size': page_size,
+                    'note': 'Counts and IDs were checked, but concurrent changes may still go undetected.'}
+        page += 1
+
+
 def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:
     if type(tenant_profile_id) is not int or not 1 <= tenant_profile_id <= 2**53 - 1:
         raise ValueError('tenant_profile_id must be a positive, exactly representable integer')
