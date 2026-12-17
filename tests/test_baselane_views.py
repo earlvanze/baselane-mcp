@@ -6,6 +6,7 @@ from baselane_mcp.baselane_views import invoices_by_payment_date
 from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements, lease_agreement_detail, lease_agreement_documents
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive, prepare_tenant_profile_update
+from baselane_mcp.baselane_views import prepare_invoice_paid_status
 from baselane_mcp.baselane_views import bank_interest
 from baselane_mcp.graphql_mutation import prepare
 from baselane_mcp.retag import RetagError, ResponseTooLarge
@@ -180,6 +181,25 @@ class BaselaneViewsTests(unittest.TestCase):
         for value in (True, 123, [], 'x' * 1025):
             with self.subTest(field=value), self.assertRaises(ValueError):
                 prepare_tenant_profile_update('42', value, None, None, None)
+
+    def test_invoice_paid_status_proposal_and_validation(self):
+        result = prepare_invoice_paid_status('invoice-1', True, '2026-01-02', None, 'review-1')
+        proposal = result['proposal']
+        self.assertEqual(proposal['operationName'], 'updateInvoicePaidStatus')
+        self.assertEqual(proposal['variables'], {'id': 'invoice-1', 'invoiceMarkedPaid': True,
+                         'paymentCompletedDate': '2026-01-02', 'offlineDepositDate': None})
+        self.assertEqual(result['sha256'], prepare(proposal['query'], proposal['variables'], 'review-1')['sha256'])
+        self.assertIn('null dates may clear', result['note'])
+        self.assertFalse(prepare_invoice_paid_status('invoice-1', False, None, None)['proposal']['variables']['invoiceMarkedPaid'])
+        for invoice_id in ('', ' id', 'id ', 'x' * 257, None, 1):
+            with self.subTest(invoice_id=invoice_id), self.assertRaises(ValueError):
+                prepare_invoice_paid_status(invoice_id, True, None, None)
+        for status in (0, 1, 'true', None):
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                prepare_invoice_paid_status('id', status, None, None)
+        for invalid in ('2026-02-29', '20260101', 42):
+            with self.subTest(date=invalid), self.assertRaises(ValueError):
+                prepare_invoice_paid_status('id', True, invalid, None)
 
     def test_active_tenants_returns_directory_and_rejects_incomplete_response(self):
         calls = []

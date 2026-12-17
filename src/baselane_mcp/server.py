@@ -78,6 +78,7 @@ from baselane_mcp.baselane_views import lease_agreement_detail as _lease_agreeme
 from baselane_mcp.baselane_views import lease_agreement_documents as _lease_agreement_documents
 from baselane_mcp.baselane_views import prepare_tenant_archive as _prepare_tenant_archive
 from baselane_mcp.baselane_views import prepare_tenant_profile_update as _prepare_tenant_profile_update
+from baselane_mcp.baselane_views import prepare_invoice_paid_status as _prepare_invoice_paid_status
 from baselane_mcp.rent_review import review_invoice_aging as _review_invoice_aging
 from baselane_mcp.rent_review import review_lease_expirations as _review_lease_expirations
 from baselane_mcp.rent_review import review_unit_leases as _review_unit_leases
@@ -700,6 +701,13 @@ def list_live_unmapped_tax_accounts() -> dict[str, Any]:
 def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None) -> dict[str, Any]:
     """Preview archiving a tenant profile; review associated leases before approval."""
     return _prepare_tenant_archive(tenant_profile_id, intent_id)
+
+
+@mcp.tool()
+def prepare_invoice_paid_status(invoice_id: str, marked_paid: bool, payment_completed_date: str | None,
+                                offline_deposit_date: str | None, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview changing an invoice's paid status; verify the payment and dates first."""
+    return _prepare_invoice_paid_status(invoice_id, marked_paid, payment_completed_date, offline_deposit_date, intent_id)
 
 
 @mcp.tool()

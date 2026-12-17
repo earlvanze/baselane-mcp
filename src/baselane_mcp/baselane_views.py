@@ -59,6 +59,11 @@ LEASE_DOCUMENTS = '''query Documents($entityId: String!) {
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
+UPDATE_INVOICE_PAID_STATUS = '''mutation updateInvoicePaidStatus($id: ID!, $invoiceMarkedPaid: Boolean!,
+  $paymentCompletedDate: String, $offlineDepositDate: String) {
+  updateInvoicePaidStatus(id: $id, invoiceMarkedPaid: $invoiceMarkedPaid,
+    paymentCompletedDate: $paymentCompletedDate, offlineDepositDate: $offlineDepositDate) { id }
+}'''
 UPDATE_TENANT = '''mutation updateTenantProfile($id: ID!, $firstName: String, $lastName: String,
   $phoneNumber: String, $email: String) {
   updateTenantProfile(id: $id, firstName: $firstName, lastName: $lastName,
@@ -270,6 +275,24 @@ def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None)
     result = prepare_mutation(ARCHIVE_TENANT, {'tenantProfileId': tenant_profile_id}, intent_id)
     result['note'] = ('Preview only. Review the tenant, associated leases, and exact request before approval. '
                       'The preview does not check the current tenant status or effects of archiving.')
+    return result
+
+
+def prepare_invoice_paid_status(invoice_id: str, marked_paid: bool, payment_completed_date: str | None,
+                                offline_deposit_date: str | None, intent_id: str | None = None) -> dict[str, Any]:
+    if (not isinstance(invoice_id, str) or not invoice_id.strip()
+            or invoice_id != invoice_id.strip() or len(invoice_id) > 256):
+        raise ValueError('invoice_id must be a nonempty ID without surrounding whitespace')
+    if type(marked_paid) is not bool:
+        raise ValueError('marked_paid must be a boolean')
+    for value in (payment_completed_date, offline_deposit_date):
+        if value is not None:
+            _date(value)
+    result = prepare_mutation(UPDATE_INVOICE_PAID_STATUS, {'id': invoice_id, 'invoiceMarkedPaid': marked_paid,
+                              'paymentCompletedDate': payment_completed_date,
+                              'offlineDepositDate': offline_deposit_date}, intent_id)
+    result['note'] = ('Preview only. Verify the invoice, payment and dates before approval. '
+                      'Current status and effects are not checked; null dates may clear existing values.')
     return result
 
 
