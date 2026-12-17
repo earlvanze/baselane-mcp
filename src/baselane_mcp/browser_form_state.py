@@ -4,6 +4,7 @@ import time
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_shadow import extend as _extend_shadow
 from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
@@ -63,6 +64,8 @@ _SCRIPT = r'''(() => {
  return {status:'ok', total:nodes.length, offset, fields:rows};
 })()'''
 
+
+_SCRIPT = _extend_shadow(_SCRIPT)
 
 def inspect_browser_form_state(offset=0, limit=100):
     """List visible selection, numeric and date states; results may be private."""

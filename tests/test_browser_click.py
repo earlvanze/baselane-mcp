@@ -87,7 +87,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
         import re
         from baselane_mcp import browser_controls, browser_field_value, browser_form_state, browser_options
         scripts = [_SCRIPT, browser_controls._SCRIPT, browser_field_value._SCRIPT, browser_form_state._SCRIPT, browser_options._SCRIPT]
-        selectors = [re.search(r"querySelectorAll\('(button,.*?)'\)", script).group(1) for script in scripts]
+        selectors = [re.search(r"shadowQuery\('(button,.*?)'\)", script).group(1) for script in scripts]
         self.assertEqual(len(set(selectors)), 1)
         self.assertIn('[role="option"]', selectors[0])
         self.assertIn('[role="combobox"]', selectors[0])

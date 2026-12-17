@@ -8,6 +8,7 @@ import time
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_shadow import extend as _extend_shadow
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.graphql_mutation import _database, _json
 
@@ -76,6 +77,8 @@ _SCRIPT = r'''(async () => {
 _ERRORS = {'wrong_page', 'control_not_found', 'not_clickable', 'control_unavailable',
            'snapshot_unavailable', 'page_changed'}
 
+
+_SCRIPT = _extend_shadow(_SCRIPT, snapshot=True)
 
 def _run(port, target_id, args, script=None, errors=None, connection=None):
     expression = (script or _SCRIPT).replace('ARGS', json.dumps(args, ensure_ascii=True), 1)
