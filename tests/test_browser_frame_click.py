@@ -1,0 +1,81 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from unittest.mock import patch
+
+from baselane_mcp.browser_frame_click import _CLICK, prepare, apply
+from baselane_mcp.browser_click import receipt
+from baselane_mcp.server import prepare_browser_frame_click
+from baselane_mcp.browser_controls import _configured_target_id
+
+
+class FrameClickTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
+    def test_preview_click_and_stale_frame(self):
+        harness = r'''
+const fs=require('fs');const input=JSON.parse(fs.readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://vendor.example',href:'https://vendor.example/doc'};
+global.innerWidth=500;global.innerHeight=400;
+global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+let clicked=false;
+const el={tagName:'BUTTON',innerText:'View document',isConnected:true,disabled:false,parentElement:null,
+ getAttribute:()=>null,closest:()=>null,matches:()=>false,click:()=>{clicked=true},
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40})};
+global.document={documentElement:{outerHTML:input.changed?'<html>changed</html>':'<html>same</html>'},
+ querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(input.script),clicked})))();
+'''
+        def execute(args, changed=False):
+            expression = _CLICK.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression,'changed':changed}),
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        preview=execute({'mode':'preview','index':0})
+        self.assertFalse(preview['clicked'])
+        self.assertEqual(preview['result']['control']['label'],'View document')
+        args={'mode':'apply','index':0,'control':preview['result']['control'],'snapshot':preview['result']['snapshot']}
+        self.assertEqual(execute(args),{'result':{'status':'requested'},'clicked':True})
+        self.assertEqual(execute(args,True),{'result':{'error':'page_changed'},'clicked':False})
+
+    def test_receipt_blocks_uncertain_retry_and_binds_parent(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private',return_value=True), \
+             patch('baselane_mcp.browser_frame_click._browser_target',return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_click.connect',side_effect=lambda *a,**k:nullcontext(object())), \
+             patch('baselane_mcp.browser_frame_click._frame_identity',return_value=('frame',42)), \
+             patch('baselane_mcp.browser_frame_click._parent_snapshot',return_value='b'*64), \
+             patch('baselane_mcp.browser_frame_click._run',return_value={'status':'ok','control':{'kind':'button','label':'View','disabled':False},'snapshot':'a'*64}) as run:
+            prepared=prepare(0,0,'View document')
+            proposal,digest=prepared['proposal'],prepared['sha256']
+            with self.assertRaises(ValueError): apply(Path(directory),proposal,digest)
+            run.return_value={'error':'browser_request_failed'}
+            self.assertEqual(apply(Path(directory),proposal,digest,True)['error'],'click_outcome_uncertain')
+            self.assertEqual(receipt(Path(directory),digest)['receipt']['status'],'applying')
+            with self.assertRaises(ValueError): apply(Path(directory),proposal,digest,True)
+            changed=dict(proposal,parent_snapshot='c'*64)
+            with self.assertRaises(ValueError): apply(Path(directory),changed,digest,True)
+
+    def test_changed_parent_prevents_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('baselane_mcp.connector.windows_private',return_value=True), \
+             patch('baselane_mcp.browser_frame_click._browser_target',return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_frame_click.connect',side_effect=lambda *a,**k:nullcontext(object())), \
+             patch('baselane_mcp.browser_frame_click._frame_identity',return_value=('frame',42)), \
+             patch('baselane_mcp.browser_frame_click._parent_snapshot',return_value='b'*64) as snapshot, \
+             patch('baselane_mcp.browser_frame_click._run',return_value={'status':'ok','control':{'kind':'button','label':'View','disabled':False},'snapshot':'a'*64}) as run:
+            prepared=prepare(0,0,'View document')
+            snapshot.return_value='c'*64
+            run.reset_mock()
+            result=apply(Path(directory),prepared['proposal'],prepared['sha256'],True)
+            self.assertEqual(result['error'],'click_outcome_uncertain')
+            run.assert_not_called()
+            self.assertEqual(receipt(Path(directory),prepared['sha256'])['receipt']['status'],'applying')
+
+    def test_wrapper_selects_target(self):
+        with patch('baselane_mcp.server._prepare_frame_click',side_effect=lambda f,i,intent,intent_id: (_configured_target_id(),f,i)):
+            self.assertEqual(prepare_browser_frame_click(1,2,'View',target_id='tab-123'),('tab-123',1,2))
