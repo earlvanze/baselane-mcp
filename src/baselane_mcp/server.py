@@ -32,6 +32,7 @@ from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date as _invoices_by_payment_date
 from baselane_mcp.baselane_views import tax_entities as _tax_entities, unmapped_tax_accounts as _unmapped_tax_accounts
+from baselane_mcp.baselane_views import entities as _entities
 from baselane_mcp.baselane_views import prepare_tax_receipts_package as _prepare_tax_receipts_package
 from baselane_mcp.baselane_views import prepare_tax_account_mappings as _prepare_tax_account_mappings
 from baselane_mcp.baselane_views import active_tenants as _active_tenants
@@ -229,6 +230,12 @@ def save_live_tax_form_pdf(form_id: str, output_path: str) -> dict[str, Any]:
 def list_live_tax_entities() -> dict[str, Any]:
     """List tax entities available in Baselane."""
     return _tax_entities(Connector.from_environment()._request)
+
+
+@mcp.tool()
+def list_live_entities() -> dict[str, Any]:
+    """List banking entities and their associated accounts and properties."""
+    return _entities(Connector.from_environment()._request)
 
 
 @mcp.tool()

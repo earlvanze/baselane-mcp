@@ -49,6 +49,12 @@ ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
 TAX_ENTITIES = '''query GetTaxEntities { getTaxEntities { id name description type entityType firstName } }'''
+ENTITIES = '''query EntityDirectory {
+  entities { data { id name userInstitutionId
+    accounts { id nickName accountName accountSubType accountStatus isExternal institutionName isConnected connectionState displayOrder subAccounts { id } }
+    properties { id name address } createdAt updatedAt
+  } unassignedPropertyCount }
+}'''
 UNMAPPED_TAX_ACCOUNTS = '''query GetUnmappedExternalAccounts { getUnmappedExternalAccounts {
   taxYear shouldShowBanner deadline daysLeft
   accounts { id name institutionName accountMask accountSubType suggestedEntity { id type name } }
@@ -208,6 +214,22 @@ def prepare_tenant_archive(tenant_profile_id: int, intent_id: str | None = None)
 
 def tax_entities(request: Callable) -> dict[str, Any]:
     return {'tax_entities': _read(request, 'GetTaxEntities', TAX_ENTITIES, {}, 'getTaxEntities', list)}
+
+
+def entities(request: Callable) -> dict[str, Any]:
+    result = _read(request, 'EntityDirectory', ENTITIES, {}, 'entities', dict)
+    rows = result.get('data')
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise RetagError('entity directory response is incomplete')
+    seen = set()
+    for row in rows:
+        ident = row.get('id')
+        if type(ident) not in (str, int) or not str(ident).strip() or str(ident) in seen:
+            raise RetagError('entity directory contains a missing or duplicate ID')
+        seen.add(str(ident))
+    if type(result.get('unassignedPropertyCount')) is not int or result['unassignedPropertyCount'] < 0:
+        raise RetagError('entity directory response is incomplete')
+    return {'entities': rows, 'unassigned_property_count': result['unassignedPropertyCount']}
 
 
 def unmapped_tax_accounts(request: Callable) -> dict[str, Any]:

@@ -264,6 +264,8 @@ Pass `property_id` to either aging review to restrict its counts and paginated i
 
 `list_live_cards` reads a page of card inventory, including masked last four digits, status, spending limits, property associations, and spending summaries. Use the returned total and page size to request further pages; the default excludes hidden cards. Results contain private banking information and may change between requests. The query does not return full card numbers or security codes.
 
+`list_live_entities` reads Baselane's banking entity directory, with associated accounts, properties, and the number of unassigned properties. This is separate from `list_live_tax_entities`. Results contain private business and banking information. No pagination is known, the connector's 2 MB response limit applies, and completeness is not independently established. The tool has synthetic tests and was exercised against a populated account.
+
 `list_all_live_cards` collects every reported page, checking page metadata, counts and unique card IDs. It restarts with a smaller page size if a response exceeds the connector limit. These checks cannot detect every concurrent change or establish that Baselane returned every eligible card; the hidden-card filter is controlled by Baselane. The collection has synthetic tests and was exercised against a populated account with one card per page.
 
 `list_live_tenant_screenings` lists screening links, property and unit names, availability, asking amounts, and application counts and statuses. The result can contain private property information and shareable application links. It follows the rent page's unfiltered screening query; completeness and pagination are not independently established, and the connector's 2 MB response limit applies.

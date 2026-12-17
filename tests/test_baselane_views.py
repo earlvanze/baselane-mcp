@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements
+from baselane_mcp.baselane_views import current_workspace, tax_entities, entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, all_cards, lease_agreements
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.graphql_mutation import prepare
@@ -13,6 +13,24 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_entity_directory_returns_associations_and_checks_shape(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'entities': {'data': [{'id': '1', 'accounts': [], 'properties': []}],
+                                          'unassignedPropertyCount': 2}}}
+        result = entities(request)
+        self.assertEqual(result['entities'][0]['id'], '1')
+        self.assertEqual(result['unassigned_property_count'], 2)
+        self.assertEqual(calls[0]['operationName'], 'EntityDirectory')
+        for value in (None, {}, {'data': [None], 'unassignedPropertyCount': 0},
+                      {'data': [{}], 'unassignedPropertyCount': 0},
+                      {'data': [{'id': 1}, {'id': '1'}], 'unassignedPropertyCount': 0},
+                      {'data': [], 'unassignedPropertyCount': True},
+                      {'data': [], 'unassignedPropertyCount': -1}):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                entities(lambda _: {'data': {'entities': value}})
+
     def test_all_cards_checks_pages_and_restarts_after_oversized_response(self):
         calls = []
         def request(payload):
