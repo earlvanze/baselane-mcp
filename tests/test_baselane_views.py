@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants
+from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.graphql_mutation import prepare
@@ -13,6 +13,18 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_tenant_screening_inventory_and_invalid_response(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'getTenantScreenings': [{'id': '1', 'applications': []}]}}
+        self.assertEqual(tenant_screenings(request)['tenant_screenings'][0]['id'], '1')
+        self.assertEqual(calls[0]['operationName'], 'GetTenantScreenings')
+        self.assertEqual(calls[0]['variables'], {'input': {'applicationLinkActive': None}})
+        for value in (None, {}, [None]):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                tenant_screenings(lambda _: {'data': {'getTenantScreenings': value}})
+
     def test_tenant_archive_proposal_and_id_validation(self):
         result = prepare_tenant_archive(42, 'review-1')
         proposal = result['proposal']
