@@ -60,7 +60,8 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
             with self.assertRaises(ValueError):
                 frame_key._frame_loader(object(), 'frame', 1)
 
-    def test_receipt_blocks_uncertain_repeat_and_records_success(self):
+    @patch('baselane_mcp.connector.windows_private', return_value=True)
+    def test_receipt_blocks_uncertain_repeat_and_records_success(self, _private):
         p = self.proposal
         with tempfile.TemporaryDirectory() as d, patch.object(frame_key, '_browser_target', return_value=(9222,'tab')):
             with patch.object(frame_key, '_dispatch', return_value=False):
