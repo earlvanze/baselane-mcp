@@ -21,6 +21,7 @@ from baselane_mcp.browser_frame_controls import inspect as _inspect_browser_fram
 from baselane_mcp.browser_frame_text import inspect as _inspect_browser_frame_text
 from baselane_mcp.browser_frame_field import inspect as _inspect_browser_frame_field
 from baselane_mcp.browser_frame_click import prepare as _prepare_frame_click, apply as _apply_frame_click
+from baselane_mcp.browser_frame_entry import prepare as _prepare_frame_field, apply as _apply_frame_field
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
 from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
@@ -248,6 +249,20 @@ def apply_browser_frame_click(proposal: dict[str, Any], sha256: str, confirm: bo
     """Request an exactly approved embedded-frame click, which may change accounts or move money."""
     with _browser_target_context(target_id):
         return _apply_frame_click(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_frame_field(frame_index: int, index: int, value: str | list[str], intent: str, target_id: str | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    """Preview a field change in an embedded frame; input events may save immediately."""
+    with _browser_target_context(target_id):
+        return _prepare_frame_field(frame_index, index, value, intent, intent_id)
+
+
+@mcp.tool()
+def apply_browser_frame_field(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Request an exactly approved embedded-frame field change and inspect its effect."""
+    with _browser_target_context(target_id):
+        return _apply_frame_field(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool(annotations=LIVE_READ)
