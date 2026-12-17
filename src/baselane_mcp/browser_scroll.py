@@ -19,7 +19,7 @@ _SCRIPT = r'''(() => {
    const hit = document.elementFromPoint(x, y);
    if (!hit || hit.closest('iframe, frame, [hidden], [inert], [aria-hidden="true"]') || hit.getRootNode() !== document)
      return {error:'point_unavailable'};
-   for (let el=hit; el && el !== document.documentElement && el !== document.body; el=el.parentElement) {
+   for (let el=hit; el && el !== document.documentElement && el !== document.scrollingElement; el=el.parentElement) {
      const style=getComputedStyle(el);
      if (style.display === 'none' || style.visibility !== 'visible') return {error:'point_unavailable'};
      const vertical=args.dy !== 0 && /^(auto|scroll|overlay)$/.test(style.overflowY) && el.scrollHeight > el.clientHeight;
