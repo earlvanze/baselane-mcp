@@ -21,8 +21,8 @@ from baselane_mcp.graphql_mutation import _database, _json
 _start = _CLICK.index(' const offset =')
 _end = _CLICK.index(' const el=nodes[args.index]')
 _nodes = r''' const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
-   .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g,' ').trim();
- const getNodes=()=>[...document.querySelectorAll('input[type="file"]')];
+   .map(id => (el.getRootNode?.()?.getElementById?.(id) || document.getElementById?.(id))?.textContent || '').join(' ').replace(/\s+/g,' ').trim();
+ const getNodes=()=>shadowQuery('input[type="file"]');
  const nodes=getNodes();
  const controls=nodes.slice(args.index,args.index+1).map(el => ({kind:'input:file',
    label:(referencedLabel(el) || el.getAttribute('aria-label') ||
