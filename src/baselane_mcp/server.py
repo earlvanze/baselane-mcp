@@ -11,7 +11,7 @@ from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
 from baselane_mcp.graphql_query import run_query as _run_graphql_query
 from baselane_mcp.graphql_mutation import prepare as _prepare_graphql_mutation, submit as _submit_graphql_mutation, receipts as _graphql_mutation_receipts, get_receipt as _get_graphql_mutation_receipt, resolve_receipt as _resolve_graphql_mutation_receipt
 from baselane_mcp.browser_session import check_browser_session as _browser_session, verify_connector_authentication as _verify_connector
-from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls, list_browser_tabs as _list_browser_tabs
+from baselane_mcp.browser_controls import inspect_browser_controls as _inspect_browser_controls, list_browser_tabs as _list_browser_tabs, browser_target as _browser_target_context
 from baselane_mcp.browser_field_value import inspect_browser_field_value as _inspect_browser_field_value
 from baselane_mcp.browser_link import inspect_browser_link_path as _inspect_browser_link_path
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
@@ -74,9 +74,10 @@ def get_auth_status() -> dict[str, Any]:
 
 
 @mcp.tool()
-def check_browser_session(refresh: bool = False) -> dict[str, Any]:
-    """Check a browser session; refresh=true reloads the tab to capture App Check in memory."""
-    return _browser_session(refresh=refresh)
+def check_browser_session(refresh: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Check a browser session; refresh=true reloads the tab to capture App Check in memory. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _browser_session(refresh=refresh)
 
 
 @mcp.tool(annotations=LIVE_READ)
@@ -86,51 +87,59 @@ def list_browser_tabs() -> dict[str, Any]:
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_controls(offset: int = 0, limit: int = 200) -> dict[str, Any]:
-    """Page through visible controls and table rows in one Baselane tab without returning input values."""
-    return _inspect_browser_controls(offset, limit)
+def inspect_browser_controls(offset: int = 0, limit: int = 200, target_id: str | None = None) -> dict[str, Any]:
+    """Page through visible controls and table rows in one Baselane tab without returning input values. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_controls(offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_link_path(index: int) -> dict[str, Any]:
-    """Read a visible same-origin link path; results may be private and untrusted."""
-    return _inspect_browser_link_path(index)
+def inspect_browser_link_path(index: int, target_id: str | None = None) -> dict[str, Any]:
+    """Read a visible same-origin link path; results may be private and untrusted. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_link_path(index)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_form_state(offset: int = 0, limit: int = 100) -> dict[str, Any]:
-    """Read visible selection, numeric and date states with control indexes; results may be private."""
-    return _inspect_browser_form_state(offset, limit)
+def inspect_browser_form_state(offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """Read visible selection, numeric and date states with control indexes; results may be private. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_form_state(offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_field_value(index: int) -> dict[str, Any]:
-    """Read one visible text field by control index; the value may be private and untrusted."""
-    return _inspect_browser_field_value(index)
+def inspect_browser_field_value(index: int, target_id: str | None = None) -> dict[str, Any]:
+    """Read one visible text field by control index; the value may be private and untrusted. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_field_value(index)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_options(index: int, offset: int = 0, limit: int = 100) -> dict[str, Any]:
-    """List the choices and values of a visible native select control."""
-    return _inspect_browser_options(index, offset, limit)
+def inspect_browser_options(index: int, offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """List the choices and values of a visible native select control. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_options(index, offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_text(offset: int = 0, limit: int = 5000) -> dict[str, Any]:
-    """Page through visible text in one Baselane browser tab; results can contain private data."""
-    return _inspect_browser_text(offset, limit)
+def inspect_browser_text(offset: int = 0, limit: int = 5000, target_id: str | None = None) -> dict[str, Any]:
+    """Page through visible text in one Baselane browser tab; results can contain private data. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_text(offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def prepare_browser_click(index: int, intent: str) -> dict[str, Any]:
-    """Preview a visible button, link, table row or dialog option by control index; review the page and effect."""
-    return _prepare_browser_click(index, intent)
+def prepare_browser_click(index: int, intent: str, target_id: str | None = None) -> dict[str, Any]:
+    """Preview a visible button, link, table row or dialog option by control index; review the page and effect. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _prepare_browser_click(index, intent)
 
 
 @mcp.tool()
-def apply_browser_click(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
-    """Request an exactly approved browser click; it may change accounts or move money."""
-    return _apply_browser_click(_local_state(), proposal, sha256, confirm)
+def apply_browser_click(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Request an exactly approved browser click; it may change accounts or move money. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _apply_browser_click(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool()
@@ -146,15 +155,17 @@ def list_browser_click_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
 
 
 @mcp.tool()
-def prepare_browser_field(index: int, value: str | list[str], intent: str) -> dict[str, Any]:
-    """Preview setting one visible field; use a string list for a multi-select. Events may save immediately."""
-    return _prepare_browser_field(index, value, intent)
+def prepare_browser_field(index: int, value: str | list[str], intent: str, target_id: str | None = None) -> dict[str, Any]:
+    """Preview setting one visible field; use a string list for a multi-select. Events may save immediately. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _prepare_browser_field(index, value, intent)
 
 
 @mcp.tool()
-def apply_browser_field(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
-    """Apply an exactly approved field proposal; inspect the resulting live state."""
-    return _apply_browser_field(_local_state(), proposal, sha256, confirm)
+def apply_browser_field(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Apply an exactly approved field proposal; inspect the resulting live state. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _apply_browser_field(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool()
@@ -170,21 +181,24 @@ def list_browser_field_receipts(limit: int = 50, offset: int = 0) -> dict[str, A
 
 
 @mcp.tool(annotations=LIVE_READ)
-def inspect_browser_uploads(offset: int = 0, limit: int = 100) -> dict[str, Any]:
-    """List file inputs, including hidden inputs, in the existing Baselane tab."""
-    return _inspect_browser_uploads(offset, limit)
+def inspect_browser_uploads(offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """List file inputs, including hidden inputs, in the existing Baselane tab. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_uploads(offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
-def prepare_browser_upload(index: int, path: str, intent: str) -> dict[str, Any]:
-    """Preview selecting a local file; choosing it can immediately upload it."""
-    return _prepare_browser_upload(index, path, intent)
+def prepare_browser_upload(index: int, path: str, intent: str, target_id: str | None = None) -> dict[str, Any]:
+    """Preview selecting a local file; choosing it can immediately upload it. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _prepare_browser_upload(index, path, intent)
 
 
 @mcp.tool()
-def apply_browser_upload(proposal: dict[str, Any], sha256: str, confirm: bool = False) -> dict[str, Any]:
-    """Select an exactly approved local file and inspect the resulting live state."""
-    return _apply_browser_upload(_local_state(), proposal, sha256, confirm)
+def apply_browser_upload(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Select an exactly approved local file and inspect the resulting live state. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _apply_browser_upload(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool()
@@ -200,27 +214,31 @@ def list_browser_upload_receipts(limit: int = 50, offset: int = 0) -> dict[str, 
 
 
 @mcp.tool()
-def navigate_browser_section(section: str, confirm: bool = False) -> dict[str, Any]:
-    """Navigate to rent, statements, transactions, reports, or tax_center; unsaved work may be lost."""
-    return _navigate_browser_section(section, confirm)
+def navigate_browser_section(section: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Navigate to rent, statements, transactions, reports, or tax_center; unsaved work may be lost. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _navigate_browser_section(section, confirm)
 
 
 @mcp.tool()
-def navigate_browser_path(path: str, confirm: bool = False) -> dict[str, Any]:
-    """Navigate to a Baselane-relative path; unsaved browser work may be lost."""
-    return _navigate_browser_path(path, confirm)
+def navigate_browser_path(path: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Navigate to a Baselane-relative path; unsaved browser work may be lost. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _navigate_browser_path(path, confirm)
 
 
 @mcp.tool()
-def list_browser_statements() -> dict[str, Any]:
-    """List currently displayed statements in one existing local Baselane statements tab."""
-    return _list_statements()
+def list_browser_statements(target_id: str | None = None) -> dict[str, Any]:
+    """List currently displayed statements in one existing local Baselane statements tab. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _list_statements()
 
 
 @mcp.tool()
-def download_browser_statement(fingerprint: str, confirm: bool = False) -> dict[str, Any]:
-    """Request a specific listed statement download in the existing browser; completion is not verified."""
-    return _download_statement(fingerprint, confirm)
+def download_browser_statement(fingerprint: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Request a specific listed statement download in the existing browser; completion is not verified. Optional target_id selects a listed browser tab for this call."""
+    with _browser_target_context(target_id):
+        return _download_statement(fingerprint, confirm)
 
 
 @mcp.tool()
