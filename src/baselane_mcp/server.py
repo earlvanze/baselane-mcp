@@ -22,6 +22,7 @@ from baselane_mcp.browser_frame_text import inspect as _inspect_browser_frame_te
 from baselane_mcp.browser_frame_field import inspect as _inspect_browser_frame_field
 from baselane_mcp.browser_frame_options import inspect as _inspect_browser_frame_options
 from baselane_mcp.browser_frame_state import inspect as _inspect_browser_frame_state
+from baselane_mcp.browser_frame_validation import inspect as _inspect_browser_frame_validation
 from baselane_mcp.browser_frame_click import prepare as _prepare_frame_click, apply as _apply_frame_click
 from baselane_mcp.browser_frame_upload import inspect as _inspect_frame_uploads, prepare as _prepare_frame_upload, apply as _apply_frame_upload
 from baselane_mcp.browser_frame_entry import prepare as _prepare_frame_field, apply as _apply_frame_field
@@ -165,6 +166,13 @@ def inspect_browser_frame_control_state(frame_index: int, index: int, target_id:
     """Read selection or non-text input state in an embedded frame; results may be private."""
     with _browser_target_context(target_id):
         return _inspect_browser_frame_state(frame_index, index)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def inspect_browser_frame_validation(frame_index: int, offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
+    """Inspect visible validation states in an embedded frame without submitting or returning field values."""
+    with _browser_target_context(target_id):
+        return _inspect_browser_frame_validation(frame_index, offset, limit)
 
 
 @mcp.tool(annotations=LIVE_READ)
