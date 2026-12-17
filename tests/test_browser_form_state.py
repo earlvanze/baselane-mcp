@@ -14,12 +14,14 @@ class BrowserFormStateTests(unittest.TestCase):
         harness = r'''
 const fs = require('fs');
 global.location = {origin:'https://app.baselane.com', pathname:'/leases'};
-global.getComputedStyle = x => ({visibility: x.hidden ? 'hidden' : 'visible', display:'block'});
+global.getComputedStyle = x => ({visibility: x.hidden ? 'hidden' : 'visible', display:'block', opacity:x.opacity || '1'});
 function field(type, value, label, extra={}) {return {tagName:'INPUT', type, value, name:'', id:'',
  autocomplete:'', checked:true, labels:[{innerText:label}], disabled:false,
  getAttribute:() => null, getClientRects:() => [1], closest:() => null, ...extra};}
 const button = {tagName:'BUTTON', getClientRects:() => [1], closest:() => null};
-const nodes = [field('number','123.45','Amount'), field('checkbox','','Recurring'),
+const transparentPanel = {opacity:'0'};
+const obscured = field('number','55','Hidden panel', {parentElement:transparentPanel});
+const nodes = [field('number','123.45','Amount'), obscured, field('checkbox','','Recurring'),
  field('text','PRIVATE FREE TEXT','Name'), field('password','PRIVATE PASSWORD','Password'),
  field('number','123456','Verification code'), field('number','987654','Bank account number'),
  field('number','987654','',{getAttribute:k => k === 'placeholder' ? 'Account number' : null}),
