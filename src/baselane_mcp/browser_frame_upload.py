@@ -38,8 +38,8 @@ _action = r'''const transfer=new DataTransfer();
    transfer.items.add(new File([bytes],file.filename,{type:file.mime_type}));
  }
  el.files=transfer.files;
- el.dispatchEvent(new Event('input',{bubbles:true}));
- el.dispatchEvent(new Event('change',{bubbles:true})); return {status:'requested'};'''
+ el.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+ el.dispatchEvent(new Event('change',{bubbles:true,composed:true})); return {status:'requested'};'''
 _SCRIPT = (_CLICK[:_start] + _nodes + _CLICK[_end:]).replace(_check, "if (args.count > 1 && !el.multiple) return {error:'not_clickable'};").replace("el.click(); return {status:'requested'};", _action)
 _INVENTORY_FRAME = _INVENTORY.replace("if (location.origin !== 'https://app.baselane.com' || /^\\/(login|signin)(\\/|$)/i.test(location.pathname)) return {error:'wrong_page'};", "if (!/^https?:\\/\\//.test(location.origin)) return {error:'wrong_page'};")
 
