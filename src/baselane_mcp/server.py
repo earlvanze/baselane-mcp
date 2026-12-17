@@ -25,6 +25,7 @@ from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply 
 from baselane_mcp.browser_point import prepare as _prepare_browser_point, apply as _apply_browser_point
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
 from baselane_mcp.browser_upload import inspect as _inspect_browser_uploads, prepare as _prepare_browser_upload, apply as _apply_browser_upload, receipt as _browser_upload_receipt, receipts as _browser_upload_receipts
+from baselane_mcp.browser_multi_upload import prepare as _prepare_browser_multi_upload, apply as _apply_browser_multi_upload
 from baselane_mcp.manual_transactions import preview_manual_transaction as _preview_manual, apply_manual_transaction as _apply_manual, get_manual_receipt as _manual_receipt, list_manual_receipts as _list_manual_receipts, resolve_manual_receipt as _resolve_manual_receipt, list_manual_resolutions as _list_manual_resolutions
 from baselane_mcp.statements import list_browser_statements as _list_statements, download_browser_statement as _download_statement
 from baselane_mcp.live_reads import search_transactions, search_transaction_snapshot as _search_transaction_snapshot, filter_transaction_snapshot_for_export as _filter_snapshot, reconcile_transfer, read_transactions, find_live_transfer_candidates as _live_transfer_candidates
@@ -269,6 +270,20 @@ def apply_browser_upload(proposal: dict[str, Any], sha256: str, confirm: bool = 
     """Select an exactly approved local file and inspect the resulting live state. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
         return _apply_browser_upload(_local_state(), proposal, sha256, confirm)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def prepare_browser_multi_upload(index: int, paths: list[str], intent: str, target_id: str | None = None) -> dict[str, Any]:
+    """Preview selecting multiple local files in an input that accepts multiple files."""
+    with _browser_target_context(target_id):
+        return _prepare_browser_multi_upload(index, paths, intent)
+
+
+@mcp.tool()
+def apply_browser_multi_upload(proposal: dict[str, Any], sha256: str, confirm: bool = False, target_id: str | None = None) -> dict[str, Any]:
+    """Select exactly the approved files; selecting them can immediately upload them."""
+    with _browser_target_context(target_id):
+        return _apply_browser_multi_upload(_local_state(), proposal, sha256, confirm)
 
 
 @mcp.tool()
