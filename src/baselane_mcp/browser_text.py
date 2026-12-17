@@ -8,6 +8,13 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const opaque = el => {
+   // Native checkboxes and radios may intentionally use a transparent input with a visible label.
+   let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
+   for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+   return true;
+ };
+
  const valid = () => location.origin === 'https://app.baselane.com' &&
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
@@ -20,7 +27,7 @@ _SCRIPT = r'''(() => {
    const parent = node.parentElement;
    if (!parent || parent.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false"]), [hidden], [inert], [aria-hidden="true"]')) continue;
    const style = getComputedStyle(parent);
-   if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none') continue;
+   if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none' || !opaque(parent)) continue;
    const part = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
    if (!part) continue;
    const addition = (text ? ' ' : '') + part;

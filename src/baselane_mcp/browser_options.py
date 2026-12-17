@@ -8,8 +8,15 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const args = ARGS;
+ const opaque = el => {
+   // Native checkboxes and radios may intentionally use a transparent input with a visible label.
+   let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
+   for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+   return true;
+ };
+
  if (location.origin !== 'https://app.baselane.com' || /^\/(login|signin)(\/|$)/i.test(location.pathname)) return {error:'wrong_page'};
- const visible = el => {const style = getComputedStyle(el); return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none';};
+ const visible = el => {const style = getComputedStyle(el); return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el);};
  const nodes = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => visible(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
      !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase())));

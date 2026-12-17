@@ -8,6 +8,13 @@ from baselane_mcp.browser_controls import _browser_target
 
 _SCRIPT = r'''(() => {
  const offset = PAGE_OFFSET, limit = PAGE_LIMIT;
+ const opaque = el => {
+   // Native checkboxes and radios may intentionally use a transparent input with a visible label.
+   let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
+   for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+   return true;
+ };
+
  const valid = () => location.origin === 'https://app.baselane.com' &&
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
@@ -15,7 +22,7 @@ _SCRIPT = r'''(() => {
  const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]
    .filter(el => {
      const style = getComputedStyle(el);
-     return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' &&
+     return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el) &&
        !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
        !(el.tagName === 'INPUT' && ['hidden', 'password', 'file'].includes((el.type || '').toLowerCase()));
    });
@@ -28,7 +35,7 @@ _SCRIPT = r'''(() => {
      /(?:password|passcode|otp|verification|security.?code|secret|token|routing|account.?number|card.?number|cvv|ssn)/i.test(
        [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), ...(el.labels || [])].map(x => typeof x === 'string' ? x : (x?.innerText || '')).join(' '));
    return !sensitive && (el.tagName === 'SELECT' || allowed.has(type)) &&
-     el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' &&
+     el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el) &&
      !el.closest('[hidden], [inert], [aria-hidden="true"]');
  });
  const rows = nodes.slice(offset, offset + limit).map(el => {

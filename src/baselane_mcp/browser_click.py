@@ -13,12 +13,19 @@ from baselane_mcp.graphql_mutation import _database, _json
 
 _SCRIPT = r'''(async () => {
  const args = ARGS;
+ const opaque = el => {
+   // Native checkboxes and radios may intentionally use a transparent input with a visible label.
+   let node = el.tagName === 'INPUT' && ['checkbox','radio'].includes((el.type || '').toLowerCase()) ? el.parentElement : el;
+   for (; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+   return true;
+ };
+
  const valid = () => location.origin === 'https://app.baselane.com' &&
    !/^\/(login|signin)(\/|$)/i.test(location.pathname);
  if (!valid()) return {error:'wrong_page'};
  const visible = el => {
    const style = getComputedStyle(el);
-   return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none';
+   return el.getClientRects().length > 0 && style.visibility === 'visible' && style.display !== 'none' && opaque(el);
  };
  // Matches inspect_browser_controls, including non-clickable controls in the index.
  const controls = () => [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="dialog"] div[tabindex="-1"]')]

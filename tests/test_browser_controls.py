@@ -15,24 +15,28 @@ class BrowserControlTests(unittest.TestCase):
 const fs = require('fs');
 const script = fs.readFileSync(0, 'utf8');
 global.location = {origin:'https://app.baselane.com', pathname:'/rent'};
-global.getComputedStyle = x => ({visibility: x.visible ? 'visible' : 'hidden', display:'block'});
+global.getComputedStyle = x => ({visibility: x.visible ? 'visible' : 'hidden', display:'block', opacity:x.opacity || '1'});
 function element(tag, type, text, visible=true) {
  return {tagName:tag, type, innerText:text, value:'PRIVATE_VALUE', visible, disabled:false,
    labels:[], getClientRects:() => [1], closest:() => null, getAttribute:() => null, matches:() => false};
 }
 const textInput = element('INPUT', 'text', '');
 textInput.getAttribute = key => key === 'placeholder' ? 'Search transactions' : null;
+const hiddenPanel = {visible:true, opacity:'0'};
+const obscured = element('INPUT', 'text', ''); obscured.parentElement = hiddenPanel;
+const checkbox = element('INPUT', 'checkbox', ''); checkbox.opacity = '0';
 const nodes = [element('BUTTON', '', 'Edit invoice'), textInput,
- element('INPUT', 'password', ''), element('INPUT', 'file', ''), element('BUTTON', '', 'Hidden', false)];
+ obscured, checkbox, element('INPUT', 'password', ''), element('INPUT', 'file', ''), element('BUTTON', '', 'Hidden', false)];
 global.document = {querySelectorAll:() => nodes};
 process.stdout.write(JSON.stringify(eval(script)));
 '''
         result = subprocess.run(['node', '-e', harness], input=_SCRIPT.replace('PAGE_OFFSET', '0').replace('PAGE_LIMIT', '200'), text=True, capture_output=True,
                                 check=True, timeout=10)
         self.assertNotIn('PRIVATE_VALUE', result.stdout)
-        self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 2, 'offset': 0, 'controls': [
+        self.assertEqual(json.loads(result.stdout), {'status': 'ok', 'total': 3, 'offset': 0, 'controls': [
             {'kind': 'button', 'label': 'Edit invoice', 'disabled': False},
-            {'kind': 'input:text', 'label': 'Search transactions', 'disabled': False}]})
+            {'kind': 'input:text', 'label': 'Search transactions', 'disabled': False},
+            {'kind': 'input:checkbox', 'label': '', 'disabled': False}]})
 
     def test_browser_target_and_result_validation(self):
         target = {'type': 'page', 'url': 'https://app.baselane.com/rent', 'id': 'tab1'}
