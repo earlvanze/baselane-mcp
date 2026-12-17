@@ -36,6 +36,10 @@ process.stdout.write(JSON.stringify(eval(fs.readFileSync(0,'utf8'))));
         with patch('baselane_mcp.browser_validation._browser_target', return_value=(9222,'tab')), \
              patch('baselane_mcp.browser_validation.connect', return_value=socket(value)):
             self.assertEqual(inspect()['fields'], value['fields'])
+        value['unexpected'] = 'PRIVATE RESPONSE DATA'
+        with patch('baselane_mcp.browser_validation._browser_target', return_value=(9222,'tab')), \
+             patch('baselane_mcp.browser_validation.connect', return_value=socket(value)):
+            self.assertNotIn('unexpected', inspect())
         value['fields'][0]['reasons'] = ['unexpected']
         with patch('baselane_mcp.browser_validation._browser_target', return_value=(9222,'tab')), \
              patch('baselane_mcp.browser_validation.connect', return_value=socket(value)):

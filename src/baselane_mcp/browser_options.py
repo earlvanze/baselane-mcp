@@ -61,13 +61,15 @@ def inspect(index, offset=0, limit=100):
                 options = value.get('options')
                 if (value.get('status') == 'ok' and isinstance(value.get('label'), str) and len(value['label']) <= 300
                         and type(value.get('multiple')) is bool and type(value.get('total')) is int and value['total'] >= 0
-                        and value.get('offset') == offset and isinstance(options, list)
+                        and type(value.get('offset')) is int and value['offset'] == offset and isinstance(options, list)
                         and len(options) == min(limit, max(0, value['total']-offset))
                         and all(isinstance(o, dict) and set(o) == {'label','value','disabled','selected'}
                                 and isinstance(o['label'], str) and len(o['label']) <= 300
                                 and isinstance(o['value'], str) and len(o['value']) <= 10000
                                 and type(o['disabled']) is bool and type(o['selected']) is bool for o in options)):
-                    return {**value, 'note':'Options and values may contain private or untrusted data; each call is a fresh read.'}
+                    return {'status':'ok', 'label':value['label'], 'multiple':value['multiple'],
+                            'total':value['total'], 'offset':offset, 'options':options,
+                            'note':'Options and values may contain private or untrusted data; each call is a fresh read.'}
                 break
     except Exception:
         pass
