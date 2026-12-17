@@ -7,7 +7,7 @@ from unittest.mock import patch
 from datetime import date
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from baselane_mcp.transfers import build_transfer_plan, execute_transfer, list_active_transfer_accounts, list_transfer_states, get_transfer_state, record_transfer_reconciliation, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge, _write_state
+from baselane_mcp.transfers import build_transfer_plan, check_transfer_eligibility, execute_transfer, list_active_transfer_accounts, list_transfer_states, get_transfer_state, record_transfer_reconciliation, TransferError, TransferStateError, TransferValidationError, TransferAuthenticationRequired, is_bank_otp_challenge, _write_state
 
 
 def write_private(path, value):
@@ -35,6 +35,31 @@ class TransferTests(unittest.TestCase):
             mock = patch('baselane_mcp.connector.windows_private', return_value=True)
             mock.start()
             self.addCleanup(mock.stop)
+
+    def test_eligibility_is_read_only_and_masks_account_numbers(self):
+        response = accounts()
+        response['data']['bankAccounts'][0]['accountNumber'] = '12345'
+        calls = []
+        def runner(request):
+            calls.append(request)
+            return response
+        result = check_transfer_eligibility(plan(), runner)
+        self.assertEqual([call['operationName'] for call in calls], ['BankAccountsActive'])
+        self.assertEqual(result['source']['account_number'], '••••2345')
+        self.assertEqual(result['available_balance'], '20.00')
+        self.assertEqual(result['destination']['transfer_account_id'], 102)
+
+    def test_eligibility_rejects_missing_account_and_unusable_balance(self):
+        for balance in (None, 'NaN', '9.99'):
+            with self.subTest(balance=balance):
+                response = accounts()
+                response['data']['bankAccounts'][0]['availableBalance'] = balance
+                with self.assertRaises(TransferValidationError):
+                    check_transfer_eligibility(plan(), lambda _: response)
+        response = accounts()
+        response['data']['bankAccounts'].pop()
+        with self.assertRaises(TransferValidationError):
+            check_transfer_eligibility(plan(), lambda _: response)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows ACL check')
     def test_windows_acl_rejection_stops_submission(self):
