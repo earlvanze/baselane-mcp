@@ -1,3 +1,6 @@
+import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import nullcontext
@@ -15,6 +18,35 @@ class FrameKeyboardTests(unittest.TestCase):
                          'target_id':'tab', 'frame_id':'frame', 'backend_id':7,
                          'parent_snapshot':'a'*64, 'control':{'kind':'input:text','label':'Choice','disabled':False},
                          'snapshot':'b'*64}
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required')
+    def test_frame_script_revalidates_focus_and_snapshot(self):
+        harness = r"""
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
+global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
+let focused=false;
+const el={tagName:'INPUT',type:'text',isConnected:true,disabled:false,parentElement:null,
+ getAttribute:k=>k==='aria-label'?'Choice':null,closest:()=>null,matches:()=>false,
+ getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:40,width:100,height:40}),
+ focus:()=>{focused=true;if (!data.refuse) document.activeElement=el;if(data.change) document.documentElement.outerHTML='<html>changed</html>'}};
+global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:null,
+ querySelectorAll:s=>s.startsWith('button,')?[el]:[]};
+(async()=>process.stdout.write(JSON.stringify({result:await eval(data.script),focused})))();
+"""
+        def execute(args, **flags):
+            script = frame_key._SCRIPT.replace('ARGS', json.dumps(args), 1)
+            result = subprocess.run(['node','-e',harness], input=json.dumps({'script':script,**flags}),
+                                    text=True, capture_output=True, check=True, timeout=10)
+            return json.loads(result.stdout)
+        preview = execute({'mode':'preview','index':0})
+        self.assertFalse(preview['focused'])
+        self.assertEqual(preview['result']['status'], 'ok')
+        args = {'mode':'apply','index':0,'control':preview['result']['control'],'snapshot':preview['result']['snapshot']}
+        self.assertEqual(execute(args)['result'], {'status':'requested'})
+        self.assertEqual(execute(args, refuse=True)['result'], {'error':'focus_changed_page'})
+        self.assertEqual(execute(args, change=True)['result'], {'error':'focus_changed_page'})
 
     def test_receipt_blocks_uncertain_repeat_and_records_success(self):
         p = self.proposal
