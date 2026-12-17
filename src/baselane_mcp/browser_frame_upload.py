@@ -22,7 +22,8 @@ _start = _CLICK.index(' const offset =')
 _end = _CLICK.index(' const el=nodes[args.index]')
 _nodes = r''' const referencedLabel = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
    .map(id => document.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g,' ').trim();
- const nodes=[...document.querySelectorAll('input[type="file"]')];
+ const getNodes=()=>[...document.querySelectorAll('input[type="file"]')];
+ const nodes=getNodes();
  const controls=nodes.slice(args.index,args.index+1).map(el => ({kind:'input:file',
    label:(referencedLabel(el) || el.getAttribute('aria-label') ||
      (el.labels && [...el.labels].map(x=>x.innerText || x.textContent || '').join(' ')) ||

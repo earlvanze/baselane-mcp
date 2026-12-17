@@ -28,8 +28,9 @@ _CONTROLS = r'''(() => {
    const r=el.getBoundingClientRect();
    return r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight;
  };
- const nodes=[...document.querySelectorAll('button,a[href],input,select,textarea,[role="button"],[role="checkbox"],[role="radio"],[role="switch"],[role="menuitem"],[role="tab"]')]
+ const getNodes=()=>[...document.querySelectorAll('button,a[href],input,select,textarea,[role="button"],[role="checkbox"],[role="radio"],[role="switch"],[role="menuitem"],[role="tab"]')]
    .filter(el => visible(el) && !(el.tagName === 'INPUT' && ['hidden','password','file'].includes((el.type||'').toLowerCase())));
+ const nodes=getNodes();
  const controls=nodes.slice(offset,offset+limit).map(el => {
    const r=el.getBoundingClientRect(), tag=el.tagName.toLowerCase(), role=el.getAttribute('role');
    const label=(referencedLabel(el) || (el.getAttribute('aria-label')||'') || (el.labels && [...el.labels].map(x=>x.innerText||'').join(' ')) ||
