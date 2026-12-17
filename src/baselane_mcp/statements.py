@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect
 
+from baselane_mcp.browser_controls import _configured_target_id
 from baselane_mcp.connector import _NoRedirect
 
 
@@ -103,6 +104,14 @@ def _run(mode, fingerprint=None):
                 pages.append(target)
         except ValueError:
             continue
+    try:
+        selected = _configured_target_id()
+    except ValueError:
+        return {'error': 'invalid_cdp_target_id'}
+    if selected is not None:
+        pages = [page for page in pages if page.get('id') == selected]
+        if not pages:
+            return {'error': 'selected_browser_tab_not_found'}
     if not pages:
         return {'error': 'no_statements_tab'}
     if len(pages) != 1:
