@@ -15,7 +15,7 @@ class FrameFieldTests(unittest.TestCase):
     def test_reads_selected_field_and_rejects_sensitive_marker(self):
         harness = r'''
 const fs=require('fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));
-global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
 global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 const el={tagName:'INPUT',type:'text',name:data.name,id:'',value:'example',readOnly:false,disabled:false,
  parentElement:null,labels:[],autocomplete:'',getAttribute:k=>k==='aria-label'?'Description':null,closest:()=>null,

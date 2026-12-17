@@ -11,6 +11,7 @@ from baselane_mcp.browser_tables import _SCRIPT, parse_table_result
 _VALID = "const valid = () => location.origin === 'https://app.baselane.com' && !/^\\/(login|signin)(\\/|$)/i.test(location.pathname);"
 _FRAME_SCRIPT = _SCRIPT.replace(_VALID, "const valid = () => /^https?:\\/\\//.test(location.origin);")
 _FRAME_SCRIPT = "(() => {const origin=location.origin; const result=" + _FRAME_SCRIPT + "; return {...result, origin};})()"
+_FRAME_SCRIPT = _FRAME_SCRIPT.replace('location.origin', 'self.origin')
 
 
 def inspect(frame_index, table_index=0, offset=0, limit=20, include_aria_hidden=False):

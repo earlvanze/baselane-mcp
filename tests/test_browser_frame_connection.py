@@ -108,7 +108,7 @@ class FrameConnectionTests(unittest.TestCase):
                 if request['params'].get('contextId') != 42:
                     raise AssertionError('evaluation escaped the frame context')
                 expression = request['params']['expression']
-                value = ('https://example.test' if expression == 'location.origin' else
+                value = ('https://example.test' if expression == 'self.origin' else
                          {'origin':'https://example.test', 'status':'ok', 'total':1, 'offset':0,
                           'controls':[{'kind':'button','label':'Continue','disabled':False,
                                        'x':0,'y':0,'width':50,'height':20}]})

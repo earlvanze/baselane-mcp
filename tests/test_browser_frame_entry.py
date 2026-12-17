@@ -21,7 +21,7 @@ class FrameEntryTests(unittest.TestCase):
         harness = r'''
 const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 global.Event=class{constructor(type){this.type=type}};
 const el={tagName:'DIV',isContentEditable:true,isConnected:true,disabled:false,parentElement:null,textContent:'old',innerText:'private old text',events:[],
@@ -71,7 +71,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
         harness = r'''
 const fs=require('fs'); const data=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 let events=[];
 class Input {constructor(){this._value='old';this.tagName='INPUT';this.type='text';this.disabled=false;this.readOnly=false;this.autocomplete='';this.parentElement=null;this.isConnected=true;} get value(){return this._value} set value(v){this._value=v}

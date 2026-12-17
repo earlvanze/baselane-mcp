@@ -27,6 +27,7 @@ _STATE = _STATE[:_STATE.index(' return {origin:location.origin')] + r'''
  } else return {error:'unsupported_control'};
  return {origin:location.origin,status:'ok',index:CONTROL_INDEX,type:kind,label:control.label,disabled:control.disabled,state};
 })()'''
+_STATE = _STATE.replace('location.origin', 'self.origin')
 
 
 def inspect(frame_index,index):
@@ -45,7 +46,7 @@ def inspect(frame_index,index):
                 if value.get('error') in ('control_not_found','unsupported_control','sensitive_field'): return {'error':value['error']}
                 origin=value.get('origin')
                 if not isinstance(origin,str) or not re.fullmatch(r'https?://[^/\s]{1,253}',origin): raise ValueError('unsupported frame origin')
-                after=_call(frame,2,'Runtime.evaluate',{'expression':'location.origin','returnByValue':True,'timeout':8000})
+                after=_call(frame,2,'Runtime.evaluate',{'expression':'self.origin','returnByValue':True,'timeout':8000})
                 if after.get('exceptionDetails') or (after.get('result') or {}).get('value') != origin: raise ValueError('frame navigated')
             if _frame_identity(top,frame_index,3) != (frame_id,backend_id): raise ValueError('frame changed')
         if set(value) != {'origin','status','index','type','label','disabled','state'} or value['status'] != 'ok' or type(value['index']) is not int or value['index'] != index or not isinstance(value['label'],str) or len(value['label']) > 300 or type(value['disabled']) is not bool:

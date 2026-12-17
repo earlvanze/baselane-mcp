@@ -13,6 +13,7 @@ from baselane_mcp.browser_text import _SCRIPT as _TEXT_SCRIPT
 _VALID = "const valid = () => location.origin === 'https://app.baselane.com' &&\n   !/^\\/(login|signin)(\\/|$)/i.test(location.pathname);"
 _FRAME_TEXT = _TEXT_SCRIPT.replace(_VALID, "const valid = () => /^https?:\\/\\//.test(location.origin);")
 _FRAME_TEXT = "(() => {const origin=location.origin; const result=" + _FRAME_TEXT + "; return {...result, origin};})()"
+_FRAME_TEXT = _FRAME_TEXT.replace('location.origin', 'self.origin')
 
 
 def inspect(index, offset=0, limit=5000):

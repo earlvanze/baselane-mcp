@@ -28,7 +28,7 @@ class FrameControlTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_referenced_labels_and_transparent_checkbox(self):
         harness = r'''
-const fs=require('fs');global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
+const fs=require('fs');global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
 global.getComputedStyle=x=>({display:'block',visibility:'visible',opacity:x.opacity||'1'});
 const parent={parentElement:null,opacity:'1'};
 const el={tagName:'INPUT',type:'checkbox',parentElement:parent,opacity:'0',disabled:false,labels:[],
@@ -47,7 +47,7 @@ process.stdout.write(JSON.stringify({visible,hidden}));
     @unittest.skipUnless(shutil.which('node'), 'Node.js is needed to execute the browser script')
     def test_browser_script_excludes_values_and_clips_bounds(self):
         harness = r'''
-const fs=require('fs'); global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
+const fs=require('fs'); global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
 global.getComputedStyle=x=>({display:'block',visibility:'visible',opacity:'1'});
 function element(tag,type,label){return {tagName:tag,type,parentElement:null,disabled:false,innerText:label,value:'PRIVATE',
  getAttribute:k=>k==='aria-label'?label:null,closest:()=>false,

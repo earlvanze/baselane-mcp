@@ -24,7 +24,7 @@ class FrameKeyboardTests(unittest.TestCase):
         harness = r"""
 const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example',href:'https://vendor.example/form'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 let focused=false;
 const el={tagName:'INPUT',type:'text',isConnected:true,disabled:false,parentElement:null,

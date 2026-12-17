@@ -36,7 +36,7 @@ class FrameScrollTests(unittest.TestCase):
     def test_frame_script_scrolls_third_party_origin_and_rejects_opaque(self):
         harness = r'''
 const input=JSON.parse(require('fs').readFileSync(0,'utf8')); let moved=false;
-global.location={origin:input.origin,pathname:'/'};global.window={scrollBy:()=>{moved=true}};
+global.self={get origin(){return global.location.origin}};global.location={origin:input.origin,pathname:'/'};global.window={scrollBy:()=>{moved=true}};
 process.stdout.write(JSON.stringify({result:eval(input.script),moved}));
 '''
         script = browser_frame_scroll._FRAME_SCRIPT.replace('ARGS', json.dumps({'dx':0,'dy':100,'x':None,'y':None}), 1)
@@ -50,7 +50,7 @@ process.stdout.write(JSON.stringify({result:eval(input.script),moved}));
     def test_frame_point_scroll_selects_panel_and_rejects_nested_frame(self):
         harness = r'''
 const input=JSON.parse(require('fs').readFileSync(0,'utf8'));let moved=null;
-global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};global.innerWidth=500;global.innerHeight=400;
 global.window={scrollBy:()=>{moved='viewport'}};
 global.getComputedStyle=el=>({display:'block',visibility:'visible',overflowY:el.panel?'auto':'visible',overflowX:'visible'});
 const panel={panel:input.panel,parentElement:null,scrollHeight:1000,clientHeight:100,scrollWidth:100,clientWidth:100,scrollBy:()=>{moved='panel'}};

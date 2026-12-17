@@ -18,7 +18,7 @@ if _CHECK not in _CLICK or "el.click(); return {status:'requested'};" not in _CL
     raise RuntimeError('frame control script is incompatible with keyboard workflow')
 _SCRIPT = _CLICK.replace(_CHECK, "if (typeof el.focus !== 'function') return {error:'not_focusable'};")
 _SCRIPT = _SCRIPT.replace("el.click(); return {status:'requested'};", """el.focus({preventScroll:true});
- if ((el.getRootNode?.().activeElement || document.activeElement) !== el || !el.isConnected || capture() !== before || location.origin !== origin)
+ if ((el.getRootNode?.().activeElement || document.activeElement) !== el || !el.isConnected || capture() !== before || self.origin !== origin)
    return {error:'focus_changed_page'};
  return {status:'requested'};""")
 _ERRORS = {'control_not_found', 'not_focusable', 'control_unavailable', 'wrong_page',

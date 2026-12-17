@@ -42,6 +42,7 @@ _action = r'''const transfer=new DataTransfer();
  el.dispatchEvent(new Event('change',{bubbles:true,composed:true})); return {status:'requested'};'''
 _SCRIPT = (_CLICK[:_start] + _nodes + _CLICK[_end:]).replace(_check, "if (args.count > 1 && !el.multiple) return {error:'not_clickable'};").replace("el.click(); return {status:'requested'};", _action)
 _INVENTORY_FRAME = _INVENTORY.replace("if (location.origin !== 'https://app.baselane.com' || /^\\/(login|signin)(\\/|$)/i.test(location.pathname)) return {error:'wrong_page'};", "if (!/^https?:\\/\\//.test(location.origin)) return {error:'wrong_page'};")
+_INVENTORY_FRAME = _INVENTORY_FRAME.replace('location.origin', 'self.origin')
 
 
 def _files(paths):
@@ -66,14 +67,14 @@ def inspect(frame_index, offset=0, limit=100):
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, frame_index, 1)
             with frame_connection(top, connect, port, frame_id, max_size=1000000) as frame:
-                origin_result = _call(frame, 1, 'Runtime.evaluate', {'expression':'location.origin', 'returnByValue':True, 'timeout':8000})
+                origin_result = _call(frame, 1, 'Runtime.evaluate', {'expression':'self.origin', 'returnByValue':True, 'timeout':8000})
                 origin = (origin_result.get('result') or {}).get('value')
                 if origin_result.get('exceptionDetails') or not isinstance(origin, str) or not re.fullmatch(r'https?://[^/\s]{1,253}', origin): raise ValueError('unsupported origin')
                 expression = _INVENTORY_FRAME.replace('OFFSET', str(offset)).replace('LIMIT', str(limit))
                 result = _call(frame, 2, 'Runtime.evaluate', {'expression':expression, 'returnByValue':True, 'timeout':8000})
                 value = (result.get('result') or {}).get('value')
                 if result.get('exceptionDetails') or not isinstance(value, dict): raise ValueError('inspection failed')
-                after = _call(frame, 3, 'Runtime.evaluate', {'expression':'location.origin', 'returnByValue':True, 'timeout':8000})
+                after = _call(frame, 3, 'Runtime.evaluate', {'expression':'self.origin', 'returnByValue':True, 'timeout':8000})
                 if after.get('exceptionDetails') or (after.get('result') or {}).get('value') != origin: raise ValueError('frame navigated')
             if _frame_identity(top, frame_index, 3) != (frame_id, backend_id): raise ValueError('frame changed')
         rows = value.get('inputs')

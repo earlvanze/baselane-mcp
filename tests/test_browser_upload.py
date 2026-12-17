@@ -17,7 +17,7 @@ class UploadTests(unittest.TestCase):
         harness = r'''
 const fs=require('fs'); const scripts=JSON.parse(fs.readFileSync(0,'utf8'));
 Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto});
-global.location={origin:'https://app.baselane.com',pathname:'/transactions',href:'https://app.baselane.com/transactions'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://app.baselane.com',pathname:'/transactions',href:'https://app.baselane.com/transactions'};
 global.getComputedStyle=()=>({visibility:'visible',display:'block',opacity:'1'});
 global.Event=class {constructor(type,options){this.type=type;Object.assign(this,options)}};
 global.File=class {constructor(parts,name){this.name=name}};

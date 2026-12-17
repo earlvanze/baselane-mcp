@@ -16,7 +16,7 @@ class FrameTests(unittest.TestCase):
     def test_open_shadow_frame_inventory_and_selection_share_indices(self):
         harness = r'''
 const fs=require('fs'); const scripts=JSON.parse(fs.readFileSync(0,'utf8'));
-global.location={origin:'https://app.baselane.com',pathname:'/leases',href:'https://app.baselane.com/leases'};
+global.self={get origin(){return global.location.origin}};global.location={origin:'https://app.baselane.com',pathname:'/leases',href:'https://app.baselane.com/leases'};
 global.innerWidth=500; global.innerHeight=400;
 global.getComputedStyle=x=>({display:x.hidden?'none':'block',visibility:'visible',opacity:'1'});
 const rect={left:0,top:0,right:100,bottom:100,width:100,height:100};

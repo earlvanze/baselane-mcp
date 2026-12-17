@@ -14,7 +14,7 @@ class FrameOptionsTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_select_pagination_and_disabled_group(self):
         harness = r'''
-const fs=require('fs');global.location={origin:'https://vendor.example'};
+const fs=require('fs');global.self={get origin(){return global.location.origin}};global.location={origin:'https://vendor.example'};
 global.innerWidth=500;global.innerHeight=400;global.getComputedStyle=()=>({display:'block',visibility:'visible',opacity:'1'});
 const opts=[{textContent:'One',value:'one',disabled:false,selected:true,closest:()=>null},
 {textContent:'Two',value:'two',disabled:false,selected:false,closest:()=>({})}];
