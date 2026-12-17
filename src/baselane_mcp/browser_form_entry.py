@@ -11,14 +11,26 @@ from baselane_mcp.graphql_mutation import _database, _json
 _SCRIPT = _CLICK_SCRIPT.replace(
     "if (!['button','a'].includes(info.kind) && el.getAttribute('role') !== 'button' && !el.matches('[role=\"dialog\"] div[tabindex=\"-1\"]') && !(el.tagName === 'INPUT' && el.readOnly && ['text','search'].includes((el.type || '').toLowerCase()))) return {error:'not_clickable'};",
     """const type = (el.type || '').toLowerCase();
- if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'SELECT' && !el.multiple) || (el.tagName === 'INPUT' &&
+ if (!(el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' &&
    ['text','search','email','tel','url','number','date','month','week','time','datetime-local','checkbox','radio'].includes(type))))
    return {error:'not_editable'};
  if (el.readOnly || /(?:one-time-code|password|cc-)/i.test(el.autocomplete || '')) return {error:'not_editable'};
  if (el.tagName === 'SELECT') {
-   const matches = [...el.options].filter(option => option.value === args.value);
-   if (matches.length !== 1 || matches[0].disabled || matches[0].closest('optgroup:disabled')) return {error:'invalid_value'};
- } else if (type === 'checkbox' || type === 'radio') {
+   if (el.multiple) {
+     if (!Array.isArray(args.value) || new Set(args.value).size !== args.value.length) return {error:'invalid_value'};
+     const options = [...el.options];
+     for (const value of args.value) {
+       const matches = options.filter(option => option.value === value);
+       if (matches.length !== 1 || ((matches[0].disabled || matches[0].closest('optgroup:disabled')) && !matches[0].selected)) return {error:'invalid_value'};
+     }
+     if (options.some(option => option.selected && (option.disabled || option.closest('optgroup:disabled')) && !args.value.includes(option.value))) return {error:'invalid_value'};
+   } else {
+     if (typeof args.value !== 'string') return {error:'invalid_value'};
+     const matches = [...el.options].filter(option => option.value === args.value);
+     if (matches.length !== 1 || matches[0].disabled || matches[0].closest('optgroup:disabled')) return {error:'invalid_value'};
+   }
+ } else if (typeof args.value !== 'string') return {error:'invalid_value'};
+ else if (type === 'checkbox' || type === 'radio') {
    if (!['true','false'].includes(args.value) || (type === 'radio' && args.value !== 'true')) return {error:'invalid_value'};
  } else {
    const probe = el.cloneNode(false);
@@ -29,9 +41,13 @@ _SCRIPT = _SCRIPT.replace("return {kind:tag, label, disabled:", "return {kind:ta
 _SCRIPT = _SCRIPT.replace("el.click();", """if (el.tagName === 'INPUT' && ['checkbox','radio'].includes(type)) {
    if (el.checked !== (args.value === 'true')) el.click();
  } else {
+   if (el.tagName === 'SELECT' && el.multiple) {
+     for (const option of el.options) option.selected = args.value.includes(option.value);
+   } else {
    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype :
      el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, args.value);
+   }
    el.dispatchEvent(new Event('input', {bubbles:true}));
    el.dispatchEvent(new Event('change', {bubbles:true}));
  }""")
@@ -41,8 +57,15 @@ _ERRORS = _ERRORS | {'not_editable', 'invalid_value'}
 def _arguments(index, value, intent):
     if type(index) is not int or not 0 <= index <= 1_000_000_000:
         raise ValueError('index must be a nonnegative control index')
-    if not isinstance(value, str) or len(value) > 10000:
-        raise ValueError('value must be a string of at most 10000 characters')
+    if isinstance(value, str):
+        valid_value = len(value) <= 10000
+    else:
+        valid_value = (isinstance(value, list) and len(value) <= 100
+                       and all(isinstance(item, str) for item in value)
+                       and sum(len(item) for item in value) <= 10000
+                       and len(set(value)) == len(value))
+    if not valid_value:
+        raise ValueError('value must be a string or a list of up to 100 unique strings, totaling at most 10000 characters')
     if not isinstance(intent, str) or not intent.strip() or len(intent) > 2000:
         raise ValueError('intent must describe the action in 1 to 2000 characters')
 
