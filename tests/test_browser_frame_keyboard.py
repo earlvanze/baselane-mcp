@@ -64,7 +64,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
 
     def test_dispatch_requires_correct_parent_focus_and_identity(self):
         p = self.proposal
-        def run(focus=True, changed=False, parent_changed=False):
+        def run(focus=True, changed=False, parent_changed=False, reload=False):
             calls = []
             def call(ws, ident, method, params):
                 calls.append(method)
@@ -74,6 +74,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
             with patch.object(frame_key, 'connect', return_value=nullcontext(object())), \
                  patch.object(frame_key, 'frame_connection', return_value=nullcontext(object())), \
                  patch.object(frame_key, '_parent_snapshot', side_effect=[p['parent_snapshot'], 'c'*64 if parent_changed else p['parent_snapshot']]), \
+                 patch.object(frame_key, '_frame_loader', side_effect=['old','old','new' if reload else 'old']), \
                  patch.object(frame_key, '_frame_identity', side_effect=[('frame',7), ('frame',8 if changed else 7), ('frame',7)]), \
                  patch.object(frame_key, '_run', return_value={'status':'requested'}), \
                  patch.object(frame_key, '_call', side_effect=call):
@@ -83,6 +84,8 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
         self.assertFalse(run(focus=False)[0])
         self.assertNotIn('Input.dispatchKeyEvent', run(changed=True)[1])
         self.assertNotIn('Input.dispatchKeyEvent', run(parent_changed=True)[1])
+        self.assertFalse(run(reload=True)[0])
+        self.assertEqual(run(reload=True)[1].count('Input.dispatchKeyEvent'), 1)
 
     def test_rejects_unapproved_or_modified_proposal(self):
         p = self.proposal

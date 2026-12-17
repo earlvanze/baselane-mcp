@@ -59,6 +59,26 @@ def prepare(frame_index, index, key, intent, intent_id=None):
         return {'error':'frame_preview_failed'}
 
 
+def _frame_loader(top, frame_id, message_id):
+    tree = _call(top, message_id, 'Page.getFrameTree', {}).get('frameTree')
+    pending = [tree]
+    while pending:
+        node = pending.pop()
+        if not isinstance(node, dict):
+            raise ValueError('frame tree unavailable')
+        frame = node.get('frame') or {}
+        if frame.get('id') == frame_id:
+            loader = frame.get('loaderId')
+            if not isinstance(loader, str) or not loader:
+                raise ValueError('frame loader unavailable')
+            return loader
+        children = node.get('childFrames', [])
+        if not isinstance(children, list):
+            raise ValueError('invalid frame tree')
+        pending.extend(children)
+    raise ValueError('frame document unavailable')
+
+
 def _dispatch(port, proposal):
     target_id = proposal['target_id']
     try:
@@ -66,12 +86,14 @@ def _dispatch(port, proposal):
             identity = (proposal['frame_id'], proposal['backend_id'])
             if _frame_identity(top, proposal['frame_index'], 1) != identity or _parent_snapshot(top, 3) != proposal['parent_snapshot']:
                 return False
+            loader = _frame_loader(top, proposal['frame_id'], 13)
             with frame_connection(top, connect, port, proposal['frame_id']) as frame:
                 args = {'mode':'apply', 'index':proposal['index'], 'control':proposal['control'], 'snapshot':proposal['snapshot']}
                 if _run(port, proposal['frame_id'], args, _SCRIPT, _ERRORS, frame) != {'status':'requested'}:
                     return False
                 if (_frame_identity(top, proposal['frame_index'], 4) != identity
-                        or _parent_snapshot(top, 12) != proposal['parent_snapshot']):
+                        or _parent_snapshot(top, 12) != proposal['parent_snapshot']
+                        or _frame_loader(top, proposal['frame_id'], 14) != loader):
                     return False
                 # The iframe element must still be the focused element in the parent.
                 owner = _call(top, 6, 'DOM.resolveNode', {'backendNodeId':proposal['backend_id']})
@@ -87,7 +109,8 @@ def _dispatch(port, proposal):
                 if key == 'Enter':
                     params.update(text='\r', unmodifiedText='\r')
                 _call(top, 8, 'Input.dispatchKeyEvent', params)
-                if _frame_identity(top, proposal['frame_index'], 9) != identity:
+                if (_frame_identity(top, proposal['frame_index'], 9) != identity
+                        or _frame_loader(top, proposal['frame_id'], 15) != loader):
                     return False
                 _call(top, 11, 'Input.dispatchKeyEvent', {'type':'keyUp', 'key':key, 'code':key,
                     'windowsVirtualKeyCode':_KEYS[key], 'nativeVirtualKeyCode':_KEYS[key]})
