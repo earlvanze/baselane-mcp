@@ -20,7 +20,7 @@ _SCRIPT = r'''(() => {
  };
  const tableSelector = 'table, [role="table"], [role="grid"]';
  const rowSelector = 'tr, [role="row"]';
- const tables = [...document.querySelectorAll(tableSelector)].filter(visible);
+ const tables = [...document.querySelectorAll(tableSelector)].filter(table => visible(table));
  if (index >= tables.length) return {error:'table_not_found', total_tables:tables.length};
  const table = tables[index];
  const rows = [...table.querySelectorAll(rowSelector)].filter(row => visible(row) && row.closest(tableSelector) === table);
