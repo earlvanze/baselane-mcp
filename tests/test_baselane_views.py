@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from baselane_mcp.baselane_views import cash_flow, tax_forms, leases, all_leases, invoice_summary, invoices, invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date
-from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary
+from baselane_mcp.baselane_views import current_workspace, tax_entities, unmapped_tax_accounts, active_tenants, tenant_screenings, card_summary, lease_agreements
 from baselane_mcp.baselane_views import prepare_tax_receipts_package, prepare_tax_account_mappings
 from baselane_mcp.baselane_views import prepare_tenant_archive
 from baselane_mcp.graphql_mutation import prepare
@@ -13,6 +13,18 @@ from baselane_mcp.service import InconsistentSnapshot
 
 
 class BaselaneViewsTests(unittest.TestCase):
+    def test_lease_agreement_inventory_and_invalid_response(self):
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'leaseAgreements': [{'id': '1', 'state': 'DRAFT'}]}}
+        self.assertEqual(lease_agreements(request)['lease_agreements'][0]['id'], '1')
+        self.assertEqual(calls[0]['operationName'], 'getLeaseAgreements')
+        self.assertEqual(calls[0]['variables'], {})
+        for value in (None, {}, [None]):
+            with self.subTest(value=value), self.assertRaises(RetagError):
+                lease_agreements(lambda _: {'data': {'leaseAgreements': value}})
+
     def test_card_summary_forwards_paging_and_fails_closed(self):
         calls = []
         def request(payload):
