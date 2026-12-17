@@ -3,7 +3,7 @@ from typing import Any
 import os
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
 
 from baselane_mcp.connector import Connector, _state_directory
@@ -17,6 +17,7 @@ from baselane_mcp.browser_link import inspect_browser_link_path as _inspect_brow
 from baselane_mcp.browser_form_state import inspect_browser_form_state as _inspect_browser_form_state
 from baselane_mcp.browser_options import inspect as _inspect_browser_options
 from baselane_mcp.browser_text import inspect_browser_text as _inspect_browser_text
+from baselane_mcp.browser_screenshot import capture_viewport as _capture_browser_viewport
 from baselane_mcp.browser_navigation import navigate_browser_section as _navigate_browser_section, navigate_browser_path as _navigate_browser_path
 from baselane_mcp.browser_click import prepare as _prepare_browser_click, apply as _apply_browser_click, receipt as _browser_click_receipt, receipts as _browser_click_receipts
 from baselane_mcp.browser_form_entry import prepare as _prepare_browser_field, apply as _apply_browser_field, receipt as _browser_field_receipt, receipts as _browser_field_receipts
@@ -126,6 +127,13 @@ def inspect_browser_text(offset: int = 0, limit: int = 5000, target_id: str | No
     """Page through visible text in one Baselane browser tab; results can contain private data. Optional target_id selects a listed browser tab for this call."""
     with _browser_target_context(target_id):
         return _inspect_browser_text(offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def capture_browser_viewport(target_id: str | None = None) -> Image:
+    """Capture the visible Baselane tab as a PNG. It can contain private information, including content in frames."""
+    with _browser_target_context(target_id):
+        return Image(data=_capture_browser_viewport(), format='png')
 
 
 @mcp.tool(annotations=LIVE_READ)
