@@ -386,7 +386,9 @@ def invoices(request: Callable, lease_id: str | None = None, invoice_id: str | N
                 raise ValueError(f'{key} must be a nonempty string')
             filters[key] = value
     result = _read(request, 'InvoiceList', INVOICE_LIST, {'input': filters}, 'invoiceList', dict)
-    if not isinstance(result.get('invoices'), list) or type(result.get('count')) is not int:
+    if (not isinstance(result.get('invoices'), list) or type(result.get('count')) is not int
+            or result['count'] < len(result['invoices'])
+            or any(not isinstance(row, dict) for row in result['invoices'])):
         raise RetagError('invoice response is incomplete')
     for row in result['invoices']:
         for field, requested in (('id', invoice_id), ('leaseId', lease_id)):

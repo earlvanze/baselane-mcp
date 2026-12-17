@@ -252,6 +252,15 @@ class BaselaneViewsTests(unittest.TestCase):
         with self.assertRaises(RetagError):
             invoices(lambda _: {'data': {'invoiceList': {'invoices': []}}})
 
+    def test_invoice_list_rejects_invalid_counts_and_rows_but_accepts_partial_results(self):
+        def response(count, rows):
+            return lambda _: {'data': {'invoiceList': {'invoices': rows, 'count': count}}}
+
+        self.assertEqual(invoices(response(2, [{'id': 'one'}]))['count'], 2)
+        for count, rows in ((-1, []), (0, [{'id': 'one'}]), (1, [None]), (True, [])):
+            with self.subTest(count=count, rows=rows), self.assertRaises(RetagError):
+                invoices(response(count, rows))
+
     def test_invoice_lookup_rejects_mismatched_requested_ids(self):
         def response(row):
             return lambda _: {'data': {'invoiceList': {'invoices': [row], 'count': 1}}}
