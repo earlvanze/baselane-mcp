@@ -1,7 +1,9 @@
-"""Read visible text in a selected, out-of-process embedded frame."""
+"""Read visible text in a selected, embedded frame."""
 import re
 
 from websockets.sync.client import connect
+
+from baselane_mcp.browser_frame_connection import frame_connection
 
 from baselane_mcp.browser_controls import _browser_target
 from baselane_mcp.browser_frame_controls import _call, _frame_identity, _ORIGIN
@@ -26,8 +28,7 @@ def inspect(index, offset=0, limit=5000):
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
                      close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, index, 1)
-            with connect(f'ws://127.0.0.1:{port}/devtools/page/{frame_id}', open_timeout=3,
-                         close_timeout=1, max_size=1000000, proxy=None) as frame:
+            with frame_connection(top, connect, port, frame_id, max_size=1000000) as frame:
                 expression = _FRAME_TEXT.replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit))
                 result = _call(frame, 1, 'Runtime.evaluate', {'expression':expression,'returnByValue':True,'timeout':8000})
                 value = (result.get('result') or {}).get('value')

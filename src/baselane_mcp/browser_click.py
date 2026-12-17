@@ -1,4 +1,5 @@
 """Preview and request a single browser click with a durable local receipt."""
+from contextlib import nullcontext
 import hashlib
 import hmac
 import json
@@ -76,11 +77,12 @@ _ERRORS = {'wrong_page', 'control_not_found', 'not_clickable', 'control_unavaila
            'snapshot_unavailable', 'page_changed'}
 
 
-def _run(port, target_id, args, script=None, errors=None):
+def _run(port, target_id, args, script=None, errors=None, connection=None):
     expression = (script or _SCRIPT).replace('ARGS', json.dumps(args, ensure_ascii=True), 1)
     try:
-        with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
-                     close_timeout=1, max_size=1000000, proxy=None) as ws:
+        with (nullcontext(connection) if connection is not None else
+              connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
+                      close_timeout=1, max_size=1000000, proxy=None)) as ws:
             ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {
                 'expression': expression, 'awaitPromise': True, 'returnByValue': True, 'timeout': 8000}}))
             deadline = time.monotonic() + 10

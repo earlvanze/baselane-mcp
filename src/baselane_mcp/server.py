@@ -383,7 +383,7 @@ def apply_browser_multi_upload(proposal: dict[str, Any], sha256: str, confirm: b
 
 @mcp.tool(annotations=LIVE_READ)
 def inspect_browser_frame_uploads(frame_index: int, offset: int = 0, limit: int = 100, target_id: str | None = None) -> dict[str, Any]:
-    """List file inputs, including hidden inputs, in an out-of-process frame."""
+    """List file inputs, including hidden inputs, in an embedded frame."""
     with _browser_target_context(target_id):
         return _inspect_frame_uploads(frame_index, offset, limit)
 

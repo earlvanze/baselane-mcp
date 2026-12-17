@@ -1,4 +1,4 @@
-"""Inspect and select local files in an out-of-process embedded frame."""
+"""Inspect and select local files in an embedded frame."""
 import base64
 import hashlib
 import hmac
@@ -6,6 +6,10 @@ import mimetypes
 import re
 
 from websockets.sync.client import connect
+
+from baselane_mcp.browser_frame_connection import frame_connection
+
+from baselane_mcp.browser_frame_connection import frame_connection
 
 from baselane_mcp.browser_click import _proposal_digest, _run
 from baselane_mcp.browser_controls import _browser_target
@@ -62,7 +66,7 @@ def inspect(frame_index, offset=0, limit=100):
     try:
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, frame_index, 1)
-            with connect(f'ws://127.0.0.1:{port}/devtools/page/{frame_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as frame:
+            with frame_connection(top, connect, port, frame_id, max_size=1000000) as frame:
                 origin_result = _call(frame, 1, 'Runtime.evaluate', {'expression':'location.origin', 'returnByValue':True, 'timeout':8000})
                 origin = (origin_result.get('result') or {}).get('value')
                 if origin_result.get('exceptionDetails') or not isinstance(origin, str) or not re.fullmatch(r'https?://[^/\s]{1,253}', origin): raise ValueError('unsupported origin')
@@ -96,7 +100,8 @@ def prepare(frame_index, index, paths, intent, intent_id=None):
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3, close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, frame_index, 1)
             parent = _parent_snapshot(top, 3)
-            result = _run(port, frame_id, {'mode':'preview','index':index,'count':len(files)}, _SCRIPT, _ERRORS)
+            with frame_connection(top, connect, port, frame_id) as frame:
+                result = _run(port, frame_id, {'mode':'preview','index':index,'count':len(files)}, _SCRIPT, _ERRORS, frame)
             if 'error' in result: return result
             if _frame_identity(top, frame_index, 4) != (frame_id, backend_id) or _parent_snapshot(top, 6) != parent:
                 return {'error':'page_changed'}
@@ -144,7 +149,8 @@ def apply(state_dir, proposal, sha256, confirm=False):
                 if _frame_identity(top, proposal['frame_index'], 1) != (proposal['frame_id'], proposal['backend_id']) or _parent_snapshot(top, 3) != proposal['parent_snapshot']:
                     raise ValueError('parent page changed')
                 encoded = [{'filename':f['filename'],'mime_type':f['mime_type'],'content':base64.b64encode(data).decode('ascii')} for f, data in zip(files, contents)]
-                result = _run(port, proposal['frame_id'], {'mode':'apply','index':proposal['index'],'count':len(files),'control':c,'snapshot':proposal['snapshot'],'files':encoded}, _SCRIPT, _ERRORS)
+                with frame_connection(top, connect, port, proposal['frame_id']) as frame:
+                    result = _run(port, proposal['frame_id'], {'mode':'apply','index':proposal['index'],'count':len(files),'control':c,'snapshot':proposal['snapshot'],'files':encoded}, _SCRIPT, _ERRORS, frame)
             if result == {'status':'requested'}:
                 db.execute('UPDATE browser_upload_receipts SET status = ? WHERE digest = ?', ('requested', sha256))
                 db.commit()

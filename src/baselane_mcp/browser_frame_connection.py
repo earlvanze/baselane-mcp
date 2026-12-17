@@ -1,0 +1,64 @@
+"""Connect to an embedded frame, including frames in the parent renderer."""
+import json
+import time
+from contextlib import contextmanager
+
+from baselane_mcp.browser_frame_controls import _call
+
+
+class _ContextConnection:
+    """Route Runtime.evaluate through an isolated world on the parent session."""
+    def __init__(self, parent, context_id):
+        self.parent = parent
+        self.context_id = context_id
+        self.request_id = None
+        self.serial = 9_000_000
+
+    def send(self, message):
+        request = json.loads(message)
+        if request.get('method') != 'Runtime.evaluate' or type(request.get('id')) is not int:
+            raise ValueError('unsupported frame command')
+        if self.request_id is not None:
+            raise ValueError('frame command already pending')
+        self.request_id = request['id']
+        self.serial += 1
+        request['id'] = self.serial
+        request['params'] = {**request.get('params', {}), 'contextId': self.context_id}
+        self.parent.send(json.dumps(request))
+
+    def recv(self, **kwargs):
+        timeout = kwargs.pop('timeout', None)
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            remaining = None if deadline is None else max(0, deadline - time.monotonic())
+            message = json.loads(self.parent.recv(timeout=remaining, **kwargs))
+            if 'id' not in message:
+                return json.dumps(message)
+            if message['id'] == self.serial and self.request_id is not None:
+                message['id'], self.request_id = self.request_id, None
+                return json.dumps(message)
+
+
+@contextmanager
+def frame_connection(parent, connect, port, frame_id, max_size=1000000):
+    """Prefer the frame's CDP target; fall back to a parent-owned isolated world.
+
+    The caller must bind and recheck the selected frame's identity around use.
+    Only connection setup failures trigger the fallback; evaluation failures do not.
+    """
+    try:
+        manager = connect(f'ws://127.0.0.1:{port}/devtools/page/{frame_id}',
+                          open_timeout=3, close_timeout=1, max_size=max_size, proxy=None)
+        frame = manager.__enter__()
+    except Exception:
+        result = _call(parent, 8_999_999, 'Page.createIsolatedWorld',
+                       {'frameId':frame_id, 'worldName':'baselane-mcp'})
+        context_id = result.get('executionContextId')
+        if type(context_id) is not int or context_id <= 0:
+            raise ValueError('frame execution context unavailable')
+        yield _ContextConnection(parent, context_id)
+    else:
+        try:
+            yield frame
+        finally:
+            manager.__exit__(None, None, None)

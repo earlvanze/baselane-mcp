@@ -1,4 +1,4 @@
-"""Read visible controls in a user-selected, out-of-process embedded frame."""
+"""Read visible controls in a user-selected, embedded frame."""
 import json
 import math
 import re
@@ -75,6 +75,7 @@ def _frame_identity(ws, index, first_id):
 
 
 def inspect(index, offset=0, limit=100):
+    from baselane_mcp.browser_frame_connection import frame_connection
     if (type(index) is not int or not 0 <= index <= 1_000_000_000
             or type(offset) is not int or not 0 <= offset <= 1_000_000_000
             or type(limit) is not int or not 1 <= limit <= 100):
@@ -87,8 +88,7 @@ def inspect(index, offset=0, limit=100):
         with connect(f'ws://127.0.0.1:{port}/devtools/page/{target_id}', open_timeout=3,
                      close_timeout=1, max_size=1000000, proxy=None) as top:
             frame_id, backend_id = _frame_identity(top, index, 1)
-            with connect(f'ws://127.0.0.1:{port}/devtools/page/{frame_id}', open_timeout=3,
-                         close_timeout=1, max_size=1000000, proxy=None) as frame:
+            with frame_connection(top, connect, port, frame_id, max_size=1000000) as frame:
                 expression = _CONTROLS.replace('PAGE_OFFSET', str(offset)).replace('PAGE_LIMIT', str(limit))
                 result = _call(frame, 1, 'Runtime.evaluate', {'expression': expression, 'returnByValue': True, 'timeout': 8000})
                 value = (result.get('result') or {}).get('value')
