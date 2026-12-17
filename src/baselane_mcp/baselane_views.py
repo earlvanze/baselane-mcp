@@ -48,6 +48,9 @@ LEASE_AGREEMENTS = '''query getLeaseAgreements {
     leases { id startDate endDate state }
   }
 }'''
+LEASE_AGREEMENT_DETAIL = '''query getLeaseAgreement($id: ID!) {
+  leaseAgreement(id: $id) { id state isSigned manuallyUploaded isMigrated documentName }
+}'''
 ARCHIVE_TENANT = '''mutation archiveTenantProfile($tenantProfileId: Float!) {
   archiveTenantProfile(tenantProfileId: $tenantProfileId) { id status }
 }'''
@@ -153,6 +156,23 @@ def lease_agreements(request: Callable) -> dict[str, Any]:
     if any(not isinstance(item, dict) for item in agreements):
         raise RetagError('lease agreement response is incomplete')
     return {'lease_agreements': agreements}
+
+
+def lease_agreement_detail(request: Callable, agreement_id: str) -> dict[str, Any]:
+    if (not isinstance(agreement_id, str) or not agreement_id or len(agreement_id) > 256
+            or agreement_id != agreement_id.strip()):
+        raise ValueError('agreement_id must be a nonempty ID without surrounding whitespace')
+    result = _read(request, 'getLeaseAgreement', LEASE_AGREEMENT_DETAIL,
+                   {'id': agreement_id}, 'leaseAgreement', dict)
+    fields = ('id', 'state', 'isSigned', 'manuallyUploaded', 'isMigrated', 'documentName')
+    if (type(result.get('id')) not in (str, int) or str(result['id']) != agreement_id
+            or any(field not in result for field in fields)
+            or any(result[field] is not None and type(result[field]) is not bool
+                   for field in ('isSigned', 'manuallyUploaded', 'isMigrated'))
+            or any(result[field] is not None and not isinstance(result[field], str)
+                   for field in ('state', 'documentName'))):
+        raise RetagError('lease agreement detail response is incomplete')
+    return {'lease_agreement': {field: result[field] for field in fields}}
 
 
 def card_summary(request: Callable, page: int, page_size: int, include_hidden: bool) -> dict[str, Any]:

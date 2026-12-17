@@ -16,7 +16,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 names = {tool.name for tool in tools.tools}
                 catalog = {tool.name: tool for tool in tools.tools}
                 for name in ('run_live_graphql_query', 'list_live_transactions', 'list_live_cards',
-                             'list_live_rent_invoices', 'list_live_tax_forms', 'list_transfer_accounts'):
+                             'list_live_rent_invoices', 'list_live_tax_forms', 'list_transfer_accounts', 'get_live_lease_agreement'):
                     with self.subTest(tool=name):
                         self.assertTrue(catalog[name].annotations.readOnlyHint)
                         self.assertTrue(catalog[name].annotations.openWorldHint)
