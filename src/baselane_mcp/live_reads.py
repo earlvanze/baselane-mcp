@@ -146,7 +146,7 @@ def _search_transactions(fetch_rows, start_date=None, end_date=None, account_id=
         day = _transaction_date(row.get('date')) if start or end else None
         if (start and day < start) or (end and day > end):
             continue
-        if any(value is not None and str(row.get(field)) != str(value)
+        if any(value is not None and (row[field] is None or str(row[field]) != value)
                for field, value in [('bankAccountId', account_id), ('propertyId', property_id), ('tagId', category_id)]):
             continue
         if pending is not None and row.get('pending') is not pending:

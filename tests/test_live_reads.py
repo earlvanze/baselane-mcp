@@ -172,6 +172,18 @@ class LiveReadTests(unittest.TestCase):
         with self.assertRaises(InconsistentSnapshot):
             search_transactions(request, missing_property=True)
 
+    def test_null_identifiers_do_not_match_literal_none_filter(self):
+        rows = [
+            {'id': 'missing', 'bankAccountId': None, 'propertyId': None, 'tagId': None},
+            {'id': 'literal', 'bankAccountId': 'None', 'propertyId': 'None', 'tagId': 'None'},
+            {'id': 'numeric', 'bankAccountId': 12, 'propertyId': 12, 'tagId': 12},
+        ]
+        request = lambda _: {'data': {'transactions': {'total': len(rows), 'data': rows}}}
+        for field in ('account_id', 'property_id', 'category_id'):
+            with self.subTest(field=field):
+                self.assertEqual([r['id'] for r in search_transactions(request, **{field: 'None'})['transactions']], ['literal'])
+                self.assertEqual([r['id'] for r in search_transaction_snapshot(rows, **{field: '12'})['transactions']], ['numeric'])
+
     def test_search_filters_and_reports_truncation(self):
         rows = [{'id': str(i), 'date': '2026-01-02', 'bankAccountId': 'one', 'pending': False} for i in range(3)]
         result = search_transactions(lambda _: {'data': {'transactions': {'total': 3, 'data': rows}}}, account_id='one', limit=2)
