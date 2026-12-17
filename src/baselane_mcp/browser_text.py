@@ -14,7 +14,7 @@ _SCRIPT = r'''(() => {
      if (node.closest('script, style, noscript, template, input, textarea, select, option, [contenteditable]:not([contenteditable="false" i]), [hidden], [inert], [aria-hidden="true"]')) return false;
      if (node.tagName === 'SLOT' && !assigned && node.assignedNodes().length) return false;
      const style = getComputedStyle(node);
-     if (style.opacity === '0' || style.display === 'none' || style.visibility !== 'visible') return false;
+     if (style.opacity === '0' || style.display === 'none') return false;
      assigned = !!node.assignedSlot;
      node = node.assignedSlot || node.parentElement || node.getRootNode()?.host || null;
    }
@@ -41,7 +41,8 @@ _SCRIPT = r'''(() => {
    // under a shadow host is not rendered, even though its host has a box.
    const parent = node.parentElement || node.parentNode?.host;
    if (parent?.shadowRoot && node.parentNode === parent && !node.assignedSlot) continue;
-   if (!parent || !allowed(parent) || (node.assignedSlot && !allowed(node.assignedSlot, true))) continue;
+   if (!parent || !allowed(parent) || (node.assignedSlot &&
+       (!allowed(node.assignedSlot, true) || getComputedStyle(node.assignedSlot).visibility !== 'visible'))) continue;
    const style = getComputedStyle(parent);
    if (!parent.getClientRects().length || style.visibility !== 'visible' || style.display === 'none') continue;
    const part = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
