@@ -60,6 +60,18 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},activeElement:n
             with self.assertRaises(ValueError):
                 frame_key._frame_loader(object(), 'frame', 1)
 
+    def test_out_of_process_frame_loader_uses_frame_session(self):
+        top, frame = object(), object()
+        def call(ws, ident, method, params):
+            self.assertEqual(method, 'Page.getFrameTree')
+            if ws is top:
+                return {'frameTree': {'frame': {'id': 'top', 'loaderId': 'main'}}}
+            return {'frameTree': {'frame': {'id': 'frame', 'loaderId': 'child'}}}
+        with patch.object(frame_key, '_call', side_effect=call):
+            self.assertEqual(frame_key._document_loader(top, frame, 'frame', 1), 'child')
+            with self.assertRaises(ValueError):
+                frame_key._document_loader(top, frame, 'missing', 1)
+
     @patch('baselane_mcp.connector.windows_private', return_value=True)
     def test_receipt_blocks_uncertain_repeat_and_records_success(self, _private):
         p = self.proposal

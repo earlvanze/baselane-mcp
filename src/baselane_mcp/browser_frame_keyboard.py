@@ -79,6 +79,15 @@ def _frame_loader(top, frame_id, message_id):
     raise ValueError('frame document unavailable')
 
 
+def _document_loader(top, frame, frame_id, message_id):
+    # Out-of-process frames can be absent from the parent target's frame tree.
+    # Their own CDP target exposes the same frame ID and its document loader.
+    try:
+        return _frame_loader(top, frame_id, message_id)
+    except ValueError:
+        return _frame_loader(frame, frame_id, message_id)
+
+
 def _dispatch(port, proposal):
     target_id = proposal['target_id']
     try:
@@ -86,14 +95,14 @@ def _dispatch(port, proposal):
             identity = (proposal['frame_id'], proposal['backend_id'])
             if _frame_identity(top, proposal['frame_index'], 1) != identity or _parent_snapshot(top, 3) != proposal['parent_snapshot']:
                 return False
-            loader = _frame_loader(top, proposal['frame_id'], 13)
             with frame_connection(top, connect, port, proposal['frame_id']) as frame:
+                loader = _document_loader(top, frame, proposal['frame_id'], 13)
                 args = {'mode':'apply', 'index':proposal['index'], 'control':proposal['control'], 'snapshot':proposal['snapshot']}
                 if _run(port, proposal['frame_id'], args, _SCRIPT, _ERRORS, frame) != {'status':'requested'}:
                     return False
                 if (_frame_identity(top, proposal['frame_index'], 4) != identity
                         or _parent_snapshot(top, 12) != proposal['parent_snapshot']
-                        or _frame_loader(top, proposal['frame_id'], 14) != loader):
+                        or _document_loader(top, frame, proposal['frame_id'], 14) != loader):
                     return False
                 # The iframe element must still be the focused element in the parent.
                 owner = _call(top, 6, 'DOM.resolveNode', {'backendNodeId':proposal['backend_id']})
@@ -110,7 +119,7 @@ def _dispatch(port, proposal):
                     params.update(text='\r', unmodifiedText='\r')
                 _call(top, 8, 'Input.dispatchKeyEvent', params)
                 if (_frame_identity(top, proposal['frame_index'], 9) != identity
-                        or _frame_loader(top, proposal['frame_id'], 15) != loader):
+                        or _document_loader(top, frame, proposal['frame_id'], 15) != loader):
                     return False
                 _call(top, 11, 'Input.dispatchKeyEvent', {'type':'keyUp', 'key':key, 'code':key,
                     'windowsVirtualKeyCode':_KEYS[key], 'nativeVirtualKeyCode':_KEYS[key]})
