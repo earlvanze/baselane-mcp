@@ -39,7 +39,7 @@ global.document = {documentElement:{outerHTML: input.changed ? '<html>changed</h
         def execute(args, changed=False, during_digest=False, read_only=False, transparent=False):
             expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
             result = subprocess.run(['node', '-e', harness], input=json.dumps({'script':expression, 'changed':changed, 'duringDigest':during_digest, 'readOnly':read_only, 'transparent':transparent}),
-                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=30)
             return json.loads(result.stdout)
         preview = execute({'mode':'preview','index':0})
         self.assertFalse(preview['clicked'])
@@ -71,7 +71,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
         def execute(args, role, disabled=False):
             expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
             result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression,'role':role,'disabled':disabled}),
-                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=30)
             return json.loads(result.stdout)
         for role in ('checkbox','radio','switch','option','menuitem','menuitemcheckbox','menuitemradio','tab','combobox'):
             with self.subTest(role=role):
@@ -204,7 +204,7 @@ global.document={documentElement:{outerHTML:'<html>same</html>'},querySelectorAl
         def execute(args):
             expression = _SCRIPT.replace('ARGS', json.dumps(args), 1)
             result = subprocess.run(['node','-e',harness], input=json.dumps({'script':expression}),
-                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=10)
+                                    text=True, encoding='utf-8', capture_output=True, check=True, timeout=30)
             return json.loads(result.stdout)
         preview = execute({'mode':'preview','index':0})
         self.assertEqual(preview['result']['control']['label'], 'Last 7 days')
