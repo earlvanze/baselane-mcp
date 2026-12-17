@@ -116,11 +116,11 @@ def _capture_context(result, name, capture):
     return result
 
 
-def review(state, name, limit=100, offset=0, property_id=None, include_amounts=False):
+def review(state, name, limit=100, offset=0, property_id=None, include_amounts=False, unit_id=None):
     capture = _load(state, name)
     reviewer = _reviewer(capture.get('date_type'))
     result = reviewer(capture.get('invoices'), capture.get('start_date'), capture.get('end_date'),
-                      limit, offset, property_id, include_amounts)
+                      limit, offset, property_id, include_amounts, unit_id)
     return _capture_context(result, name, capture)
 
 

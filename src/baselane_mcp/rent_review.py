@@ -26,18 +26,18 @@ def _format_cents(value):
 
 
 def review_payment_dates(invoices, start_date, end_date, limit=100, offset=0,
-                         property_id=None, include_amounts=False):
+                         property_id=None, include_amounts=False, unit_id=None):
     """Summarize invoice records by their recorded payment dates, not cash settlement."""
-    return _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, 'payment')
+    return _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, 'payment', unit_id)
 
 
 def review_due_dates(invoices, start_date, end_date, limit=100, offset=0,
-                     property_id=None, include_amounts=False):
+                     property_id=None, include_amounts=False, unit_id=None):
     """Summarize current invoice records by due date, not expected cash receipts."""
-    return _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, 'due')
+    return _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, 'due', unit_id)
 
 
-def _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, date_kind):
+def _review_dates(invoices, start_date, end_date, limit, offset, property_id, include_amounts, date_kind, unit_id):
     start, end = _date(start_date), _date(end_date)
     if start > end:
         raise ValueError('start_date must not be after end_date')
@@ -47,6 +47,8 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         raise ValueError('limit must be 1 to 500 and offset must be nonnegative')
     if property_id is not None and (not isinstance(property_id, str) or not property_id.strip()):
         raise ValueError('property_id must be a nonempty string or null')
+    if unit_id is not None and (not isinstance(unit_id, str) or not unit_id.strip()):
+        raise ValueError('unit_id must be a nonempty string or null')
     if type(include_amounts) is not bool:
         raise ValueError('include_amounts must be a boolean')
     seen, matches, months, properties, states = set(), [], {}, {}, {}
@@ -71,6 +73,9 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         prop = str(prop) if type(prop) in (str, int) and str(prop).strip() else None
         if property_id is not None and prop != property_id:
             continue
+        invoice_unit_id = unit.get('unitId') if isinstance(unit, dict) else None
+        if unit_id is not None and (type(invoice_unit_id) not in (str, int) or str(invoice_unit_id) != unit_id):
+            continue
         month = payment_date.isoformat()[:7]
         state = invoice.get('state')
         state = state if isinstance(state, str) and state.strip() else None
@@ -90,7 +95,7 @@ def _review_dates(invoices, start_date, end_date, limit, offset, property_id, in
         if include_amounts:
             row['gross_invoice_amount'] = _format_cents(group['cents'])
         return row
-    result = {'start_date': start_date, 'end_date': end_date, 'property_id': property_id,
+    result = {'start_date': start_date, 'end_date': end_date, 'property_id': property_id, 'unit_id': unit_id,
               'source_rows': len(invoices), 'matched': len(matches), 'offset': offset,
               'truncated': offset + limit < len(matches),
               'months': [summary('month', key, months[key]) for key in sorted(months)],

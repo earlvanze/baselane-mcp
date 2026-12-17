@@ -107,8 +107,8 @@ class SavedRentTests(unittest.TestCase):
 
     def test_capture_and_offline_review_keep_pages_stable(self):
         rows = [
-            {'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN', 'amount': '1.20', 'propertyUnit': {'propertyId': 7}},
-            {'id': 'b', 'dueDate': '2026-01-02', 'state': 'PAID', 'amount': '2.30', 'propertyUnit': {'propertyId': 7}},
+            {'id': 'a', 'dueDate': '2026-01-01', 'state': 'OPEN', 'amount': '1.20', 'propertyUnit': {'propertyId': 7, 'unitId': 2}},
+            {'id': 'b', 'dueDate': '2026-01-02', 'state': 'PAID', 'amount': '2.30', 'propertyUnit': {'propertyId': 7, 'unitId': 3}},
         ]
         source = {'invoices': rows, 'count': 2, 'windows_read': 2}
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
@@ -129,6 +129,8 @@ class SavedRentTests(unittest.TestCase):
                 second = server.review_saved_rent_invoice_snapshot('january', limit=1, offset=1, include_amounts=True)
                 self.assertEqual([first['invoices'][0]['id'], second['invoices'][0]['id']], ['a', 'b'])
                 self.assertEqual(first['gross_invoice_amount'], '3.50')
+                selected = server.review_saved_rent_invoice_snapshot('january', unit_id='2', include_amounts=True)
+                self.assertEqual((selected['matched'], selected['gross_invoice_amount']), (1, '1.20'))
                 self.assertEqual(first['states'], second['states'])
                 self.assertEqual(first['lease_id'], '2')
                 self.assertEqual(first['baselane_filter_state'], 'OPEN')

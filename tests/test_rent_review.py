@@ -42,6 +42,45 @@ class RentReviewTests(unittest.TestCase):
                 review_live_unit_leases(['ACTIVE'], '')
             factory.assert_not_called()
 
+    def test_date_reviews_filter_units_before_totals_and_pagination(self):
+        rows = [
+            {'id': 'a', 'dueDate': '2026-02-01', 'invoiceCharge': {'paymentDate': '2026-02-01'},
+             'state': 'PAID', 'amount': '10.10', 'propertyUnit': {'propertyId': 7, 'unitId': 2}},
+            {'id': 'b', 'dueDate': '2026-02-02', 'invoiceCharge': {'paymentDate': '2026-02-02'},
+             'state': 'PAID', 'amount': '2.30', 'propertyUnit': {'propertyId': 7, 'unitId': '2'}},
+            {'id': 'c', 'dueDate': '2026-02-03', 'invoiceCharge': {'paymentDate': '2026-02-03'},
+             'amount': '99', 'propertyUnit': {'propertyId': 7, 'unitId': 3}},
+            {'id': 'd', 'dueDate': '2026-02-04', 'invoiceCharge': {'paymentDate': '2026-02-04'},
+             'amount': '99', 'propertyUnit': None},
+        ]
+        for review in (review_due_dates, review_payment_dates):
+            with self.subTest(review=review.__name__):
+                result = review(rows, '2026-02-01', '2026-02-28', limit=1, offset=1,
+                                property_id='7', unit_id='2', include_amounts=True)
+                self.assertEqual((result['source_rows'], result['matched'], result['unit_id']), (4, 2, '2'))
+                self.assertEqual(result['gross_invoice_amount'], '12.40')
+                self.assertEqual(result['invoices'][0]['id'], 'b')
+                self.assertEqual(result['states'][0]['invoice_count'], 2)
+                self.assertEqual(review(rows, '2026-02-01', '2026-02-28', property_id='8', unit_id='2')['matched'], 0)
+                with self.assertRaises(ValueError):
+                    review(rows, '2026-02-01', '2026-02-28', unit_id=' ')
+
+    def test_live_date_unit_filter_validates_before_connecting(self):
+        row = {'id': 'a', 'dueDate': '2026-02-01', 'invoiceCharge': {'paymentDate': '2026-02-01'},
+               'propertyUnit': {'propertyId': 7, 'unitId': 2}}
+        for reviewer, collector_name in ((review_live_rent_due_dates, '_invoices_by_due_date'),
+                                         (review_live_rent_payment_dates, '_invoices_by_payment_date')):
+            with self.subTest(reviewer=reviewer.__name__), \
+                    patch('baselane_mcp.server.Connector.from_environment') as factory, \
+                    patch('baselane_mcp.server.' + collector_name) as collector:
+                collector.return_value = {'invoices': [row], 'count': 1, 'windows_read': 1, 'note': 'source caveat'}
+                self.assertEqual(reviewer('2026-02-01', '2026-02-28', unit_id='2')['matched'], 1)
+                self.assertEqual(reviewer('2026-02-01', '2026-02-28', unit_id='3')['matched'], 0)
+                factory.reset_mock()
+                with self.assertRaises(ValueError):
+                    reviewer('2026-02-01', '2026-02-28', unit_id=' ')
+                factory.assert_not_called()
+
     def test_date_reviews_break_down_current_invoice_states_across_all_pages(self):
         rows = [
             {'id': 'a', 'state': 'PAID', 'dueDate': '2026-02-01', 'invoiceCharge': {'paymentDate': '2026-02-01'}, 'amount': '10.10', 'propertyUnit': {'propertyId': 7}},
