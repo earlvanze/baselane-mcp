@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Callable
@@ -37,7 +38,53 @@ def _request_fingerprint(payload: dict[str, Any]) -> str:
         raise ValueError('cannot compare a stored mutation request') from exc
 
 
+# External payments, payee details, check orders and stop-payment requests. Matched by name so new variants are covered too.
+# Off unless the account owner opts in.
+PAYMENT_FLAG = 'BASELANE_ALLOW_EXTERNAL_PAYMENTS'
+_PAYMENT_FIELD = re.compile(r'payee|payment|checkbook|wire', re.IGNORECASE)
+
+
+def _root_field_names(query: str) -> list[str]:
+    """List every top-level field, whatever its alias, fragment or directives. Nested fields are only response data."""
+    document = parse(query)
+    fragments = {node.name.value: node for node in document.definitions if isinstance(node, FragmentDefinitionNode)}
+    pending = [node for node in document.definitions if isinstance(node, OperationDefinitionNode)]
+    names, visited = [], set()
+    while pending:
+        for node in pending.pop().selection_set.selections:
+            if isinstance(node, FieldNode):
+                names.append(node.name.value)
+            elif isinstance(node, InlineFragmentNode):
+                pending.append(node)
+            elif node.name.value in fragments and node.name.value not in visited:
+                visited.add(node.name.value)
+                pending.append(fragments[node.name.value])
+    return names
+
+
+def _is_payment(query: str) -> bool:
+    return any(_PAYMENT_FIELD.search(name) for name in _root_field_names(query))
+
+
+def _check_payment(query: str) -> bool:
+    if not _is_payment(query):
+        return False
+    if os.environ.get(PAYMENT_FLAG) != '1':
+        raise ValueError(f'external payment and payee changes are off; only the account owner may turn them on with {PAYMENT_FLAG}=1')
+    if len(_root_field_names(query)) != 1:
+        raise ValueError('an external payment or payee change must be the only action in its mutation')
+    return True
+
+
 def prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str | None = None) -> dict[str, Any]:
+    preview = _prepare(query, variables, intent_id)
+    if _check_payment(query):
+        preview['external_payment'] = ('Get the account owner\'s approval of this exact payee, payment method, amount, paying account, '
+                                       'date and recurrence. One approval covers this one action; any change needs a new preview and approval.')
+    return preview
+
+
+def _prepare(query: str, variables: dict[str, Any] | None = None, intent_id: str | None = None) -> dict[str, Any]:
     if not isinstance(query, str) or not query.strip():
         raise ValueError('query must be a nonempty GraphQL document')
     if variables is not None and not isinstance(variables, dict):
@@ -141,6 +188,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
             or not re.fullmatch(r'[0-9a-f]{64}', sha256)
             or not hmac.compare_digest(sha256, reviewed['sha256'])):
         raise ValueError('mutation proposal or digest does not match preview')
+    payment = _check_payment(reviewed['proposal']['query'])
     required_fields = _required_root_fields(reviewed['proposal']['query'], reviewed['proposal']['variables'])
     with _database(state_dir) as db:
         if db.execute('SELECT 1 FROM receipts WHERE digest = ?', (sha256,)).fetchone():
@@ -158,7 +206,7 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
                 previous = json.loads(prior)
                 if not isinstance(previous, dict):
                     raise ValueError('invalid proposal')
-                checked = prepare(previous.get('query'), previous.get('variables'), previous.get('intent_id'))
+                checked = _prepare(previous.get('query'), previous.get('variables'), previous.get('intent_id'))
                 if (previous != checked['proposal'] or not isinstance(prior_digest, str)
                         or prior_digest != checked['sha256']):
                     raise ValueError('invalid proposal or digest')
@@ -166,11 +214,16 @@ def submit(request: Callable[[dict[str, Any]], dict[str, Any]], state_dir: Path,
                 previous_fingerprint = _request_fingerprint(previous_payload)
             except (ValueError, TypeError, RecursionError) as exc:
                 raise ValueError('unresolved mutation receipt is invalid; investigate before submitting') from exc
+            if payment and _is_payment(previous['query']):
+                raise ValueError('an earlier payment action has an unresolved receipt; investigate it before any other payment')
             if previous_fingerprint == fingerprint:
                 raise ValueError('an identical request has an unresolved receipt; investigate before any retry')
         db.execute('INSERT INTO receipts VALUES (?, ?, ?)', (sha256, _json(reviewed['proposal']), 'applying'))
         db.commit()
         try:
+            if payment:
+                # The same approved proposal always carries the same key, so the service can recognize a repeat.
+                payload = {**payload, 'requestHeaders': {'x-idempotency-key': str(uuid.uuid5(uuid.NAMESPACE_OID, sha256))}}
             response = request(payload)
             if (not isinstance(response, dict) or response.get('errors')
                     or not isinstance(response.get('data'), dict) or not response['data']
