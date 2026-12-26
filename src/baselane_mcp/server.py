@@ -1531,6 +1531,13 @@ def list_transfer_accounts() -> dict[str, Any]:
     return {'accounts': list_active_transfer_accounts(connector._request)}
 
 
+@mcp.tool(annotations=LIVE_READ)
+def list_scheduled_payments(through_date: str | None = None) -> dict[str, Any]:
+    """List scheduled outgoing payments with their paying account, and flag accounts that cannot cover them. No writes."""
+    from baselane_mcp.scheduled import list_scheduled_payments as _list_scheduled
+    return _list_scheduled(Connector.from_environment()._request, through_date)
+
+
 @mcp.tool()
 def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True, intent_id: str | None = None) -> dict[str, Any]:
     """Prepare an internal cash transfer for explicit approval; no money moves."""

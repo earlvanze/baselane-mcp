@@ -420,6 +420,8 @@ The server rereads the parent under the same lock used for retagging, saves an `
 
 ### Internal cash transfers
 
+`list_scheduled_payments` lists scheduled payments with their date, payee, amount and paying account. For each paying account it compares the scheduled total with the current available balance and reports any shortfall. Set `through_date` (YYYY-MM-DD) to check only payments up to that day. Recurring payments show their next occurrence only, and expected deposits are not counted. The tool does not request payee account or routing numbers and cannot change or cancel a payment.
+
 With the same private session configuration, `list_transfer_accounts` lists eligible internal accounts with masked account numbers. This read-only discovery query has been exercised against a live account. `prepare_cash_transfer` builds an exact plan and confirmation token. Review the source, destination, amount, date, property, category and note with the user; submit only after the user explicitly approves that exact plan, supplying all the same fields, token and `confirm=true` to `submit_cash_transfer`.
 
 `check_cash_transfer_eligibility` builds the same exact plan and checks current account eligibility and source balance without moving money. Its result is a snapshot, not an approval or a guarantee of submission; permissions, limits, other account activity, and Baselane validation can still affect the transfer. It does not check local unresolved receipts or validate property and category IDs.
