@@ -24,19 +24,23 @@ def _scheduled_shortfall(plan, eligibility, graphql):
 
 
 def _recent_legs(graphql, bank_account_id, amount, since):
-    """Visible rows for one account with exactly this signed amount since a date, newest first."""
+    """Posted visible rows for one account with exactly this signed amount since a date, newest first."""
     payload = transactions_query(1, PAGE_SIZE)
     payload['variables']['input']['sort'] = {'field': 'date', 'direction': 'DESC'}
     payload['variables']['input']['filter']['bankAccountId'] = str(bank_account_id)
     response = graphql(payload)
     data = (response.get('data') or {}).get('transactions') if isinstance(response, dict) and not response.get('errors') else None
     rows = data.get('data') if isinstance(data, dict) else None
-    if not isinstance(rows, list) or any(str(row.get('bankAccountId')) != str(bank_account_id) for row in rows):
+    total = data.get('total') if isinstance(data, dict) else None
+    if (not isinstance(rows, list) or type(total) is not int or total < len(rows)
+            or (total > len(rows) and len(rows) != PAGE_SIZE)
+            or any(str(row.get('bankAccountId')) != str(bank_account_id) or type(row.get('pending')) is not bool for row in rows)):
         raise ValueError('transaction response is incomplete')
     days = [transaction_date(row.get('date')) for row in rows]
-    if len(rows) == PAGE_SIZE and min(days) >= since:
+    if total > len(rows) and min(days) >= since:
         raise ValueError('too many recent transactions to review')
-    return [(day, str(row['id'])) for day, row in zip(days, rows) if day >= since and _amount(row.get('amount')) == amount]
+    return [(day, str(row['id'])) for day, row in zip(days, rows)
+            if day >= since and not row['pending'] and _amount(row.get('amount')) == amount]
 
 
 def _recent_repeat(plan, eligibility, graphql):

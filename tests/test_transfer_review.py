@@ -22,10 +22,11 @@ class TransferReviewTests(unittest.TestCase):
 
     def graphql(self, payload):
         account = payload['variables']['input']['filter']['bankAccountId']
-        return {'data': {'transactions': {'total': len(self.rows[account]), 'data': self.rows[account]}}}
+        return {'data': {'transactions': {'total': len(self.rows[account]), 'data': self.rows[account][:transfer_review.PAGE_SIZE]}}}
 
-    def row(self, account, amount, day='2030-01-05'):
-        self.rows[account].append({'id': f'{account}{len(self.rows[account])}', 'date': day, 'amount': amount, 'bankAccountId': int(account)})
+    def row(self, account, amount, day='2030-01-05', pending=False):
+        self.rows[account].append({'id': f'{account}{len(self.rows[account])}', 'date': day, 'amount': amount,
+                                   'bankAccountId': int(account), 'pending': pending})
 
     def pay(self, amount, source='10'):
         self.payments.append({'transfer_id': '5', 'date': '2030-01-12', 'amount': amount, 'payee': 'Example', 'from_transfer_account_id': source})
@@ -65,13 +66,21 @@ class TransferReviewTests(unittest.TestCase):
 
     def test_failed_checks_are_reported_not_hidden(self):
         self.scheduled.side_effect = RuntimeError('unavailable')
-        self.rows['1'] = [{'id': '1', 'date': '2030-01-05', 'amount': -1, 'bankAccountId': 9}]
+        self.rows['1'] = [{'id': '1', 'date': '2030-01-05', 'amount': -1, 'bankAccountId': 9, 'pending': False}]
         result = self.review()
         self.assertEqual((result['warnings'], result['not_checked']), ([], ['scheduled_payments', 'recent_transfers']))
 
-    def test_a_full_page_of_recent_rows_is_not_treated_as_complete(self):
+    def test_pending_rows_are_ignored(self):
+        self.row('1', -40, pending=True)
+        self.row('2', 40, pending=True)
+        result = self.review()
+        self.assertEqual((result['warnings'], result['not_checked']), ([], []))
+
+    def test_only_truncated_recent_history_is_unchecked(self):
         for _ in range(transfer_review.PAGE_SIZE):
             self.row('1', -1)
+        self.assertEqual(self.review()['not_checked'], [])
+        self.row('1', -1)
         self.assertEqual(self.review()['not_checked'], ['recent_transfers'])
 
 
