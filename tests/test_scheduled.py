@@ -20,7 +20,7 @@ class ScheduledTests(unittest.TestCase):
         self.requests = []
         patcher = patch.object(scheduled, 'list_active_transfer_accounts', return_value=[
             {'transfer_account_id': 10, 'available_balance': 120.0}, {'transfer_account_id': 20, 'available_balance': 60}])
-        patcher.start()
+        self.accounts = patcher.start()
         self.addCleanup(patcher.stop)
 
     def graphql(self, payload):
@@ -60,6 +60,14 @@ class ScheduledTests(unittest.TestCase):
         self.rows = []
         result = list_scheduled_payments(self.graphql)
         self.assertEqual((result['count'], result['accounts']), (0, []))
+        self.accounts.assert_not_called()
+
+    def test_only_paying_account_balances_must_be_valid(self):
+        self.accounts.return_value.append({'transfer_account_id': 30, 'available_balance': 'n/a'})
+        self.assertEqual(list_scheduled_payments(self.graphql)['count'], 3)
+        self.accounts.return_value[0]['available_balance'] = 'n/a'
+        with self.assertRaises(IncompleteScheduledPayments):
+            list_scheduled_payments(self.graphql)
 
     def test_rejects_bad_dates(self):
         for value in ('2030-1-2', '01/02/2030', 5):

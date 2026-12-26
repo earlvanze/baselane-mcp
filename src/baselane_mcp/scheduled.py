@@ -114,8 +114,10 @@ def list_scheduled_payments(graphql, through_date=None):
             'payments_total': (row.get('totalNumberOfPayments') or None) if recurring else None,
             'invitation_pending': bool(row.get('invitationPending'))})
     payments.sort(key=lambda item: (item['date'], int(item['transfer_id']) if item['transfer_id'].isdigit() else 0))
+    paying = {item['from_transfer_account_id'] for item in payments}
     balances = {str(a['transfer_account_id']): _money(a['available_balance'])
-                for a in list_active_transfer_accounts(graphql) if a.get('available_balance') is not None}
+                for a in (list_active_transfer_accounts(graphql) if paying else [])
+                if str(a['transfer_account_id']) in paying and a.get('available_balance') is not None}
     funding = {}
     for item in payments:
         key = item['from_transfer_account_id']
