@@ -62,6 +62,8 @@ from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import current_workspace as _current_workspace, cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
 from baselane_mcp.baselane_views import bank_interest as _bank_interest
 from baselane_mcp.tax_pdf import tax_form_pdf as _tax_form_pdf, save_tax_form_pdf as _save_tax_form_pdf
+from baselane_mcp.transfer_review import review_transfer as _review_transfer
+from baselane_mcp.account_statements import list_statements as _list_account_statements, review_statement_months as _review_statement_months, save_statement_pdf as _save_statement_pdf
 from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
 from baselane_mcp.baselane_views import invoices_by_payment_date as _invoices_by_payment_date
@@ -677,6 +679,24 @@ def get_live_tax_form_pdf(form_id: str) -> dict[str, Any]:
 def save_live_tax_form_pdf(form_id: str, output_path: str) -> dict[str, Any]:
     """Save a listed tax form to a new private local file without returning its contents."""
     return _save_tax_form_pdf(Connector.from_environment()._request, form_id, output_path)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def list_live_statements(bank_account_id: str | None = None, offset: int = 0, limit: int = 500) -> dict[str, Any]:
+    """List monthly bank statement metadata for every account, or one account; does not download documents."""
+    return _list_account_statements(Connector.from_environment()._request, bank_account_id, offset, limit)
+
+
+@mcp.tool(annotations=LIVE_READ)
+def review_live_statement_months(bank_account_id: str, saved_periods: list[str]) -> dict[str, Any]:
+    """Compare the YYYY-MM statement months you already saved for one account with those Baselane offers."""
+    return _review_statement_months(Connector.from_environment()._request, bank_account_id, saved_periods)
+
+
+@mcp.tool()
+def save_live_statement_pdf(statement_id: str, output_path: str) -> dict[str, Any]:
+    """Save a listed bank statement to a new private local file without returning its contents."""
+    return _save_statement_pdf(Connector.from_environment()._request, statement_id, output_path)
 
 
 @mcp.tool(annotations=LIVE_READ)
@@ -1546,13 +1566,14 @@ def prepare_cash_transfer(from_transfer_account_id: int, to_transfer_account_id:
 
 @mcp.tool(annotations=LIVE_READ)
 def check_cash_transfer_eligibility(from_transfer_account_id: int, to_transfer_account_id: int, amount: str, bookkeeping_note: str, property_id: int, tag_id: int, transfer_date: str, same_day: bool = True, intent_id: str | None = None) -> dict[str, Any]:
-    """Check current transfer accounts and source balance without moving money.
+    """Check current transfer accounts and source balance, and report review warnings, without moving money.
 
     This is a point-in-time check, not an authorization or guarantee of submission.
     """
     plan = build_transfer_plan(from_transfer_account_id=from_transfer_account_id, to_transfer_account_id=to_transfer_account_id, amount=amount, bookkeeping_note=bookkeeping_note, property_id=property_id, tag_id=tag_id, transfer_date=transfer_date, same_day=same_day, intent_id=intent_id)
     connector = Connector.from_environment()
-    return {'plan': plan, 'eligibility': check_transfer_eligibility(plan, connector._request)}
+    eligibility = check_transfer_eligibility(plan, connector._request)
+    return {'plan': plan, 'eligibility': eligibility, 'review': _review_transfer(plan, eligibility, connector._request)}
 
 
 @mcp.tool()

@@ -1,5 +1,4 @@
 import base64
-import io
 import os
 import tempfile
 import unittest
@@ -9,6 +8,7 @@ from unittest.mock import patch
 from baselane_mcp.connector import _NoRedirect
 from baselane_mcp.retag import RetagError
 from baselane_mcp.tax_pdf import MAX_PDF_BYTES, save_tax_form_pdf, tax_form_pdf
+from fake_http import FakeResponse
 
 
 class TaxFormPDFTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class TaxFormPDFTests(unittest.TestCase):
 
     @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
     def test_download_uses_bank_token_and_fixed_unit_origin(self, build):
-        build.return_value.open.return_value = io.BytesIO(b'%PDF-example')
+        build.return_value.open.return_value = FakeResponse(b'%PDF-example')
         result = tax_form_pdf(self.request, '123')
         self.assertEqual(base64.b64decode(result['pdf_base64']), b'%PDF-example')
         self.assertEqual(self.calls[1]['variables'], {'bankId': 7})
@@ -46,7 +46,7 @@ class TaxFormPDFTests(unittest.TestCase):
     def test_rejects_invalid_or_oversized_pdf(self, build):
         for data in (b'<html>error</html>', b'%PDF-' + b'x' * MAX_PDF_BYTES):
             with self.subTest(length=len(data)):
-                build.return_value.open.return_value = io.BytesIO(data)
+                build.return_value.open.return_value = FakeResponse(data)
                 with self.assertRaises(RetagError):
                     tax_form_pdf(self.request, '123')
 
@@ -57,7 +57,7 @@ class TaxFormPDFTests(unittest.TestCase):
 
     @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
     def test_save_is_private_and_never_overwrites(self, build):
-        build.return_value.open.return_value = io.BytesIO(b'%PDF-example')
+        build.return_value.open.return_value = FakeResponse(b'%PDF-example')
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             path = Path(root) / 'form.pdf'
             result = save_tax_form_pdf(self.request, '123', str(path))
@@ -74,7 +74,7 @@ class TaxFormPDFTests(unittest.TestCase):
 
     @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
     def test_save_failure_removes_partial_file(self, build):
-        build.return_value.open.return_value = io.BytesIO(b'%PDF-example')
+        build.return_value.open.return_value = FakeResponse(b'%PDF-example')
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             path = Path(root) / 'form.pdf'
             with patch('baselane_mcp.tax_pdf.os.fsync', side_effect=OSError('failure')):
