@@ -15,6 +15,7 @@ TOKEN_QUERY = '''query unitAPINonSensitiveToken($bankId: Float!) {
   unitAPINonSensitiveToken(bankId: $bankId) { expiresIn token }
 }'''
 MAX_PDF_BYTES = 5_000_000
+UNIT_ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
 
 
 def _download_tax_form(request, form_id):
@@ -31,7 +32,7 @@ def _download_tax_form(request, form_id):
 
 def _download_unit_pdf(request, collection, external_id, bank_id, label):
     """Download one document from the fixed Unit origin; the short-lived token is never returned."""
-    if (not isinstance(external_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', external_id)
+    if (not isinstance(external_id, str) or not UNIT_ID.fullmatch(external_id)
             or type(bank_id) not in (int, float) or not math.isfinite(bank_id) or bank_id <= 0):
         raise RetagError(f'{label} download metadata is invalid')
     token_data = _read(request, 'unitAPINonSensitiveToken', TOKEN_QUERY, {'bankId': bank_id},
@@ -44,10 +45,14 @@ def _download_unit_pdf(request, collection, external_id, bank_id, label):
     try:
         with urllib.request.build_opener(_NoRedirect()).open(req, timeout=30) as response:
             pdf = response.read(MAX_PDF_BYTES + 1)
+            declared = response.headers.get('Content-Length')
     except (OSError, ValueError, urllib.error.URLError):
         raise RetagError(f'{label} download failed') from None
     if len(pdf) > MAX_PDF_BYTES:
         raise RetagError(f'{label} exceeds the 5 MB download limit')
+    # A bounded read returns early-closed responses without an error.
+    if declared is not None and declared != str(len(pdf)):
+        raise RetagError(f'{label} download is incomplete')
     if not pdf.startswith(b'%PDF-'):
         raise RetagError(f'{label} download is not a PDF')
     return pdf

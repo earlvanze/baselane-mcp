@@ -1,4 +1,3 @@
-import io
 import os
 import tempfile
 import unittest
@@ -7,6 +6,7 @@ from unittest.mock import patch
 
 from baselane_mcp.account_statements import list_statements, review_statement_months, save_statement_pdf
 from baselane_mcp.retag import RetagError
+from fake_http import FakeResponse
 
 
 class AccountStatementTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class AccountStatementTests(unittest.TestCase):
 
     @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
     def test_saves_a_private_file_with_the_accounts_bank_token(self, build):
-        build.return_value.open.return_value = io.BytesIO(b'%PDF-example')
+        build.return_value.open.return_value = FakeResponse(b'%PDF-example')
         with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
             path = Path(root) / 'statement.pdf'
             result = save_statement_pdf(self.request, 's3', str(path))
@@ -82,6 +82,19 @@ class AccountStatementTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 save_statement_pdf(self.request, 's3', str(path))
             self.assertEqual(self.calls, [])
+
+    @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
+    def test_cut_off_download_is_not_saved(self, build):
+        build.return_value.open.return_value = FakeResponse(b'%PDF-', declared=28)
+        with tempfile.TemporaryDirectory() as root, patch('baselane_mcp.connector.windows_private', return_value=True):
+            with self.assertRaisesRegex(RetagError, 'incomplete'):
+                save_statement_pdf(self.request, 's3', str(Path(root) / 'statement.pdf'))
+            self.assertEqual(os.listdir(root), [])
+
+    def test_only_usable_document_ids_are_downloadable(self):
+        for value in ('', 'a b', '../x', {}, None):
+            with self.subTest(value=value), patch.dict(self.rows[0], {'unitStatementId': value}):
+                self.assertFalse(list_statements(self.request, limit=1)['statements'][0]['downloadable'])
 
     @patch('baselane_mcp.tax_pdf.urllib.request.build_opener')
     def test_unavailable_or_unmapped_statement_never_requests_a_token(self, build):

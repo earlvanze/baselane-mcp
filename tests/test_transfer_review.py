@@ -55,7 +55,8 @@ class TransferReviewTests(unittest.TestCase):
         self.row('1', -40, '2030-01-02')
         self.row('1', -41)
         self.row('2', 40)
-        self.assertEqual(self.review()['warnings'], [])
+        result = self.review()
+        self.assertEqual((result['warnings'], result['not_checked']), ([], []))
 
     def test_future_transfer_is_compared_with_recent_history(self):
         today = self.today

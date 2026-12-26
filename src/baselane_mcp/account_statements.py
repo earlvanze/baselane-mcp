@@ -4,7 +4,7 @@ import re
 from baselane_mcp.baselane_views import _read
 from baselane_mcp.retag import RetagError
 from baselane_mcp.service import InconsistentSnapshot, collect_transactions
-from baselane_mcp.tax_pdf import _download_unit_pdf, _save_new_private_pdf
+from baselane_mcp.tax_pdf import UNIT_ID, _download_unit_pdf, _save_new_private_pdf
 
 STATEMENTS_QUERY = '''query statements($filter: StatementFilter, $page: Float, $pageSize: Float, $sort: StatementSort) {
   statements(input: {filter: $filter, page: $page, pageSize: $pageSize, sort: $sort}) {
@@ -37,7 +37,7 @@ def _statements(request):
         if type(account) not in (str, int) or not isinstance(period, str) or not PERIOD.fullmatch(period):
             raise RetagError('statement response is incomplete')
         result.append({'statement_id': str(row['id']), 'bank_account_id': str(account), 'period': period,
-                       'bank_partner': row.get('bankPartner'), 'external_id': None if external is None else str(external)})
+                       'bank_partner': row.get('bankPartner'), 'external_id': external if isinstance(external, str) and UNIT_ID.fullmatch(external) else None})
     return sorted(result, key=lambda r: (r['bank_account_id'], r['period'], r['statement_id']))
 
 
