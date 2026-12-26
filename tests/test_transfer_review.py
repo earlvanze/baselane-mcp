@@ -1,4 +1,5 @@
 import unittest
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from baselane_mcp import transfer_review
@@ -14,6 +15,10 @@ class TransferReviewTests(unittest.TestCase):
         patcher = patch.object(transfer_review, 'list_scheduled_payments', side_effect=lambda g: {'payments': self.payments})
         self.scheduled = patcher.start()
         self.addCleanup(patcher.stop)
+        clock = patch.object(transfer_review, 'date', wraps=date)
+        clock.start().today.side_effect = lambda: self.today
+        self.addCleanup(clock.stop)
+        self.today = date(2030, 1, 10)
 
     def graphql(self, payload):
         account = payload['variables']['input']['filter']['bankAccountId']
@@ -25,8 +30,8 @@ class TransferReviewTests(unittest.TestCase):
     def pay(self, amount, source='10'):
         self.payments.append({'transfer_id': '5', 'date': '2030-01-12', 'amount': amount, 'payee': 'Example', 'from_transfer_account_id': source})
 
-    def review(self):
-        return review_transfer(PLAN, ELIGIBILITY, self.graphql)
+    def review(self, plan=PLAN):
+        return review_transfer(plan, ELIGIBILITY, self.graphql)
 
     def test_scheduled_payments_are_compared_with_the_remaining_balance(self):
         self.pay('60.00')
@@ -50,6 +55,13 @@ class TransferReviewTests(unittest.TestCase):
         self.row('1', -41)
         self.row('2', 40)
         self.assertEqual(self.review()['warnings'], [])
+
+    def test_future_transfer_is_compared_with_recent_history(self):
+        today = self.today
+        self.row('1', -40, (today - timedelta(days=1)).isoformat())
+        self.row('2', 40, today.isoformat())
+        plan = {**PLAN, 'transfer_date': (today + timedelta(days=14)).isoformat()}
+        self.assertEqual([w['warning'] for w in self.review(plan)['warnings']], ['same_amount_recently_moved'])
 
     def test_failed_checks_are_reported_not_hidden(self):
         self.scheduled.side_effect = RuntimeError('unavailable')

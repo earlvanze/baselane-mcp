@@ -41,7 +41,8 @@ def _recent_legs(graphql, bank_account_id, amount, since):
 
 def _recent_repeat(plan, eligibility, graphql):
     amount = Decimal(plan['amount'])
-    since = date.fromisoformat(plan['transfer_date']) - timedelta(days=RECENT_DAYS)
+    # A future-dated plan must still be compared with what moved in the last few days.
+    since = min(date.today(), date.fromisoformat(plan['transfer_date'])) - timedelta(days=RECENT_DAYS)
     out = _recent_legs(graphql, eligibility['source']['bank_account_id'], -amount, since)
     into = _recent_legs(graphql, eligibility['destination']['bank_account_id'], amount, since) if out else []
     if not out or not into:
