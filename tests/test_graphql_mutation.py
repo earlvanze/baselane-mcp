@@ -102,6 +102,11 @@ class GraphqlMutationTests(unittest.TestCase):
             with self.subTest(query=query), self.assertRaisesRegex(ValueError, 'only action'):
                 prepare(query)
 
+    def test_enabled_payment_may_use_a_response_fragment(self):
+        os.environ[PAYMENT_FLAG] = '1'
+        self.assertIn('external_payment', prepare('mutation { ...A } fragment A on Mutation { addPayee(input: {}) { ...R } } '
+                                                  'fragment R on Payee { id name }'))
+
     def test_uncertain_payment_blocks_other_payments_until_resolved(self):
         os.environ[PAYMENT_FLAG] = '1'
         first, second = (prepare('mutation($id: Float!) { cancelUpcomingPayment(id: $id) }', {'id': n}) for n in (1, 2))
@@ -120,6 +125,7 @@ class GraphqlMutationTests(unittest.TestCase):
     def test_payment_names_in_results_or_variables_are_allowed(self):
         for query in ('mutation { updateInvoicePaidStatus(id: 1) { id payments { id } } }',
                       'mutation { ...F } fragment F on Mutation { change { paymentStatus } }',
+                      'mutation { change { ...R } } fragment R on Result { hasPaymentMethod }',
                       'mutation($payment: String) { change(note: $payment) { id } }'):
             with self.subTest(query=query):
                 prepare(query)

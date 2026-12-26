@@ -46,15 +46,19 @@ _PAYMENT_FIELD = re.compile(r'payee|payment|checkbook|wire', re.IGNORECASE)
 
 def _root_field_names(query: str) -> list[str]:
     """List every top-level field, whatever its alias, fragment or directives. Nested fields are only response data."""
-    names = []
-    pending = list(parse(query).definitions)
+    document = parse(query)
+    fragments = {node.name.value: node for node in document.definitions if isinstance(node, FragmentDefinitionNode)}
+    pending = [node for node in document.definitions if isinstance(node, OperationDefinitionNode)]
+    names, visited = [], set()
     while pending:
-        selection_set = getattr(pending.pop(), 'selection_set', None)
-        for node in selection_set.selections if selection_set else ():
+        for node in pending.pop().selection_set.selections:
             if isinstance(node, FieldNode):
                 names.append(node.name.value)
-            else:
+            elif isinstance(node, InlineFragmentNode):
                 pending.append(node)
+            elif node.name.value in fragments and node.name.value not in visited:
+                visited.add(node.name.value)
+                pending.append(fragments[node.name.value])
     return names
 
 
