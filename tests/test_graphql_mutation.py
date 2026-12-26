@@ -1,11 +1,13 @@
+import os
 import tempfile
 import sqlite3
 import unittest
+import uuid
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from baselane_mcp.graphql_mutation import get_receipt, prepare, receipts, resolve_receipt, submit
+from baselane_mcp.graphql_mutation import PAYMENT_FLAG, _prepare, get_receipt, prepare, receipts, resolve_receipt, submit
 from baselane_mcp.server import get_graphql_mutation_receipt
 
 
@@ -14,6 +16,8 @@ class GraphqlMutationTests(unittest.TestCase):
         private_acl = patch('baselane_mcp.connector.windows_private', return_value=True)
         private_acl.start()
         self.addCleanup(private_acl.stop)
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop(PAYMENT_FLAG, None)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name)
@@ -35,6 +39,90 @@ class GraphqlMutationTests(unittest.TestCase):
             self.submit(request)
         self.assertEqual(len(calls), 1)
         self.assertEqual(receipts(self.state)['receipts'][0], {**self.preview, 'status': 'submitted'})
+
+    def test_payment_mutations_are_refused_by_default(self):
+        for query in ('mutation { initiatePayeeTransfer(input: {}) { id } }',
+                      'mutation { addRecurringPayment(input: {}) { id } }',
+                      'mutation { cancelUpcomingPayment(id: 1) }',
+                      'mutation { updatePayeePaymentMethod(id: 1) { id } }',
+                      'mutation { requestCheckStopPayment(id: 1) { id } }',
+                      'mutation { orderCheckBook(id: 1) { id } }',
+                      'mutation { change { id } harmless: addPayee(input: {}) { id } }',
+                      'mutation { ... on Mutation { deletePayee(id: 1) } }',
+                      'mutation { ...F } fragment F on Mutation { cancelRecurringPayments(id: 1) }',
+                      'mutation($go: Boolean = false) { change { id } addPayee(input: {}) @include(if: $go) { id } }'):
+            with self.subTest(query=query):
+                with self.assertRaisesRegex(ValueError, 'external payment'):
+                    prepare(query)
+                preview = _prepare(query)
+                with self.assertRaisesRegex(ValueError, 'external payment'):
+                    self.submit(lambda _: self.fail('unexpected request'), **preview)
+        self.assertEqual(receipts(self.state)['receipts'], [])
+
+    def test_only_the_exact_flag_value_enables_payments(self):
+        for value in ('', '0', 'true', 'yes', ' 1'):
+            with self.subTest(value=value), patch.dict(os.environ, {PAYMENT_FLAG: value}):
+                with self.assertRaisesRegex(ValueError, 'external payment'):
+                    prepare('mutation { addPayee(input: {}) { id } }')
+
+    def test_enabled_payment_needs_confirmation_and_is_sent_once_with_a_key(self):
+        os.environ[PAYMENT_FLAG] = '1'
+        preview = prepare('mutation P($amount: Float) { initiatePayeeTransfer(amount: $amount) { id } }', {'amount': 10})
+        self.assertIn('approval', preview.pop('external_payment'))
+        fail = lambda _: self.fail('unexpected request')
+        with self.assertRaisesRegex(ValueError, 'explicit confirmation'):
+            self.submit(fail, **preview, confirm=False)
+        changed = {**preview['proposal'], 'variables': {'amount': 11}}
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            self.submit(fail, proposal=changed, sha256=preview['sha256'])
+        calls = []
+        def request(payload):
+            calls.append(payload)
+            return {'data': {'initiatePayeeTransfer': {'id': 'example'}}}
+        self.assertEqual(self.submit(request, **preview)['status'], 'submitted')
+        headers = calls[0].pop('requestHeaders')
+        self.assertEqual(list(headers), ['x-idempotency-key'])
+        uuid.UUID(headers['x-idempotency-key'])
+        self.assertEqual(calls, [preview['proposal']])
+        with self.assertRaisesRegex(ValueError, 'receipt already exists'):
+            self.submit(fail, **preview)
+
+    def test_turning_payments_off_stops_an_approved_preview(self):
+        with patch.dict(os.environ, {PAYMENT_FLAG: '1'}):
+            preview = prepare('mutation { addPayee(input: {}) { id } }')
+        preview.pop('external_payment')
+        with self.assertRaisesRegex(ValueError, 'external payment'):
+            self.submit(lambda _: self.fail('unexpected request'), **preview)
+
+    def test_enabled_payment_must_be_the_only_action(self):
+        os.environ[PAYMENT_FLAG] = '1'
+        for query in ('mutation { addPayee(input: {}) { id } change { id } }',
+                      'mutation { a: initiatePayeeTransfer(input: {}) { id } b: initiatePayeeTransfer(input: {}) { id } }',
+                      'mutation { addPayee(input: {}) { id } ...F } fragment F on Mutation { change { id } }'):
+            with self.subTest(query=query), self.assertRaisesRegex(ValueError, 'only action'):
+                prepare(query)
+
+    def test_uncertain_payment_blocks_other_payments_until_resolved(self):
+        os.environ[PAYMENT_FLAG] = '1'
+        first, second = (prepare('mutation($id: Float!) { cancelUpcomingPayment(id: $id) }', {'id': n}) for n in (1, 2))
+        first.pop('external_payment'), second.pop('external_payment')
+        def timeout(_):
+            raise TimeoutError
+        with self.assertRaisesRegex(RuntimeError, 'uncertain'):
+            self.submit(timeout, **first)
+        with self.assertRaisesRegex(ValueError, 'earlier payment action'):
+            self.submit(lambda _: self.fail('unexpected request'), **second)
+        ok = lambda _: {'data': {'change': {'id': 'example'}}}
+        self.assertEqual(self.submit(ok)['status'], 'submitted')
+        resolve_receipt(self.state, first['sha256'], 'verified_not_applied', 'checked the schedule', True)
+        self.assertEqual(self.submit(lambda _: {'data': {'cancelUpcomingPayment': True}}, **second)['status'], 'submitted')
+
+    def test_payment_names_in_results_or_variables_are_allowed(self):
+        for query in ('mutation { updateInvoicePaidStatus(id: 1) { id payments { id } } }',
+                      'mutation { ...F } fragment F on Mutation { change { paymentStatus } }',
+                      'mutation($payment: String) { change(note: $payment) { id } }'):
+            with self.subTest(query=query):
+                prepare(query)
 
     def test_timeout_keeps_receipt_and_blocks_retry(self):
         def request(_):
