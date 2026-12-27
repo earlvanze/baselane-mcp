@@ -23,7 +23,7 @@ async def check_server(directory, env):
         async with ClientSession(read, write) as session:
             await session.initialize()
             result = await session.call_tool('review_ledger', {'rows': []})
-            if result.isError or result.structuredContent['rows_reviewed'] != 0:
+            if result.is_error or result.structured_content['rows_reviewed'] != 0:
                 raise RuntimeError('installed MCP server failed offline review')
 
 

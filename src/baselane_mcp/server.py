@@ -3,9 +3,10 @@ from typing import Any
 import os
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.mcpserver import Image
 from mcp.types import ToolAnnotations
 
+from baselane_mcp.serial_server import SerialServer
 from baselane_mcp.connector import Connector, _state_directory
 from baselane_mcp.accounts import list_bank_balances as _list_bank_balances
 from baselane_mcp.graphql_query import run_query as _run_graphql_query
@@ -87,9 +88,9 @@ from baselane_mcp.rent_review import review_unit_leases as _review_unit_leases
 from baselane_mcp.rent_review import review_payment_dates as _review_payment_dates
 from baselane_mcp.rent_review import review_due_dates as _review_due_dates
 
-LIVE_READ = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+LIVE_READ = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
-mcp = FastMCP('baselane', instructions=(
+mcp = SerialServer('baselane', instructions=(
     'Live mutations require an exact preview and explicit user approval.'
 ))
 

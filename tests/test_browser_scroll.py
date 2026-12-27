@@ -91,5 +91,5 @@ process.stdout.write(JSON.stringify({result:eval(input.script),moved}));
 class BrowserScrollMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_call_exposes_selection(self):
         with patch.object(server, '_scroll_browser_viewport', side_effect=lambda *args: {'target':_configured_target_id()}):
-            _, result = await server.mcp.call_tool('scroll_browser_viewport', {'dy':100, 'target_id':'tab-2'})
-        self.assertEqual(result, {'target':'tab-2'})
+            result = await server.mcp.call_tool('scroll_browser_viewport', {'dy':100, 'target_id':'tab-2'})
+        self.assertEqual(result.structured_content, {'target':'tab-2'})
