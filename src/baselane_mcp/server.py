@@ -50,7 +50,7 @@ from baselane_mcp.service import SNAPSHOT_LIMITATION
 from baselane_mcp.profit_loss import profit_loss as _profit_loss
 from baselane_mcp.profit_loss import report_snapshot, report_saved_snapshot
 from baselane_mcp.metadata import list_properties as _list_properties, list_categories as _list_categories
-from baselane_mcp.transfers import build_transfer_plan, check_transfer_eligibility, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, TransferAuthenticationRequired
+from baselane_mcp.transfers import build_transfer_plan, check_transfer_eligibility, execute_transfer, list_active_transfer_accounts, get_transfer_state, list_transfer_states, record_transfer_reconciliation, resume_transfer, TransferAuthenticationRequired
 from baselane_mcp.operations import balance_rollforward as _rollforward, transfer_candidates as _transfers, preview_retag as _retag, transactions_query as _query
 from baselane_mcp.operations import _date
 from baselane_mcp.workflows import plan_monthly_accruals as _plan, review_ledger as _review
@@ -63,7 +63,7 @@ from baselane_mcp.saved_snapshots import delete_snapshot as _delete_snapshot
 from baselane_mcp.baselane_views import current_workspace as _current_workspace, cash_flow as _cash_flow, tax_forms as _tax_forms, leases as _leases, invoice_summary as _invoice_summary, invoices as _invoices
 from baselane_mcp.baselane_views import bank_interest as _bank_interest
 from baselane_mcp.tax_pdf import tax_form_pdf as _tax_form_pdf, save_tax_form_pdf as _save_tax_form_pdf
-from baselane_mcp.transfer_review import review_transfer as _review_transfer
+from baselane_mcp.transfer_review import find_possible_matches as _find_possible_matches, review_transfer as _review_transfer
 from baselane_mcp.account_statements import list_statements as _list_account_statements, review_statement_months as _review_statement_months, save_statement_pdf as _save_statement_pdf
 from baselane_mcp.baselane_views import all_leases as _all_leases
 from baselane_mcp.baselane_views import invoices_by_due_date as _invoices_by_due_date
@@ -1588,8 +1588,40 @@ def submit_cash_transfer(from_transfer_account_id: int, to_transfer_account_id: 
     try:
         return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=connector._request, state_path=connector.state_dir / 'transfers.json')
     except TransferAuthenticationRequired:
-        return {'status': 'verification_required', 'confirmation_token': confirmation_token,
-                'note': 'Baselane requested bank verification. The transfer outcome is unknown; inspect Baselane and reconcile before further action. This server does not handle verification codes.'}
+        return _bank_code_required(confirmation_token)
+
+
+def _bank_code_required(confirmation_token: str) -> dict[str, Any]:
+    return {'status': 'verification_required', 'confirmation_token': confirmation_token,
+            'note': ('Baselane needs a bank code. Ask the user to complete it on the Baselane website and to say when it is done, then call '
+                     'resume_cash_transfer. Do not ask for the code: this server never handles codes.')}
+
+
+@mcp.tool()
+def resume_cash_transfer(confirmation_token: str, bank_code_completed: bool = False,
+                         separate_transaction_ids: list[str] | None = None) -> dict[str, Any]:
+    """Finish an approved transfer that stopped for a bank code, after the user completed the code in Baselane.
+
+    First looks in Baselane for a transfer that may already have gone through. If it returns possible_match_found, show the matches
+    to the user; pass the IDs in separate_transaction_ids only when the user confirms each one is a different transfer.
+    """
+    if bank_code_completed is not True:
+        raise ValueError('the user must first complete the bank code in Baselane')
+    separate = separate_transaction_ids or []
+    if not isinstance(separate, list) or any(not isinstance(i, str) or not i.strip() for i in separate):
+        raise ValueError('separate_transaction_ids must be a list of IDs')
+    connector = Connector.from_environment()
+    _state_directory(connector.state_dir)
+    try:
+        result = resume_transfer(
+            confirmation_token=confirmation_token, graphql_runner=connector._request, state_path=connector.state_dir / 'transfers.json',
+            find_matches=lambda plan, eligibility, day: _find_possible_matches(plan, eligibility, connector._request, day),
+            separate_ids=separate)
+    except TransferAuthenticationRequired:
+        return _bank_code_required(confirmation_token)
+    if result['status'] == 'possible_match_found':
+        result['note'] = 'Nothing was sent. This transfer may already have been made; ask the user to check each match in Baselane.'
+    return result
 
 
 @mcp.tool()

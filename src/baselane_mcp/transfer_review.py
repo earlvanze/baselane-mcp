@@ -23,7 +23,7 @@ def _scheduled_shortfall(plan, eligibility, graphql):
             'payments': [{k: p[k] for k in ('transfer_id', 'date', 'amount', 'payee')} for p in payments]}
 
 
-def _recent_legs(graphql, bank_account_id, amount, since):
+def _recent_legs(graphql, bank_account_id, amount, since, include_pending=False):
     """Posted visible rows for one account with exactly this signed amount since a date, newest first."""
     payload = transactions_query(1, PAGE_SIZE)
     payload['variables']['input']['sort'] = {'field': 'date', 'direction': 'DESC'}
@@ -40,7 +40,7 @@ def _recent_legs(graphql, bank_account_id, amount, since):
     if total > len(rows) and min(days) >= since:
         raise ValueError('too many recent transactions to review')
     return [(day, str(row['id'])) for day, row in zip(days, rows)
-            if day >= since and not row['pending'] and _amount(row.get('amount')) == amount]
+            if day >= since and (include_pending or not row['pending']) and _amount(row.get('amount')) == amount]
 
 
 def _recent_repeat(plan, eligibility, graphql):
@@ -53,6 +53,19 @@ def _recent_repeat(plan, eligibility, graphql):
         return None
     return {'warning': 'same_amount_recently_moved', 'amount': plan['amount'], 'since': since.isoformat(),
             'source_transaction_ids': [i for _, i in out], 'destination_transaction_ids': [i for _, i in into]}
+
+
+def find_possible_matches(plan, eligibility, graphql, challenged_on):
+    """IDs of anything that could be this transfer already made. Either side counts, and an incomplete read raises."""
+    amount = Decimal(plan['amount'])
+    since = min(challenged_on, date.fromisoformat(plan['transfer_date'])) - timedelta(days=1)
+    found = [ident for side, signed in (('source', -amount), ('destination', amount))
+             for _, ident in _recent_legs(graphql, eligibility[side]['bank_account_id'], signed, since, include_pending=True)]
+    source, destination = str(plan['from_transfer_account_id']), str(plan['to_transfer_account_id'])
+    scheduled = ['scheduled:' + p['transfer_id'] for p in list_scheduled_payments(graphql)['payments']
+                 if p['from_transfer_account_id'] == source and p['to_transfer_account_id'] in (None, destination)
+                 and Decimal(p['amount']) == amount]
+    return found + scheduled
 
 
 def review_transfer(plan, eligibility, graphql):

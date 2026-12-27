@@ -11,7 +11,7 @@ import os
 import re
 from pathlib import Path
 import tempfile
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 import uuid
 from baselane_mcp.platform_support import locked
 
@@ -139,6 +139,8 @@ def is_bank_otp_challenge(result: Any) -> bool:
 
 
 GraphQLRunner = Callable[[dict[str, Any]], dict[str, Any]]
+MatchFinder = Callable[[dict[str, Any], dict[str, Any], date], list[str]]
+AWAITING_CODE = "awaiting_bank_code"
 
 
 def _parse_positive_id(value: int | str, field: str) -> int:
@@ -449,6 +451,7 @@ def get_transfer_state(
         "cash_movement_may_require_reconciliation": status not in
         {"submitted", "reconciled_submitted", "reconciled_not_submitted"},
         "retry_safe": False,
+        "resumable_after_bank_code": status == AWAITING_CODE,
         "challenge_type": transfer.get("challenge_type"),
         "mfa_bank_account_id": transfer.get("mfa_bank_account_id"),
         "plan": transfer.get("plan"),
@@ -494,7 +497,7 @@ def record_transfer_reconciliation(*, confirmation_token: str, outcome: str, evi
     with _state_lock(state_path):
         state = _load_state(state_path)
         item = state['transfers'].get(confirmation_token)
-        if not isinstance(item, dict) or item.get('status') not in ('submitting', 'verification_failed'):
+        if not isinstance(item, dict) or item.get('status') not in ('submitting', 'verification_failed', AWAITING_CODE):
             raise TransferStateError('matching uncertain transfer receipt not found')
         from datetime import datetime, timezone
         item['reconciliation'] = {'outcome': outcome, 'evidence': evidence.strip(),
@@ -606,8 +609,13 @@ def execute_transfer(
     confirmation_token: str,
     graphql_runner: GraphQLRunner,
     state_path: Path,
+    find_matches: MatchFinder | None = None,
+    separate_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Preflight and submit one exactly confirmed Baselane internal transfer."""
+    """Preflight and submit one exactly confirmed Baselane internal transfer.
+
+    With find_matches, resume a transfer that stopped for a bank code instead of starting a new one.
+    """
     expected_token = plan.get("confirmation_token")
     checked = build_transfer_plan(from_transfer_account_id=plan.get("from_transfer_account_id"), to_transfer_account_id=plan.get("to_transfer_account_id"), amount=plan.get("amount"), bookkeeping_note=plan.get("bookkeeping_note"), property_id=plan.get("property_id"), tag_id=plan.get("tag_id"), transfer_date=plan.get("transfer_date"), same_day=plan.get("same_day"), intent_id=plan.get('intent_id'))
     if checked != plan:
@@ -634,7 +642,13 @@ def execute_transfer(
             raise TransferStateError(
                 "a prior submission may have moved cash; reconcile it before retrying"
             )
-        if prior is not None:
+        resuming = find_matches is not None
+        waiting = isinstance(prior, dict) and prior.get("status") == AWAITING_CODE
+        if waiting and not resuming:
+            raise TransferStateError("this transfer is waiting for a bank code; resume it instead of submitting it again")
+        if resuming and (not waiting or prior.get("plan") != plan):
+            raise TransferStateError("no matching transfer is waiting for a bank code")
+        if prior is not None and not waiting:
             raise TransferStateError("unrecognized transfer state; reconcile before retrying")
 
         def action_fields(value):
@@ -643,10 +657,12 @@ def execute_transfer(
             if not isinstance(item, dict):
                 raise TransferStateError('invalid transfer state')
             status = item.get('status')
-            if status not in ('submitting', 'verification_failed', 'submitted',
+            if token == expected_token:
+                continue  # the transfer being resumed
+            if status not in ('submitting', 'verification_failed', AWAITING_CODE, 'submitted',
                               'reconciled_not_submitted', 'reconciled_submitted'):
                 raise TransferStateError('unrecognized transfer state; reconcile before submitting')
-            if status in ('submitting', 'verification_failed'):
+            if status in ('submitting', 'verification_failed', AWAITING_CODE):
                 previous = item.get('plan')
                 required = {'from_transfer_account_id', 'to_transfer_account_id', 'amount',
                             'bookkeeping_note', 'type', 'transfer_date', 'tag_id', 'property_id',
@@ -668,6 +684,15 @@ def execute_transfer(
         eligibility = check_transfer_eligibility(plan, graphql_runner)
         source, destination = eligibility["source"], eligibility["destination"]
         amount = Decimal(plan["amount"])
+        challenged_on = prior["challenged_on"] if resuming else date.today().isoformat()
+        if resuming:
+            try:
+                matches = find_matches(plan, eligibility, date.fromisoformat(challenged_on))
+            except Exception as exc:
+                raise TransferStateError("could not check Baselane for a matching transfer; nothing was sent") from exc
+            unexplained = sorted(set(matches) - separate_ids)
+            if unexplained:
+                return {"status": "possible_match_found", "confirmation_token": expected_token, "matching_ids": unexplained}
 
         state["transfers"][expected_token] = {
             "status": "submitting",
@@ -705,12 +730,13 @@ def execute_transfer(
                 raise BankOtpChallenge()
         except BankOtpChallenge as exc:
             state["transfers"][expected_token] = {
-                "status": "verification_failed", "plan": plan, "challenge_type": "bank_otp"
+                "status": AWAITING_CODE, "plan": plan, "challenge_type": "bank_otp",
+                "mfa_bank_account_id": source.get("mfa_bank_account_id"), "challenged_on": challenged_on,
             }
             _write_state(state_path, state)
             raise TransferAuthenticationRequired(
-                "Baselane requested bank verification; transfer outcome is unknown, reconcile before further action",
-                bank_account_id=None, confirmation_token=expected_token,
+                "Baselane requires a bank code; complete it in Baselane, then resume this transfer",
+                bank_account_id=source.get("mfa_bank_account_id"), confirmation_token=expected_token,
             ) from exc
         except Exception as exc:
             # Every ambiguous outcome is a hard stop.
@@ -760,3 +786,16 @@ def execute_transfer(
             "destination": destination,
             "receipt": receipt,
         }
+
+
+def resume_transfer(*, confirmation_token: str, graphql_runner: GraphQLRunner, state_path: Path,
+                    find_matches: MatchFinder, separate_ids: Iterable[str] = ()) -> dict[str, Any]:
+    """Send a transfer again after its bank code was completed, unless Baselane may already have it."""
+    saved = get_transfer_state(confirmation_token=confirmation_token, state_path=state_path)
+    plan = saved.get("plan")
+    if saved["status"] != AWAITING_CODE or not isinstance(plan, dict):
+        raise TransferStateError("no matching transfer is waiting for a bank code")
+    if str(plan.get("transfer_date")) < date.today().isoformat():
+        raise TransferStateError("this transfer's date has passed; check Baselane, record the outcome, then prepare a new transfer")
+    return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=graphql_runner,
+                            state_path=state_path, find_matches=find_matches, separate_ids=frozenset(separate_ids))
