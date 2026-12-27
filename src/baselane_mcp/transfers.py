@@ -143,6 +143,12 @@ MatchFinder = Callable[[dict[str, Any], dict[str, Any], date], list[str]]
 AWAITING_CODE = "awaiting_bank_code"
 
 
+def _receipt_status(item: dict[str, Any]) -> Any:
+    """A transfer waiting for its bank code is saved as verification_failed, so older versions still block and reconcile it."""
+    waiting = item.get("status") == "verification_failed" and item.get("challenge_type") == "bank_otp" and "challenged_on" in item
+    return AWAITING_CODE if waiting else item.get("status")
+
+
 def _parse_positive_id(value: int | str, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, str)):
         raise TransferValidationError(f"{field} must be a positive integer")
@@ -444,7 +450,7 @@ def get_transfer_state(
             "retry_safe": False,
             "note": "No receipt in this state directory does not establish whether a transfer occurred; independently investigate before retrying.",
         }
-    status = transfer.get("status")
+    status = _receipt_status(transfer)
     return {
         "status": status,
         "confirmation_token": confirmation_token,
@@ -475,7 +481,7 @@ def list_transfer_states(*, state_path: Path, limit: int = 50, offset: int = 0) 
         page = []
         for token in tokens[offset:offset + limit]:
             item = transfers[token]
-            page.append({"confirmation_token": token, "status": item.get("status"),
+            page.append({"confirmation_token": token, "status": _receipt_status(item),
                          "plan": item.get("plan"), "receipt": item.get("receipt"),
                          "reconciliation": item.get("reconciliation")})
     return {"transfers": page, "total": len(tokens), "offset": offset,
@@ -497,7 +503,7 @@ def record_transfer_reconciliation(*, confirmation_token: str, outcome: str, evi
     with _state_lock(state_path):
         state = _load_state(state_path)
         item = state['transfers'].get(confirmation_token)
-        if not isinstance(item, dict) or item.get('status') not in ('submitting', 'verification_failed', AWAITING_CODE):
+        if not isinstance(item, dict) or item.get('status') not in ('submitting', 'verification_failed'):
             raise TransferStateError('matching uncertain transfer receipt not found')
         from datetime import datetime, timezone
         item['reconciliation'] = {'outcome': outcome, 'evidence': evidence.strip(),
@@ -539,7 +545,7 @@ def _account_by_transfer_id(
     return match
 
 
-def check_transfer_eligibility(plan: dict[str, Any], graphql_runner: GraphQLRunner) -> dict[str, Any]:
+def check_transfer_eligibility(plan: dict[str, Any], graphql_runner: GraphQLRunner, *, require_funds: bool = True) -> dict[str, Any]:
     """Check current account eligibility and funding without submitting a transfer."""
     accounts = list_active_transfer_accounts(graphql_runner)
     source = _account_by_transfer_id(
@@ -580,7 +586,7 @@ def check_transfer_eligibility(plan: dict[str, Any], graphql_runner: GraphQLRunn
             "source account available balance could not be verified"
         ) from exc
     amount = Decimal(plan["amount"])
-    if not available.is_finite() or available < amount:
+    if not available.is_finite() or (require_funds and available < amount):
         raise TransferValidationError(
             f"insufficient available balance: {format(available, '.2f')} available"
         )
@@ -638,14 +644,14 @@ def execute_transfer(
             raise TransferStateError(
                 "this exact transfer plan was reconciled and is permanently closed"
             )
-        if prior and prior.get("status") in {"submitting", "verification_failed"}:
+        resuming = find_matches is not None
+        waiting = isinstance(prior, dict) and _receipt_status(prior) == AWAITING_CODE
+        if waiting and not resuming:
+            raise TransferStateError("this transfer is waiting for a bank code; resume it instead of submitting it again")
+        if prior and not waiting and prior.get("status") in {"submitting", "verification_failed"}:
             raise TransferStateError(
                 "a prior submission may have moved cash; reconcile it before retrying"
             )
-        resuming = find_matches is not None
-        waiting = isinstance(prior, dict) and prior.get("status") == AWAITING_CODE
-        if waiting and not resuming:
-            raise TransferStateError("this transfer is waiting for a bank code; resume it instead of submitting it again")
         if resuming and (not waiting or prior.get("plan") != plan):
             raise TransferStateError("no matching transfer is waiting for a bank code")
         if prior is not None and not waiting:
@@ -659,10 +665,10 @@ def execute_transfer(
             status = item.get('status')
             if token == expected_token:
                 continue  # the transfer being resumed
-            if status not in ('submitting', 'verification_failed', AWAITING_CODE, 'submitted',
+            if status not in ('submitting', 'verification_failed', 'submitted',
                               'reconciled_not_submitted', 'reconciled_submitted'):
                 raise TransferStateError('unrecognized transfer state; reconcile before submitting')
-            if status in ('submitting', 'verification_failed', AWAITING_CODE):
+            if status in ('submitting', 'verification_failed'):
                 previous = item.get('plan')
                 required = {'from_transfer_account_id', 'to_transfer_account_id', 'amount',
                             'bookkeeping_note', 'type', 'transfer_date', 'tag_id', 'property_id',
@@ -681,11 +687,10 @@ def execute_transfer(
                 if action_fields(previous) == action_fields(plan):
                     raise TransferStateError('an identical transfer has an unresolved receipt; reconcile before further action')
 
-        eligibility = check_transfer_eligibility(plan, graphql_runner)
-        source, destination = eligibility["source"], eligibility["destination"]
-        amount = Decimal(plan["amount"])
         challenged_on = prior["challenged_on"] if resuming else date.today().isoformat()
         if resuming:
+            # Look for a match before judging the balance: a transfer that went through may have used it up.
+            eligibility = check_transfer_eligibility(plan, graphql_runner, require_funds=False)
             try:
                 matches = find_matches(plan, eligibility, date.fromisoformat(challenged_on))
             except Exception as exc:
@@ -693,6 +698,12 @@ def execute_transfer(
             unexplained = sorted(set(matches) - separate_ids)
             if unexplained:
                 return {"status": "possible_match_found", "confirmation_token": expected_token, "matching_ids": unexplained}
+
+        eligibility = check_transfer_eligibility(plan, graphql_runner)
+        source, destination = eligibility["source"], eligibility["destination"]
+        amount = Decimal(plan["amount"])
+        if resuming:
+            _require_current_date(plan)  # the checks above may have run past midnight
 
         state["transfers"][expected_token] = {
             "status": "submitting",
@@ -730,7 +741,7 @@ def execute_transfer(
                 raise BankOtpChallenge()
         except BankOtpChallenge as exc:
             state["transfers"][expected_token] = {
-                "status": AWAITING_CODE, "plan": plan, "challenge_type": "bank_otp",
+                "status": "verification_failed", "plan": plan, "challenge_type": "bank_otp",
                 "mfa_bank_account_id": source.get("mfa_bank_account_id"), "challenged_on": challenged_on,
             }
             _write_state(state_path, state)
@@ -788,6 +799,11 @@ def execute_transfer(
         }
 
 
+def _require_current_date(plan: dict[str, Any]) -> None:
+    if str(plan.get("transfer_date")) < date.today().isoformat():
+        raise TransferStateError("this transfer's date has passed; check Baselane, record the outcome, then prepare a new transfer")
+
+
 def resume_transfer(*, confirmation_token: str, graphql_runner: GraphQLRunner, state_path: Path,
                     find_matches: MatchFinder, separate_ids: Iterable[str] = ()) -> dict[str, Any]:
     """Send a transfer again after its bank code was completed, unless Baselane may already have it."""
@@ -795,7 +811,6 @@ def resume_transfer(*, confirmation_token: str, graphql_runner: GraphQLRunner, s
     plan = saved.get("plan")
     if saved["status"] != AWAITING_CODE or not isinstance(plan, dict):
         raise TransferStateError("no matching transfer is waiting for a bank code")
-    if str(plan.get("transfer_date")) < date.today().isoformat():
-        raise TransferStateError("this transfer's date has passed; check Baselane, record the outcome, then prepare a new transfer")
+    _require_current_date(plan)
     return execute_transfer(plan=plan, confirmation_token=confirmation_token, graphql_runner=graphql_runner,
                             state_path=state_path, find_matches=find_matches, separate_ids=frozenset(separate_ids))

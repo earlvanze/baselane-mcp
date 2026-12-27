@@ -133,7 +133,7 @@ class TransferTests(unittest.TestCase):
             with self.assertRaises(TransferAuthenticationRequired) as caught: execute_transfer(**kw)
             self.assertTrue(caught.exception.cash_movement_may_require_reconciliation)
             receipt = json.loads(path.read_text())['transfers'][p['confirmation_token']]
-            self.assertEqual((receipt['status'], receipt['challenge_type']), ('awaiting_bank_code', 'bank_otp'))
+            self.assertEqual((receipt['status'], receipt['challenge_type']), ('verification_failed', 'bank_otp'))
             with self.assertRaises(TransferStateError): execute_transfer(**kw)
             self.assertEqual(len(calls), 1)
 
