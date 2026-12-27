@@ -22,8 +22,8 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                              'review_live_unit_leases', 'review_live_lease_expirations', 'review_live_rent_invoice_aging',
                              'review_live_rent_payment_dates', 'review_live_rent_due_dates', 'get_live_lease_agreement', 'list_live_lease_agreement_documents', 'inspect_browser_frames', 'inspect_browser_frame_controls', 'inspect_browser_frame_text', 'inspect_browser_frame_table', 'prepare_browser_frame_click'):
                     with self.subTest(tool=name):
-                        self.assertTrue(catalog[name].annotations.readOnlyHint)
-                        self.assertTrue(catalog[name].annotations.openWorldHint)
+                        self.assertTrue(catalog[name].annotations.read_only_hint)
+                        self.assertTrue(catalog[name].annotations.open_world_hint)
                 self.assertIsNone(catalog['apply_live_graphql_mutation'].annotations)
                 self.assertIsNone(catalog['submit_cash_transfer'].annotations)
                 self.assertTrue({'review_ledger', 'list_live_transactions', 'prepare_cash_transfer',
@@ -33,30 +33,30 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                                  'apply_live_transaction_review_status', 'review_unit_leases',
                                  'review_live_unit_leases'} <= names)
                 result = await session.call_tool('review_ledger', {'rows': []})
-                self.assertFalse(result.isError)
-                self.assertEqual(result.structuredContent['rows_reviewed'], 0)
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content['rows_reviewed'], 0)
                 result = await session.call_tool('review_unit_leases', {'leases': [
                     {'id': 'example', 'propertyUnitId': 'unit', 'state': 'ACTIVE'}], 'unit_id': 'unit'})
-                self.assertFalse(result.isError)
-                self.assertEqual(result.structuredContent['matched'], 1)
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content['matched'], 1)
                 result = await session.call_tool('prepare_tenant_profile_update', {
                     'tenant_profile_id': '42', 'first_name': 'Alex', 'last_name': 'Example',
                     'phone_number': None, 'email': 'alex@example.test'})
-                self.assertFalse(result.isError)
-                self.assertEqual(result.structuredContent['proposal']['variables']['id'], '42')
-                self.assertIsNone(result.structuredContent['proposal']['variables']['phoneNumber'])
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content['proposal']['variables']['id'], '42')
+                self.assertIsNone(result.structured_content['proposal']['variables']['phoneNumber'])
                 result = await session.call_tool('prepare_tenant_profile_update', {'tenant_profile_id': '42'})
-                self.assertTrue(result.isError)
+                self.assertTrue(result.is_error)
                 result = await session.call_tool('prepare_invoice_paid_status', {
                     'invoice_id': 'invoice-1', 'marked_paid': True,
                     'payment_completed_date': '2026-01-02', 'offline_deposit_date': None})
-                self.assertFalse(result.isError)
-                self.assertEqual(result.structuredContent['proposal']['variables']['invoiceMarkedPaid'], True)
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content['proposal']['variables']['invoiceMarkedPaid'], True)
                 result = await session.call_tool('prepare_invoice_paid_status', {'invoice_id': 'invoice-1', 'marked_paid': True})
-                self.assertTrue(result.isError)
+                self.assertTrue(result.is_error)
                 result = await session.call_tool('apply_live_transaction_review_status',
                                                  {'proposal': {}, 'sha256': 'x', 'confirm': False})
-                self.assertTrue(result.isError)
+                self.assertTrue(result.is_error)
                 self.assertIn('explicit confirmation', result.content[0].text)
 
     async def test_invalid_allowlist_rejects_startup(self):
@@ -77,9 +77,9 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual({tool.name for tool in (await session.list_tools()).tools},
                                  {'get_auth_status', 'review_ledger'})
                 result = await session.call_tool('review_ledger', {'rows': []})
-                self.assertFalse(result.isError)
+                self.assertFalse(result.is_error)
                 result = await session.call_tool('review_unit_leases', {'leases': [], 'unit_id': 'unit'})
-                self.assertTrue(result.isError)
+                self.assertTrue(result.is_error)
 
     async def test_transfer_eligibility_through_stdio_with_synthetic_accounts(self):
         # The child server gets a synthetic connector; no session or money is used.
@@ -103,19 +103,19 @@ server.main()
                 await session.initialize()
                 tools = {tool.name: tool for tool in (await session.list_tools()).tools}
                 tool = tools['check_cash_transfer_eligibility']
-                self.assertTrue(tool.annotations.readOnlyHint)
-                self.assertTrue(tool.annotations.openWorldHint)
+                self.assertTrue(tool.annotations.read_only_hint)
+                self.assertTrue(tool.annotations.open_world_hint)
                 args = {'from_transfer_account_id': 101, 'to_transfer_account_id': 102,
                         'amount': '10.00', 'bookkeeping_note': 'Example',
                         'property_id': 103, 'tag_id': 104, 'transfer_date': '2099-01-01',
                         'same_day': False}
                 result = await session.call_tool('check_cash_transfer_eligibility', args)
-                self.assertFalse(result.isError)
-                self.assertEqual(result.structuredContent['eligibility']['available_balance'], '20.00')
-                self.assertTrue(result.structuredContent['plan']['confirmation_token'].startswith('BASELANE-TRANSFER-'))
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content['eligibility']['available_balance'], '20.00')
+                self.assertTrue(result.structured_content['plan']['confirmation_token'].startswith('BASELANE-TRANSFER-'))
                 args['amount'] = '30.00'
                 result = await session.call_tool('check_cash_transfer_eligibility', args)
-                self.assertTrue(result.isError)
+                self.assertTrue(result.is_error)
                 self.assertIn('insufficient available balance', result.content[0].text)
 
     async def test_table_reader_arguments_and_target_through_stdio(self):
@@ -133,18 +133,18 @@ server.main()
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 tool = next(t for t in (await session.list_tools()).tools if t.name == 'inspect_browser_table')
-                self.assertTrue(tool.annotations.readOnlyHint)
-                self.assertTrue(tool.annotations.openWorldHint)
+                self.assertTrue(tool.annotations.read_only_hint)
+                self.assertTrue(tool.annotations.open_world_hint)
                 result = await session.call_tool('inspect_browser_table', {
                     'table_index': 2, 'offset': 3, 'limit': 4, 'target_id': 'example-tab',
                     'include_aria_hidden': True})
-                self.assertFalse(result.isError)
-                self.assertEqual(result.structuredContent, {'table_index': 2, 'offset': 3, 'limit': 4,
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content, {'table_index': 2, 'offset': 3, 'limit': 4,
                     'include_aria_hidden': True, 'selected_target': 'example-tab'})
                 result = await session.call_tool('inspect_browser_table', {})
-                self.assertFalse(result.isError)
-                self.assertFalse(result.structuredContent['include_aria_hidden'])
-                self.assertIsNone(result.structuredContent['selected_target'])
+                self.assertFalse(result.is_error)
+                self.assertFalse(result.structured_content['include_aria_hidden'])
+                self.assertIsNone(result.structured_content['selected_target'])
 
 
 if __name__ == '__main__':

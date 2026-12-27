@@ -40,7 +40,7 @@ class BrowserTargetMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_schema_and_call_expose_target(self):
         tools = await server.mcp.list_tools()
         control_tool = next(tool for tool in tools if tool.name == 'inspect_browser_controls')
-        self.assertIn('target_id', control_tool.inputSchema['properties'])
+        self.assertIn('target_id', control_tool.input_schema['properties'])
         with patch('baselane_mcp.server._inspect_browser_controls', side_effect=lambda *args: {'selected': _configured_target_id()}):
-            _, result = await server.mcp.call_tool('inspect_browser_controls', {'target_id': 'listed-tab'})
-        self.assertEqual(result, {'selected': 'listed-tab'})
+            result = await server.mcp.call_tool('inspect_browser_controls', {'target_id': 'listed-tab'})
+        self.assertEqual(result.structured_content, {'selected': 'listed-tab'})

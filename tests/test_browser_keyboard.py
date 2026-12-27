@@ -138,6 +138,6 @@ global.document={documentElement:{outerHTML:input.changed?'<html>changed</html>'
 class KeyboardMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_prepare_exposes_target(self):
         with patch.object(server, '_prepare_browser_key', side_effect=lambda *args: {'target':_configured_target_id()}):
-            _, result = await server.mcp.call_tool('prepare_browser_key',
+            result = await server.mcp.call_tool('prepare_browser_key',
                                                    {'index':0,'key':'Enter','intent':'Search','target_id':'tab-2'})
-        self.assertEqual(result, {'target':'tab-2'})
+        self.assertEqual(result.structured_content, {'target':'tab-2'})

@@ -61,13 +61,13 @@ class BrowserScreenshotTests(unittest.TestCase):
             image = server.capture_browser_viewport('tab')
         capture.assert_called_once_with()
         self.assertEqual(image.data, PNG)
-        self.assertEqual(image.to_image_content().mimeType, 'image/png')
+        self.assertEqual(image.to_image_content().mime_type, 'image/png')
 
 
 class ScreenshotMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_returns_image_content(self):
         with patch.object(server, '_capture_browser_viewport', return_value=PNG):
-            content = await server.mcp.call_tool('capture_browser_viewport', {'target_id': 'tab'})
+            content = (await server.mcp.call_tool('capture_browser_viewport', {'target_id': 'tab'})).content
         self.assertEqual(content[0].type, 'image')
-        self.assertEqual(content[0].mimeType, 'image/png')
+        self.assertEqual(content[0].mime_type, 'image/png')
         self.assertEqual(base64.b64decode(content[0].data), PNG)
