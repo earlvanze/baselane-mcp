@@ -1,36 +1,59 @@
 # Baselane MCP
 
-A Model Context Protocol server for Baselane. Review ledgers and balances, search transactions, prepare accounting entries, retag or split transactions, and prepare internal cash transfers. Live changes use explicit preview and confirmation workflows. The package includes a reusable pagination consistency check adapted from `lofty-cpai-core`.
+[![Checks](https://github.com/earlvanze/baselane-mcp/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/earlvanze/baselane-mcp/actions/workflows/checks.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#install-and-run)
+[![MCP over stdio](https://img.shields.io/badge/MCP-stdio-0F766E?style=flat-square)](#connect-an-mcp-client)
+[![Offline workflows](https://img.shields.io/badge/Workflows-Offline-6D28D9?style=flat-square)](#offline-workflows)
+[![MIT license](https://img.shields.io/badge/License-MIT-374151?style=flat-square)](#license-and-provenance)
 
-This independent integration is licensed under the [MIT License](LICENSE). The license covers this project's code; it does not license Baselane's proprietary service, software, or trademarks. Baselane's [Terms of Use](https://www.baselane.com/legal/general-agreements/terms-of-use) apply separately and include restrictions on reverse engineering and automated scraping. Review the terms and any permissions applicable to your use. Do not copy Baselane's proprietary code or assets into this repository without permission.
+**Review Baselane ledgers and prepare accounting workflows.**
 
-The pagination consistency check in `src/baselane_mcp/service.py` and parts of the monthly accrual planner in `src/baselane_mcp/workflows.py` are identified as adapted from `lofty-cpai-core`. No separate license was found in the local source repository when this provenance was reviewed; rights to that source and the origins of all other integration material have not been independently verified. The MIT notice does not grant rights the project's contributors do not hold.
+An independent Model Context Protocol (MCP) server and local CLI. Start with a
+CSV export for offline review, or configure a private Baselane session for live
+reads and explicitly approved changes.
+
+[Quick start](#install-and-run) · [MCP client](#connect-an-mcp-client) · [Private session](#set-up-a-private-live-session) · [Agent skill](#optional-agent-skill) · [Safety and privacy](#safety-and-privacy)
+
+| I want to… | Start here |
+| --- | --- |
+| Review a CSV ledger or preview monthly accruals offline | [Offline workflows](#offline-workflows) |
+| Check balances or find possible transfer pairs | [Funds and transaction review](#funds-and-transaction-review-tools) |
+| Find transactions, export a ledger, or review missing tags and duplicates | [Live transaction review and saved snapshots](#live-transaction-review) |
+| Review income, expenses, rent, or statements | [Profit and loss](#profit-and-loss-review) · [Rent and reports](#native-reports-tax-center-and-rent-collection) · [Bank statements](#bank-statements) |
+| Prepare a live ledger change or an internal transfer | [Retagging](#live-property-and-category-retagging) · [Manual entries](#manual-accounting-entries) · [Splitting](#transaction-splitting) · [Transfers](#internal-cash-transfers) |
 
 ## Install and run
 
-Requires Python 3.11 or newer on Windows or a Unix-like system, plus Git. Installation includes the Windows security library when needed. Create a virtual environment and install the server in it:
+Use Python 3.11 or later and Git. The install includes the Windows security
+library on Windows. The last command lists the local workflows without
+requiring a Baselane session.
 
-On Linux or macOS:
+### Linux and macOS
 
 ```sh
 git clone https://github.com/earlvanze/baselane-mcp.git
 cd baselane-mcp
 python3 -m venv .venv
 .venv/bin/python -m pip install .
-.venv/bin/baselane-mcp
+.venv/bin/baselane-workflows --help
 ```
 
-On Windows, in PowerShell:
+### Windows PowerShell
 
 ```powershell
 git clone https://github.com/earlvanze/baselane-mcp.git
 cd baselane-mcp
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\baselane-mcp.exe
+.\.venv\Scripts\baselane-workflows.exe --help
 ```
 
-The server communicates over standard input/output; stop it with Ctrl+C after checking that it starts, then configure your MCP client to launch it. Either activate the virtual environment before running the other commands below, or use their full paths from `.venv/bin` on Unix and `.venv\Scripts` on Windows. The MCP tools `review_ledger` and `preview_monthly_accruals` work with caller-supplied rows. `get_auth_status` reports whether connector paths are configured; it does not verify authentication. Manual accounting entries can be previewed and explicitly approved for creation.
+Try [offline ledger review](#offline-workflows) next, or connect your
+[MCP client](#connect-an-mcp-client) to the installed `baselane-mcp` executable.
+For the commands below, activate the virtual environment or use the full
+executable paths under `.venv/bin` on Unix or `.venv\Scripts` on Windows.
+The MCP tools `review_ledger` and `preview_monthly_accruals` accept
+caller-supplied rows without a live session.
 
 After updating an existing checkout, run its virtual environment's `python -m pip install --upgrade .` and restart the MCP client so the current dependency minimums take effect. Keep dependencies updated as upstream security fixes are released.
 
@@ -552,4 +575,8 @@ python -m unittest discover -s tests
 
 GitHub Actions runs the synthetic test suite and generic privacy scan on supported Python versions. The generic scan does not replace an operator-specific denylist or review.
 
-This project is independent of Baselane and is not an official Baselane product.
+## License and provenance
+
+This independent integration is licensed under the [MIT License](LICENSE). The license covers this project's code; it does not license Baselane's proprietary service, software, or trademarks. Baselane's [Terms of Use](https://www.baselane.com/legal/general-agreements/terms-of-use) apply separately and include restrictions on reverse engineering and automated scraping. Review the terms and any permissions applicable to your use. Do not copy Baselane's proprietary code or assets into this repository without permission.
+
+The pagination consistency check in `src/baselane_mcp/service.py` and parts of the monthly accrual planner in `src/baselane_mcp/workflows.py` are identified as adapted from `lofty-cpai-core`. No separate license was found in the local source repository when this provenance was reviewed; rights to that source and the origins of all other integration material have not been independently verified. The MIT notice does not grant rights the project's contributors do not hold.
